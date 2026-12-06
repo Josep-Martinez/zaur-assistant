@@ -1,6 +1,6 @@
 # ADR 0001: Usar Hermes Agent como runtime
 
-- **Estado:** Aceptada; ejecución del pin no validada en este entorno.
+- **Estado:** Aceptada; runtime v0.23.6 validado parcialmente en Docker con modo mock. Inferencia directa Ollama local pasó en macOS; el relay Docker al host falló por bind loopback. La auditoría de rutas/plugins y el confinamiento efectivo siguen pendientes.
 - **Fecha:** 2026-12-06.
 
 ## Contexto
@@ -11,13 +11,13 @@ La release estable más reciente consultada es `v0.23.6`, commit `a6d60eda2aa6d0
 
 ## Decisión
 
-Usar esa versión como pin inicial y reutilizar las capacidades nativas que satisfagan política y permisos. Fijar tag más SHA, instalar desde su propio checkout y revisar todos los cambios en futuras actualizaciones. La instalación actual clona upstream y verifica el commit. La incorporación de un fork/mirror privado mediante submódulo se resuelve en ADR 0005 y sigue bloqueada por falta de URL/acceso y permisos de escritura al índice Git.
+Usar esa versión como pin inicial y reutilizar las capacidades nativas que satisfagan política y permisos. Fijar tag más SHA y distribuir el código como archivos normales bajo `engine/`, según ADR 0007. No depender de una descarga de Hermes upstream durante la instalación ni actualizar el motor automáticamente. Las actualizaciones serán backports manuales con revisión, pruebas y rollback.
 
 La modificación del núcleo está permitida cuando exista una necesidad técnica demostrable. Requiere análisis de dependencias, regresión contra upstream, justificación, licencia y registro del delta. Antes, probar configuración, plugin, skill o hook si aporta el mismo resultado con menos acoplamiento.
 
 ## Consecuencias
 
-- La versión es estable y fijada, pero Hermes aún no se ejecutó en este workspace.
+- El árbol fuente está incorporado bajo `engine/`; el verificador local pasa contra su línea base con CRLF normalizado. Hermes se ejecutó en Docker y respondió al relay mock; el pin upstream no tiene firma verificada.
 - Una configuración local puede ocultar herramientas al modelo, pero no restringe el proceso del SO.
 - Actualización exige revisión de código, configuración, dependencias, advisories, pruebas y rollback.
-- El código fuente no queda versionado en ZAUR hasta incorporar el espejo privado/submódulo.
+- El instalador local usa el árbol incorporado y evita clonar Hermes; se ejecutó en build Docker y pasó la ruta idempotente, pero instalación limpia y ciclo de vida nativo siguen pendientes. Requiere descargar dependencias fijadas.

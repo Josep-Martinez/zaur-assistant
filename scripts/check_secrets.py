@@ -24,7 +24,37 @@ FORBIDDEN_NAMES = {".env", "credentials.json", "client_secret.json"}
 
 
 def scan_text(text: str) -> bool:
-    return bool(PRIVATE_KEY_PATTERN.search(text) or any(pattern.search(text) for pattern in TOKEN_PATTERNS))
+    return bool(
+        PRIVATE_KEY_PATTERN.search(text)
+        or any(pattern.search(text) for pattern in TOKEN_PATTERNS)
+    )
+
+
+def is_vendor_fixture(path: Path, root: Path) -> bool:
+    """Return true for Hermes example corpora that intentionally contain fake keys."""
+    relative = path.relative_to(root)
+    if relative == Path("engine/.env.example"):
+        return True
+    if relative.parts[0] != "engine":
+        return False
+    fixture_parts = {
+        "tests",
+        "tests-js",
+        "website",
+        "skills",
+        "optional-skills",
+        "evals",
+        "fixtures",
+        "fakes",
+    }
+    name = relative.name.lower()
+    return (
+        any(part in fixture_parts for part in relative.parts[1:-1])
+        or name.startswith("test_")
+        or ".test." in name
+        or ".spec." in name
+        or path.suffix.lower() in {".md", ".mdx"}
+    )
 
 
 def forbidden_file(path: Path) -> bool:
@@ -36,11 +66,24 @@ def forbidden_file(path: Path) -> bool:
 
 def candidate_paths(root: Path) -> list[Path]:
     result = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        [
+            "git",
+            "-C",
+            str(root),
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ],
         check=True,
         stdout=subprocess.PIPE,
     )
-    names = [name for name in result.stdout.decode("utf-8", errors="surrogateescape").split("\0") if name]
+    names = [
+        name
+        for name in result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+        if name
+    ]
     return [root / name for name in names]
 
 
@@ -57,8 +100,22 @@ def scan_repository(root: Path) -> list[str]:
         except OSError:
             findings.append(f"could not inspect file: {path.relative_to(root)}")
             continue
+        relative = path.relative_to(root)
+        if relative.parts[0] == "engine":
+            if is_vendor_fixture(path, root):
+                continue
+            # Hermes is vendored with numerous examples in test/docs corpora. Scan
+            # its maintained runtime sources for credential formats and private
+            # keys, but leave the broad variable-name heuristic to ZAUR-owned code.
+            vendor_patterns = TOKEN_PATTERNS[:-1]
+            has_vendor_secret = PRIVATE_KEY_PATTERN.search(content) or any(
+                pattern.search(content) for pattern in vendor_patterns
+            )
+            if has_vendor_secret:
+                findings.append(f"possible secret detected: {relative}")
+            continue
         if scan_text(content):
-            findings.append(f"possible secret detected: {path.relative_to(root)}")
+            findings.append(f"possible secret detected: {relative}")
     return findings
 
 

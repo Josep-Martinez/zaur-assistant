@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "repository": "NousResearch/hermes-agent",
+  "tag": "v0.23.6",
+  "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+  "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+  "source": {
+    "commit_api": "https://api.github.com/repos/NousResearch/hermes-agent/git/commits/a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "tree_api": "https://api.github.com/repos/NousResearch/hermes-agent/git/trees/2ff79868c0292a25e97655bb836fc5d36c1839a8?recursive=1",
+    "release": "https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6"
+  },
+  "signature_verified_by_github": false,
+  "intentional_exclusions": [
+    ".coderabbit.yaml",
+    ".github/**"
+  ],
+  "previously_ignored_files": [
+    {
+      "path": "apps/desktop/electron/get-windows.d.ts",
+      "git_blob_sha1": "5e6449c717a69317091f166142b5d4eeced5db60"
+    },
+    {
+      "path": "apps/desktop/src/plugins/hello-runtime/plugin.runtime.js",
+      "git_blob_sha1": "4d9792551d2bd7fc972bc4f66c3896cc2f045f28"
+    },
+    {
+      "path": "skills/creative/p5js/references/export-pipeline.md",
+      "git_blob_sha1": "27f0b4cd54966a7983027a28b9f965f6156d9486"
+    },
+    {
+      "path": "skills/creative/p5js/scripts/export-frames.js",
+      "git_blob_sha1": "b02c0a24b79c11ff0af2602da1140094e27a3848"
+    },
+    {
+      "path": "website/src/data/userStories.json",
+      "git_blob_sha1": "7c8a8580f5da2150e1de8ae294cbef99d43e3260"
+    }
+  ],
+  "verified_on": "2026-12-06",
+  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
+}

@@ -14,9 +14,13 @@ def has_hermes_gateway(proc_root: Path = Path("/proc")) -> bool:
         if not entry.name.isdigit():
             continue
         try:
-            command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(
-                "utf-8", errors="ignore"
-            ).lower()
+            command = (
+                (entry / "cmdline")
+                .read_bytes()
+                .replace(b"\0", b" ")
+                .decode("utf-8", errors="ignore")
+                .lower()
+            )
         except (OSError, PermissionError):
             continue
         if "hermes" in command and "gateway" in command:
@@ -24,11 +28,13 @@ def has_hermes_gateway(proc_root: Path = Path("/proc")) -> bool:
     return False
 
 
-def gateway_is_healthy(url: str = "http://llm-gateway:11434/health") -> bool:
+def gateway_is_healthy(url: str = "http://127.0.0.1:11434/health") -> bool:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(url, timeout=2) as response:
-            return response.status == 200 and response.read(128).startswith(b'{"status":"ok"')
+            return response.status == 200 and response.read(128).startswith(
+                b'{"status":"ok"'
+            )
     except (OSError, urllib.error.URLError, TimeoutError):
         return False
 

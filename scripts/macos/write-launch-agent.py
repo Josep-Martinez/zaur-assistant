@@ -76,7 +76,10 @@ def main() -> int:
     logs.mkdir(parents=True, exist_ok=True, mode=0o700)
     launch_agents = Path.home() / "Library" / "LaunchAgents"
     content = build_document(
-        args.hermes, home, runtime_home, base_dir,
+        args.hermes,
+        home,
+        runtime_home,
+        base_dir,
         args.model,
     )
     try:

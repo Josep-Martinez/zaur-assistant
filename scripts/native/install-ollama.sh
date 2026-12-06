@@ -72,18 +72,26 @@ if [[ "$load_state" == loaded ]]; then
         exit 6
     fi
     environment="$(systemctl show ollama.service -p Environment --value 2>/dev/null || true)"
+    cloud_disabled=false
     while IFS= read -r assignment; do
-        [[ "$assignment" == OLLAMA_HOST=* ]] || continue
-        configured_host="${assignment#OLLAMA_HOST=}"
-        case "$configured_host" in
-            127.0.0.1|127.0.0.1:*|localhost|localhost:*|::1|::1:*|\[::1\]|\[::1\]:*) ;;
-            *)
-                printf 'Existing Ollama service binds beyond loopback (%s); refusing to continue.\n' \
-                    "$configured_host" >&2
-                exit 6
-                ;;
-        esac
+        if [[ "$assignment" == OLLAMA_NO_CLOUD=1 ]]; then
+            cloud_disabled=true
+        elif [[ "$assignment" == OLLAMA_HOST=* ]]; then
+            configured_host="${assignment#OLLAMA_HOST=}"
+            case "$configured_host" in
+                127.0.0.1|127.0.0.1:*|localhost|localhost:*|::1|::1:*|\[::1\]|\[::1\]:*) ;;
+                *)
+                    printf 'Existing Ollama service binds beyond loopback (%s); refusing to continue.\n' \
+                        "$configured_host" >&2
+                    exit 6
+                    ;;
+            esac
+        fi
     done < <(printf '%s\n' "$environment" | tr ' ' '\n')
+    if [[ "$cloud_disabled" != true ]]; then
+        printf 'Existing Ollama service does not explicitly disable cloud features; refusing to continue.\n' >&2
+        exit 6
+    fi
 elif [[ -e "$unit" ]]; then
     printf 'An Ollama unit exists but systemd does not report it loaded; refusing to replace it.\n' >&2
     exit 6

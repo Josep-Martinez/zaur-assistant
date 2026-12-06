@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_secrets import forbidden_file, scan_text
+from check_secrets import forbidden_file, is_vendor_fixture, scan_text
 
 
 class SecretScannerTests(unittest.TestCase):
@@ -23,6 +23,14 @@ class SecretScannerTests(unittest.TestCase):
         self.assertTrue(forbidden_file(Path(".env")))
         self.assertTrue(forbidden_file(Path("token.age")))
         self.assertFalse(forbidden_file(Path(".env.example")))
+
+    def test_upstream_test_fixtures_are_distinguished_from_runtime_source(self) -> None:
+        root = Path("/workspace/zaur")
+        self.assertTrue(
+            is_vendor_fixture(root / "engine/tests/hermes_cli/test_auth.py", root)
+        )
+        self.assertTrue(is_vendor_fixture(root / "engine/.env.example", root))
+        self.assertFalse(is_vendor_fixture(root / "engine/agent/client.py", root))
 
 
 if __name__ == "__main__":

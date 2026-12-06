@@ -50,6 +50,15 @@ plugins:
 mcp_servers: {}
 
 skills:
+  # Hermes loads these bundled skill names unless explicitly disabled.
+  # ZAUR exposes GitHub metadata/checks through a future read-only connector,
+  # not through the upstream gh/Git workflows or code-review skills.
+  disabled:
+    - github
+    - requesting-code-review
+    - simplify-code
+    - pr-lens
+    - subagent-driven-development
   guard_agent_created: true
   write_approval: true
 

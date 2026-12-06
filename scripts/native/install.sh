@@ -58,10 +58,6 @@ if [[ "$DRY_RUN" == true ]]; then
     exit 0
 fi
 
-if [[ -f "$PROJECT_ROOT/.gitmodules" ]]; then
-    git -C "$PROJECT_ROOT" submodule update --init --recursive
-fi
-
 if [[ "$(id -u)" -ne 0 ]]; then
     command -v sudo >/dev/null || {
         printf 'sudo is required to install system packages and services.\n' >&2

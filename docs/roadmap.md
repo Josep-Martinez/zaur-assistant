@@ -4,35 +4,39 @@
 
 **Estado:** completada documentalmente; los documentos reflejan ya el estado de implementación y los límites reales.
 
-- AGENTS y skills ubicadas en `.agents/skills/`.
+- AGENTS y skills ubicadas en `.agents/skills/`; las invariantes de red y la fase de seguridad final se aplican desde el inicio. En esta sesión `.agents/` no tiene permiso de escritura, por lo que las skills locales existentes no se pudieron editar; sus requisitos quedan registrados en AGENTS y los documentos del proyecto.
 - ADR, arquitectura, riesgos, investigación y pruebas con decisiones documentadas.
 - Se conserva la licencia MIT.
 
 ## Fase 1 — Infraestructura inicial y motor Hermes
 
-**Estado:** implementación parcial; no aceptar como entregada. No conectar cuentas o datos reales.
+**Estado:** árbol cotejado y verificador local, suite, smokes Docker y primera ejecución mock pasaron; inferencia directa con Ollama local también pasó, pero el relay Docker no alcanza el bind loopback del Mac. No aceptar como entrega operativa. No conectar cuentas o datos reales.
 
 ### Preparado en el repositorio
 
-- Pin Hermes `v0.23.6` + commit completo, instalador que verifica tag y launcher, con navegador/Computer Use omitidos.
+- Código Hermes presente bajo `engine/`, fijado en `v0.23.6` + SHA completo. La comparación por API con el árbol GitHub se realizó y GitHub no verificó la firma del commit. `python3 scripts/verify_hermes_vendor.py` pasa en macOS: las 44 diferencias iniciales son CRLF de archivos PowerShell y no hay diferencias normalizadas de contenido o modo. Los cinco archivos previamente ignorados ya están rastreados.
+- Instalador adaptado para consumir `engine/`, invocar la etapa oficial `python-deps`, omitir Chromium/CUA, publicar launchers desde el código upstream y entregar actualizaciones al instalador externo de ZAUR. Se ejecutó durante builds Docker ARM64/AMD64; una segunda ejecución en contenedor temporal AMD64 confirmó la salida idempotente. Falta validar instalación limpia y ciclo de vida nativo.
 - Perfil local sin proveedor/fallback cloud; toolsets atómicos contrastados con el código del pin; sin MCP declarados; controles nativos de aprobación de memoria/skills.
 - Relay local mock/Ollama, Dockerfiles y Compose Ubuntu 24.04, límites y volúmenes.
 - Scripts para operación, backup/restore, instaladores Linux/macOS, systemd y LaunchAgent opcional.
-- Pruebas stdlib, análisis de secretos y workflow CI con builds AMD64/ARM64 y prueba Compose.
-- Evaluación de Desktop/Webapp/Dashboard; Webapp upstream se deja apagado.
-- Pruebas offline: 22 pasan; 5 pruebas HTTP no pueden enlazar loopback en este sandbox. Bash, config/secretos, Compose estático y dry-run macOS pasan.
+- CI centralizado en `.github/` raíz: policy/actionlint, ShellCheck, Ruff, tipado, unittest, regresiones de Hermes, dry-run de instaladores, OSV/licencias y build/smoke de Docker ARM64/AMD64. El smoke usa un proyecto temporal con volúmenes aislados, comprueba límites finitos de CPU, RAM y PIDs en el modelo, y compara valores runtime con Docker inspect. En el Mac Apple Silicon, la suite local de 42 pruebas pasa y Docker Desktop pasa los smokes `linux/arm64` y `linux/amd64` (este último bajo emulación). Ollama `0.40.21` respondió directamente usando `qwen3.5:4b`; el relay de Compose en modo Ollama devolvió health 503 al no alcanzar `127.0.0.1` del host. actionlint, ShellCheck, Ruff, ty y el workflow GitHub siguen sin ejecutarse.
+- Se generaron cinco inventarios SPDX 2.3 desde locks Python/PNPM/npm en `docs/research/sbom/`. No representan una instalación final; faltan declaraciones de licencia para 1.554 entradas Python/PNPM, cinco entradas npm y recursos binarios/assets, además de revisión del artefacto de distribución.
+- Se eliminó `engine/.github/` después de registrar su estado previo. `tests/test_github_layout.py` impide que vuelva a aparecer una carpeta de CI anidada.
+- Evaluación de Desktop/Webapp/Dashboard y rutas de ejecución; no se construyen ni exponen. Se retiró configuración CodeRabbit, `engine/.github/` y cinco skills upstream ligadas a revisión/desarrollo por PR están desactivadas en el perfil. En Compose temporal se confirmó estado de toolsets, skills y plugins CLI, además de conversación mock: `hermes skills list` mostró cero skills Hermes instaladas/activas; `hermes plugins list --plain --json` clasificó 53 de 56 plugins bundled como `enabled`, conforme a los tipos que upstream carga por defecto. Esto no es una traza de módulos importados; falta auditar la carga y los efectos reales. Tampoco se validaron rutas webhook/Git, RPC ni slash commands.
+- La política permanente de ZAUR Web prohíbe acceso desde LAN/Internet, túneles, proxies inversos externos y Tailscale. Las conexiones salientes autorizadas siguen permitidas. La accesibilidad negativa del panel/Ollama desde un segundo dispositivo aún requiere una UI y un host Linux reales.
 
 ### Criterios pendientes
 
-1. Añadir Hermes como fuente versionada en espejo privado/submódulo y validar instalación reproducible desde ese código; URL/autenticación faltan.
-2. Construir imágenes desde cero y arrancar Hermes con logs/healthchecks reales en Docker ARM64 y AMD64.
-3. Confirmar toolsets y plugins efectivos contra runtime exacto, incluidos plugins bundled y `skill_manage`; comprobar las denegaciones, no solo el YAML.
-4. Probar respuesta del mock a través de Hermes, acceso Ollama por el endpoint local y ausencia de fallback; inferencia real solo con un modelo que ya exista.
-5. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.
-6. Ejecutar smoke en macOS nativo y en Ubuntu/Mint nativo, con launchd/systemd según corresponda.
-7. Ejecutar workflow CI real; no hay resultado porque no se publicó ni se abrió PR.
+1. **Parcialmente completado:** el árbol retenido se cotejó con el commit oficial vía GitHub y el verificador automatizado pasa tras normalizar CRLF. La firma no está verificada. Revisar assets/licencias, completar el inventario de licencias Python/PNPM y generar SBOM del artefacto distribuido.
+2. **Parcialmente completado:** el instalador se ejecutó durante builds Docker ARM64/AMD64 y una repetición dentro de un contenedor temporal AMD64 confirmó que detecta la fuente ya instalada y termina idempotentemente. Pendiente instalación limpia, validación de `python-deps`, launcher y stamp `external`, actualización manual y rollback en macOS/Linux nativo. La descarga de dependencias de paquetes permanece necesaria; solo la descarga de Hermes se eliminó.
+3. **Completado en Docker Desktop de macOS:** imágenes ARM64 y AMD64 construidas; smoke pasa en ambas arquitecturas, con AMD64 bajo emulación. Sigue pendiente repetirlo en Linux real y validar el host de producción.
+4. **Parcialmente completado, bloqueante:** `hermes tools list` mostró toolsets habilitados/deshabilitados; `hermes skills list` reportó cero skills instaladas/activas. `hermes plugins list --plain --json` clasificó 53 de 56 plugins bundled como `enabled`, según el default-on de bundled backend/platform/model-provider en el código upstream. Falta inventariar módulos/handlers realmente activos y probar efectos, además de inspeccionar schemas, canales, rutas RPC/slash, hooks y catálogo. Bloquear server-side `/goal`, `/loop`, `/refine`, `/review`, `/yolo`, terminal/RPC y rutas no autorizadas; `disabled_toolsets` no los controla a todos.
+5. **Parcialmente completado:** conversación sintética Hermes → relay mock (`ZAUR_INFRA_MOCK_OK`) y persistencia de sesión tras recreación pasaron. En el Mac, `qwen3.5:4b` ya instalado respondió un marcador ficticio por Ollama local v0.40.21. En Compose con modo Ollama el gateway dio health 503 porque el listener Mac solo está en `127.0.0.1` y no es accesible por `host.docker.internal`; Hermes no llegó a inferir. Falta diseñar un puente sin exposición LAN y probar fallo cerrado/fallback desde runtime.
+6. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.
+7. Ejecutar smoke en macOS nativo y en Ubuntu/Mint nativo, con launchd/systemd según corresponda.
+8. Ejecutar workflow CI real; no hay resultado porque no se publicó ni se abrió PR.
 
-**Bloqueo de dependencias:** la instalación completa del SHA sincroniza `[all]` (`cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web`, `youtube`); los flags `--skip-browser`/`--skip-computer-use` solo excluyen Chromium/CUA. PM ofrece `--extra`, pero usarlo en lugar de la etapa completa del instalador no se ha validado. No se instaló Hermes ni se midió el tamaño; probar una selección explícita antes de aceptar el footprint.
+**Bloqueo de dependencias:** la etapa upstream `python-deps` conserva `[all]` (`cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web`, `youtube`); `--skip-browser`/`--skip-computer-use` solo excluyen Chromium/CUA. Hermes se instaló dentro de las imágenes Docker, pero no se midieron tamaño/footprint de paquetes. No sustituir por extras reducidos hasta mapear imports dinámicos y pasar regresiones.
 
 ## Fase 2 — Confinamiento Linux y operación reproducible
 
@@ -42,7 +46,7 @@ Aceptación:
 
 - VM/dispositivo Ubuntu 24.04 y Linux Mint 22.3 limpios en AMD64; instalar, actualizar, rollback, backup/restore y desinstalar conservando datos.
 - Probar en proceso real reglas systemd, usuario, capacidades, sockets, permisos de Hermes/Ollama, IPv4/IPv6, logs y persistencia.
-- Probar CI de construcción y runtime para ARM64 y AMD64; configurar acceso privado de CI a Hermes si ya existe el submódulo.
+- Probar CI de construcción y runtime para ARM64 y AMD64; no se necesitan credenciales ni acceso CI a un repositorio Hermes separado.
 - Revisar toolsets con Hermes; intentar llamadas prohibidas y confirmar denegación efectiva.
 - Determinar si systemd nativo basta frente a prompt injection; hasta entonces no usar fuentes personales hostiles.
 
@@ -53,12 +57,14 @@ Aceptación:
 - Revisar código exacto de APIs y protocolo gateway de Hermes `v0.23.6` en instalación funcional.
 - Diseñar UI ZAUR multiplataforma para chat, modelo, sesiones, integraciones, permisos, cron, respaldos, logs y estado sin terminal rutinaria.
 - Backend/puente mínimo solo si el gateway carece de controles de permiso necesarios; nunca duplicar loop de agente.
-- Pruebas server-side de autenticación, permisos, CSRF/origin, loopback y acceso remoto HTTPS/VPN separado.
+- Frontend, backend, gateway administrativo y Ollama enlazados solo a loopback o sockets Unix. Sin acceso LAN/remoto, túnel, proxy inverso externo ni Tailscale; conexiones salientes de conectores autorizados con destinos acotados.
+- Autenticación local y autorización server-side; pruebas para CSRF, XSS, SSRF, DNS rebinding, Host/Origin hostiles y procesos/páginas locales no autorizados.
+- Comprobación de listeners IPv4/IPv6 y prueba desde un segundo dispositivo de que panel y Ollama no son alcanzables. Autenticación y permisos de canales de mensajería independientes de la web.
 - La Webapp upstream sigue desactivada hasta que sus capacidades de terminal/host-file se retiren o aíslen en backend.
 
 ## Fase 4 — Canales y notificaciones
 
-Evaluar Telegram y Slack primero por allowlist, permiso mínimo y control de operador. Habilitar canal solo con pruebas de identidad/no autorización. Teams depende de requisitos de organización y webhooks; WhatsApp solo con API oficial/condiciones/coste compatible; iMessage depende de un Mac puente continuo. No Siri.
+Evaluar Telegram y Slack primero por allowlist, permiso mínimo y control de operador. Habilitar canal solo con pruebas de identidad/no autorización y tras bloquear los comandos de autonomía del gateway. Teams depende de requisitos de organización; WhatsApp solo con API oficial/condiciones/coste compatible; iMessage depende de un Mac puente continuo. No Siri.
 
 ## Fase 5 — Correo de solo lectura y adjuntos
 
@@ -66,7 +72,7 @@ Gmail/Outlook lectura, scopes OAuth mínimos, búsqueda y resúmenes. Adjuntos P
 
 ## Fase 6 — Calendarios, tareas y resúmenes
 
-Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/tiempo libre. Crear o modificar eventos Apple tras confirmación concreta. Scheduler cron Hermes para jobs operador-configurados y plantillas limitadas. Añadir N resúmenes configurables por hora, zona, días, frecuencia, canal, fuentes y detalle; no programar scripts arbitrarios desde el modelo.
+Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/tiempo libre. Crear o modificar eventos Apple tras confirmación concreta. Reutilizar el scheduler cron de Hermes solo para jobs configurados por el operador mediante operaciones y plantillas limitadas. Añadir resúmenes configurables por hora, zona, días, frecuencia, canal, fuentes y detalle; el modelo no puede crear jobs ni scripts arbitrarios.
 
 ## Fase 7 — Investigación, documentos, archivos y seguimiento
 
@@ -79,3 +85,26 @@ Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/ti
 ## Fase 8 — Rendimiento y distribución
 
 Medir en mini-PC AMD64: RAM/CPU/temperatura, latencia, throughput, carga bajo demanda, descarga de memoria, contexto, concurrencia, extracción de documentos y navegador. Elegir modelo/quant solo tras prueba real. Completar update/backup/restore/desinstalación macOS, instalación Mint limpia, inventario licencias y SBOM.
+
+## Fase 9 — Auditoría, endurecimiento y validación integral de seguridad
+
+**Bloqueante antes de publicar ZAUR o utilizarlo en producción con cuentas personales.** La seguridad se implementa en cada fase; esta fase verifica los límites completos y añade endurecimiento con evidencia operacional. No se considera superada mediante revisión estática, CI o escáneres automáticos solamente.
+
+### Alcance obligatorio
+
+- Auditoría completa del código heredado de Hermes, superficie de ataque, capacidades, rutas RPC/slash, hooks, plugins, skills, gateway y componentes no necesarios; eliminación progresiva con licencias, dependencias, delta y regresiones.
+- Auditoría de dependencias directas/transitivas, vulnerabilidades, licencias, SBOM y procedencia de artefactos.
+- Threat modeling actualizado para operador local, procesos locales, contenido hostil, servicios salientes, intrusos LAN y fallos del host; pentest controlado sin datos personales.
+- Pruebas de prompt injection y de denegación para herramientas, aprobación, identidad, permisos, autorización de efectos y canales.
+- Confinamiento efectivo de procesos: usuarios/grupos, capacidades, systemd, AppArmor, aislamiento de servicios y protección contra escalada de privilegios; medirlo en Linux Mint 22.3/Ubuntu 24.04 real.
+- Protección de credenciales, scopes mínimos, rotación y redacción de logs; seguridad de cada integración y ausencia de escrituras no autorizadas.
+- Restricciones del sistema de archivos y red: rutas permitidas, symlinks, permisos, egress autorizado, listeners loopback, sockets y pruebas negativas desde otro dispositivo.
+- Seguridad de APIs internas y ZAUR Web: authn/authz server-side, CSRF, XSS, SSRF, DNS rebinding, Host/Origin y sesiones.
+- Límites medidos de CPU, RAM, almacenamiento, procesos, concurrencia, tamaño de solicitudes, retención de logs y protección contra denegación de servicio.
+- Backups cifrados con integridad, restauración completa verificada y recuperación ante fallos parciales. Actualizaciones fijadas/verificadas, backup previo, rollback y recuperación ante reinicio.
+- Prueba continua de al menos 72 horas en el hardware/OS de producción, incluyendo cargas representativas, reinicios, errores de red, Ollama no disponible, disco/recursos agotados y recuperación automática/manual.
+- Auditoría de privacidad: no hay datos, prompts, adjuntos, credenciales ni metadatos sensibles en logs, telemetría, CI, reportes o artefactos; probar ausencia de fuga.
+
+### Criterio de aceptación
+
+No quedan hallazgos críticos/altos abiertos sin mitigación aceptada; cada límite de seguridad tiene una prueba ejecutada y evidencia revisable; restore, rollback y recovery pasan; 72 h concluyen sin fuga ni degradación fuera de límites; el acceso al panel desde otro dispositivo falla en IPv4 e IPv6; y no se conectan cuentas reales hasta cerrar y revisar todos los criterios.

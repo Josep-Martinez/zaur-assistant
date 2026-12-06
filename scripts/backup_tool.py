@@ -46,19 +46,29 @@ def archive_tree_size(root: Path, archive_root: str) -> int:
                     total += info.st_size
                 elif stat.S_ISLNK(info.st_mode):
                     target = os.readlink(path)
-                    if not target or PurePosixPath(target).is_absolute() or "\x00" in target:
-                        raise RuntimeError(f"unsupported symlink in {archive_root}: {relative}")
-                    resolved = posixpath.normpath(posixpath.join(str(archive_path.parent), target))
-                    same_root = PurePosixPath(resolved).parts[:1] == (archive_root,)
-                    allowed_cross_root = (
-                        archive_root == "data"
-                        and (str(archive_path), target) in {
-                            ("data/config.yaml", "../config/config.yaml"),
-                            ("data/.env", "../credentials/.env"),
-                        }
+                    if (
+                        not target
+                        or PurePosixPath(target).is_absolute()
+                        or "\x00" in target
+                    ):
+                        raise RuntimeError(
+                            f"unsupported symlink in {archive_root}: {relative}"
+                        )
+                    resolved = posixpath.normpath(
+                        posixpath.join(str(archive_path.parent), target)
                     )
+                    same_root = PurePosixPath(resolved).parts[:1] == (archive_root,)
+                    allowed_cross_root = archive_root == "data" and (
+                        str(archive_path),
+                        target,
+                    ) in {
+                        ("data/config.yaml", "../config/config.yaml"),
+                        ("data/.env", "../credentials/.env"),
+                    }
                     if not same_root and not allowed_cross_root:
-                        raise RuntimeError(f"symlink escapes {archive_root}: {relative}")
+                        raise RuntimeError(
+                            f"symlink escapes {archive_root}: {relative}"
+                        )
                 else:
                     raise RuntimeError(f"special file cannot be backed up: {path.name}")
                 if total > MAX_ARCHIVE_BYTES:
@@ -95,7 +105,9 @@ def create_archive(args: argparse.Namespace) -> int:
             os.umask(previous_umask)
         if age_process.stdin is None:
             raise RuntimeError("could not open encrypted backup stream")
-        with tarfile.open(fileobj=age_process.stdin, mode="w|gz", compresslevel=6) as archive:
+        with tarfile.open(
+            fileobj=age_process.stdin, mode="w|gz", compresslevel=6
+        ) as archive:
             for name, path in sources.items():
                 archive.add(path, arcname=name, recursive=True)
         age_process.stdin.close()
@@ -126,7 +138,9 @@ def safe_member_path(name: str) -> PurePosixPath:
     return member_path
 
 
-def chown_if_needed(path: Path, uid: int, gid: int, *, follow_symlinks: bool = True) -> None:
+def chown_if_needed(
+    path: Path, uid: int, gid: int, *, follow_symlinks: bool = True
+) -> None:
     info = path.stat(follow_symlinks=follow_symlinks)
     if info.st_uid != uid or info.st_gid != gid:
         os.chown(path, uid, gid, follow_symlinks=follow_symlinks)
@@ -165,13 +179,10 @@ def validate_archive(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
             if resolved == ".." or resolved.startswith("../"):
                 raise ValueError(f"symlink escapes backup roots: {member.name!r}")
             target_root = PurePosixPath(resolved).parts[0]
-            allowed_cross_root = (
-                (str(path), member.linkname)
-                in {
-                    ("data/config.yaml", "../config/config.yaml"),
-                    ("data/.env", "../credentials/.env"),
-                }
-            )
+            allowed_cross_root = (str(path), member.linkname) in {
+                ("data/config.yaml", "../config/config.yaml"),
+                ("data/.env", "../credentials/.env"),
+            }
             if target_root != path.parts[0] and not allowed_cross_root:
                 raise ValueError(f"symlink crosses a backup root: {member.name!r}")
             symlink_members.append((path, member.linkname))
@@ -187,15 +198,21 @@ def validate_archive(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
             if parent in symlink_paths:
                 raise ValueError(f"archive writes through a symlink: {str(path)!r}")
     if roots != set(ROOT_NAMES):
-        raise ValueError("backup must contain exactly data, config, and credentials roots")
+        raise ValueError(
+            "backup must contain exactly data, config, and credentials roots"
+        )
     return members
 
 
-def extract_validated(archive: tarfile.TarFile, stage: Path, members: list[tarfile.TarInfo]) -> None:
+def extract_validated(
+    archive: tarfile.TarFile, stage: Path, members: list[tarfile.TarInfo]
+) -> None:
     directories = [m for m in members if m.isdir()]
     files = [m for m in members if m.isfile()]
     symlinks = [m for m in members if m.issym()]
-    for member in sorted(directories, key=lambda item: len(PurePosixPath(item.name).parts)):
+    for member in sorted(
+        directories, key=lambda item: len(PurePosixPath(item.name).parts)
+    ):
         target = stage.joinpath(*safe_member_path(member.name).parts)
         target.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(target, 0o700)
@@ -221,7 +238,9 @@ def clear_directory(path: Path) -> None:
         elif entry.is_dir():
             shutil.rmtree(entry)
         else:
-            raise RuntimeError(f"refusing to remove special file in restore target: {entry}")
+            raise RuntimeError(
+                f"refusing to remove special file in restore target: {entry}"
+            )
 
 
 def copy_tree_contents(
@@ -268,9 +287,13 @@ def restore_archive(args: argparse.Namespace) -> int:
     targets = source_map(args)
     for name, path in targets.items():
         if not path.is_dir() or path.is_symlink():
-            raise RuntimeError(f"{name} restore target must be an existing real directory")
+            raise RuntimeError(
+                f"{name} restore target must be an existing real directory"
+            )
         if not args.replace and any(path.iterdir()):
-            raise RuntimeError(f"{name} target is not empty; use the confirmed replace operation")
+            raise RuntimeError(
+                f"{name} target is not empty; use the confirmed replace operation"
+            )
 
     temporary_root = encrypted.parent.resolve(strict=True)
     if encrypted.parent.is_symlink():
@@ -282,7 +305,9 @@ def restore_archive(args: argparse.Namespace) -> int:
     os.chmod(decrypted_name, 0o600)
     stage = Path(tempfile.mkdtemp(prefix=".zaur-restore-stage-", dir=temporary_root))
     try:
-        subprocess.run([age, "--decrypt", "--output", decrypted_name, str(encrypted)], check=True)
+        subprocess.run(
+            [age, "--decrypt", "--output", decrypted_name, str(encrypted)], check=True
+        )
         if Path(decrypted_name).stat().st_size > MAX_ARCHIVE_BYTES:
             raise ValueError("decrypted backup exceeds the 128 GiB safety limit")
         with tarfile.open(decrypted_name, "r:gz") as archive:
@@ -292,14 +317,24 @@ def restore_archive(args: argparse.Namespace) -> int:
             clear_directory(path)
         ownerships = {
             name: (
-                getattr(args, f"{name}_uid") if getattr(args, f"{name}_uid") is not None else os.geteuid(),
-                getattr(args, f"{name}_gid") if getattr(args, f"{name}_gid") is not None else os.getegid(),
+                (
+                    getattr(args, f"{name}_uid")
+                    if getattr(args, f"{name}_uid") is not None
+                    else os.geteuid()
+                ),
+                (
+                    getattr(args, f"{name}_gid")
+                    if getattr(args, f"{name}_gid") is not None
+                    else os.getegid()
+                ),
             )
             for name in ROOT_NAMES
         }
         for name, destination in targets.items():
             uid, gid = ownerships[name]
-            directory_mode, file_mode = (0o750, 0o640) if name == "config" else (0o700, 0o600)
+            directory_mode, file_mode = (
+                (0o750, 0o640) if name == "config" else (0o700, 0o600)
+            )
             copy_tree_contents(
                 stage / name,
                 destination,
@@ -311,7 +346,9 @@ def restore_archive(args: argparse.Namespace) -> int:
     finally:
         Path(decrypted_name).unlink(missing_ok=True)
         shutil.rmtree(stage, ignore_errors=True)
-    print("Encrypted backup restored. Review service logs before reconnecting any account.")
+    print(
+        "Encrypted backup restored. Review service logs before reconnecting any account."
+    )
     return 0
 
 
@@ -337,8 +374,16 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return create_archive(args) if args.action == "create" else restore_archive(args)
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
+        return (
+            create_archive(args) if args.action == "create" else restore_archive(args)
+        )
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        subprocess.CalledProcessError,
+        tarfile.TarError,
+    ) as error:
         print(f"backup operation failed: {error}", file=sys.stderr)
         return 1
 
