@@ -1,95 +1,81 @@
 # Roadmap y criterios de aceptación
 
-Las fases son secuenciales cuando una depende de permisos, datos o cambios de host de la anterior. Ninguna integración listada aquí se considera implementada hoy.
+## Fase 0 — Base de arquitectura y reglas
 
-## Fase 0 — Base de arquitectura y gobierno
+**Estado:** completada documentalmente; los documentos reflejan ya el estado de implementación y los límites reales.
 
-**Estado:** preparada en esta entrega documental.
+- AGENTS y skills ubicadas en `.agents/skills/`.
+- ADR, arquitectura, riesgos, investigación y pruebas con decisiones documentadas.
+- Se conserva la licencia MIT.
 
-- `AGENTS.md`, README, investigación upstream, decisiones, riesgos, skills y roadmap están versionados.
-- Se conserva la licencia MIT existente.
-- No se ha instalado Hermes, añadido dependencia, conectado cuenta o descargado modelo.
+## Fase 1 — Infraestructura inicial y motor Hermes
 
-## Fase 1 — Prueba de confinamiento y pin reproducible de Hermes
+**Estado:** implementación parcial; no aceptar como entregada. No conectar cuentas o datos reales.
 
-**Objetivo:** desbloquear o rechazar el diseño de producción antes de tocar datos personales.
+### Preparado en el repositorio
 
-Aceptación:
+- Pin Hermes `v0.23.6` + commit completo, instalador que verifica tag y launcher, con navegador/Computer Use omitidos.
+- Perfil local sin proveedor/fallback cloud; toolsets atómicos contrastados con el código del pin; sin MCP declarados; controles nativos de aprobación de memoria/skills.
+- Relay local mock/Ollama, Dockerfiles y Compose Ubuntu 24.04, límites y volúmenes.
+- Scripts para operación, backup/restore, instaladores Linux/macOS, systemd y LaunchAgent opcional.
+- Pruebas stdlib, análisis de secretos y workflow CI con builds AMD64/ARM64 y prueba Compose.
+- Evaluación de Desktop/Webapp/Dashboard; Webapp upstream se deja apagado.
+- Pruebas offline: 22 pasan; 5 pruebas HTTP no pueden enlazar loopback en este sandbox. Bash, config/secretos, Compose estático y dry-run macOS pasan.
 
-1. Identificar un método de instalación reproducible de una versión exacta de Hermes, con commit/tag y hashes, sin usar `latest` ni parchear core.
-2. Ejecutar Hermes sin herramientas de shell, código, escritura de archivos, delegación, instalación/gestión autónoma de extensiones o fallback a nube.
-3. En una VM Mint/Ubuntu AMD64, demostrar límites del servicio nativo con usuario dedicado, confinamiento probado, red permitida, rutas permitidas y límites de systemd (o documentar con evidencia que la alternativa disponible es insuficiente).
-4. Probar que correo o página hostil no puede acceder a comandos, rutas no autorizadas, secretos ni red arbitraria.
-5. Si Hermes no puede operar con la frontera nativa admisible, detener el avance de conectores y presentar opciones de arquitectura. No compensarlo con un prompt.
-6. Documentar la configuración exacta y reproducir el mismo bootstrap compartido en Ubuntu ARM64 dev y AMD64.
+### Criterios pendientes
 
-## Fase 2 — Esqueleto y runtime local
+1. Añadir Hermes como fuente versionada en espejo privado/submódulo y validar instalación reproducible desde ese código; URL/autenticación faltan.
+2. Construir imágenes desde cero y arrancar Hermes con logs/healthchecks reales en Docker ARM64 y AMD64.
+3. Confirmar toolsets y plugins efectivos contra runtime exacto, incluidos plugins bundled y `skill_manage`; comprobar las denegaciones, no solo el YAML.
+4. Probar respuesta del mock a través de Hermes, acceso Ollama por el endpoint local y ausencia de fallback; inferencia real solo con un modelo que ya exista.
+5. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.
+6. Ejecutar smoke en macOS nativo y en Ubuntu/Mint nativo, con launchd/systemd según corresponda.
+7. Ejecutar workflow CI real; no hay resultado porque no se publicó ni se abrió PR.
 
-Aceptación:
+**Bloqueo de dependencias:** la instalación completa del SHA sincroniza `[all]` (`cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web`, `youtube`); los flags `--skip-browser`/`--skip-computer-use` solo excluyen Chromium/CUA. PM ofrece `--extra`, pero usarlo en lugar de la etapa completa del instalador no se ha validado. No se instaló Hermes ni se midió el tamaño; probar una selección explícita antes de aceptar el footprint.
 
-- Instalar/arrancar Hermes y ZAUR bajo Linux nativo con versión fijada; sin integrar cuentas personales.
-- Ollama local configurado con endpoint explícito. Desconectar Ollama produce error visible; no hay petición de IA a la nube.
-- Configuración y datos viven fuera del repo; logs redactan secretos.
-- Sistema inicia/para por systemd y arranca tras reboot sin sesión gráfica.
-- Pruebas sintéticas verifican usuario, rutas, red, toolsets y ausencia de herramientas prohibidas.
-- Ubuntu 24.04 ARM64 en Docker dev comparte scripts de preparación comunes, con pruebas específicas del host separadas.
+## Fase 2 — Confinamiento Linux y operación reproducible
 
-## Fase 3 — Operación y canales de control
-
-Aceptación:
-
-- Evaluar Hermes Webapp para chat/estado y documentar las funciones administrativas faltantes antes de implementar interfaz ZAUR.
-- Integrar Telegram, y después Slack si la autenticación y el modelo de permisos cumplen.
-- Allowlists probadas para controladores; usuario no autorizado no puede leer estado privado, cambiar configuración ni confirmar acciones.
-- Servicios enlazados a loopback por defecto; no se requieren puertos públicos para Telegram/Slack si los adaptadores operan de forma saliente.
-- WhatsApp permanece fuera hasta acreditar ruta oficial, permitida y gratuita.
-
-## Fase 4 — Correo de solo lectura
+**Objetivo:** validar usuario de servicio, sistema de archivos y red en una instalación nativa Linux aislada.
 
 Aceptación:
 
-- Gmail y Outlook permiten listar, buscar y leer dentro de scopes mínimos; no hay endpoint ni botón de enviar, editar, borrar, archivar o marcar leído.
-- Adjuntos PDF/Word e imágenes se procesan con límites de tipo/tamaño, aislamiento y extracción local; el modelo permanece local.
-- OAuth se autoriza de forma manual, cache cifrado/restringido y revocación documentada.
-- Datos maliciosos de cuerpo/adjunto no amplían herramientas ni rutas; pruebas de inyección pasan con datos sintéticos.
-- Confirmar restricciones de Google OAuth y continuidad de refresh token para una cuenta personal.
+- VM/dispositivo Ubuntu 24.04 y Linux Mint 22.3 limpios en AMD64; instalar, actualizar, rollback, backup/restore y desinstalar conservando datos.
+- Probar en proceso real reglas systemd, usuario, capacidades, sockets, permisos de Hermes/Ollama, IPv4/IPv6, logs y persistencia.
+- Probar CI de construcción y runtime para ARM64 y AMD64; configurar acceso privado de CI a Hermes si ya existe el submódulo.
+- Revisar toolsets con Hermes; intentar llamadas prohibidas y confirmar denegación efectiva.
+- Determinar si systemd nativo basta frente a prompt injection; hasta entonces no usar fuentes personales hostiles.
 
-## Fase 5 — Calendario, tareas y resúmenes
-
-Aceptación:
-
-- Outlook Calendar y calendarios iCloud consultan eventos; conflictos y horas libres comparados con zona horaria y recurrencias probadas.
-- Crear/modificar eventos Apple/iCloud solo tras confirmación explícita de los detalles y del calendario destino.
-- Outlook Calendar continúa read-only. No hay escritura de tareas/email por inferencia autónoma.
-- Resúmenes configurables por operador/usuario en horario, días, contenido, frecuencia y canal; trabajos no ejecutan scripts arbitrarios enviados por el modelo.
-- Backup/restore conserva calendario/configuración requerida sin filtrar tokens a logs o Git.
-
-## Fase 6 — Investigación y navegación
+## Fase 3 — ZAUR Web y administración
 
 Aceptación:
 
-- Elegir fuente(s) de búsqueda tras revisar coste, privacidad, términos, claves y límite de tasa; excluir proveedores de IA remotos.
-- Extracción web y navegador en entorno confinado, sin acceso a archivos del usuario ni redes internas.
-- Investigación académica, mercado y seguimiento de precios citan URLs/fechas y distinguen hechos de inferencias.
-- Monitorización tiene cuota, pausas, reglas de dominio y límites de frecuencia.
-- La navegación hostil no puede cambiar configuración, instalar plugins ni ejecutar comandos.
+- Revisar código exacto de APIs y protocolo gateway de Hermes `v0.23.6` en instalación funcional.
+- Diseñar UI ZAUR multiplataforma para chat, modelo, sesiones, integraciones, permisos, cron, respaldos, logs y estado sin terminal rutinaria.
+- Backend/puente mínimo solo si el gateway carece de controles de permiso necesarios; nunca duplicar loop de agente.
+- Pruebas server-side de autenticación, permisos, CSRF/origin, loopback y acceso remoto HTTPS/VPN separado.
+- La Webapp upstream sigue desactivada hasta que sus capacidades de terminal/host-file se retiren o aíslen en backend.
 
-## Fase 7 — Archivos, educación, GitHub y domótica
+## Fase 4 — Canales y notificaciones
 
-Aceptar cada conector por separado:
+Evaluar Telegram y Slack primero por allowlist, permiso mínimo y control de operador. Habilitar canal solo con pruebas de identidad/no autorización. Teams depende de requisitos de organización y webhooks; WhatsApp solo con API oficial/condiciones/coste compatible; iMessage depende de un Mac puente continuo. No Siri.
 
-- Archivos: raíces autorizadas, operaciones limitadas, symlinks/rutas maliciosas cubiertos por pruebas.
-- Plataformas educativas: solo consultas cuyo acceso y condiciones estén permitidos; no automatizar entregas.
-- GitHub: lectura de PR, fechas y estado de checks; sin revisión de código ni escrituras.
-- Home Assistant: solo después de reducir API/token y lista de servicios/dispositivos; toda acción de control con autorización explícita.
-- Teams, iMessage o cualquier canal opcional requiere condiciones de infraestructura y revisión de exposición antes de aceptarse.
+## Fase 5 — Correo de solo lectura y adjuntos
 
-## Fase 8 — Instalación general y operación mantenible
+Gmail/Outlook lectura, scopes OAuth mínimos, búsqueda y resúmenes. Adjuntos PDF/Word/imagen con tamaño/tipo permitidos, extractor local y límites de memoria. Pruebas sintéticas contra prompt injection y no-escritura, sin cuentas reales hasta cerrar riesgos.
 
-Aceptación:
+## Fase 6 — Calendarios, tareas y resúmenes
 
-- Desde Mint limpio compatible, `git clone …; cd zaur; ./install.sh` realiza preparación idempotente y muestra cambios previos.
-- `update`, `uninstall`, `backup` y `restore` tienen modos de comprobación, logs redactados y manejo de errores; backup cifrado y restauración probada.
-- Pruebas de instalación limpia, actualización desde versión anterior, rollback, reinstalación y desinstalación preservando datos por defecto.
-- CI cubre AMD64/ARM64 para código común y VM Mint/AMD64 para release.
-- Se publica inventario de componentes, licencias, hashes y procedimiento de actualización/advisory.
+Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/tiempo libre. Crear o modificar eventos Apple tras confirmación concreta. Scheduler cron Hermes para jobs operador-configurados y plantillas limitadas. Añadir N resúmenes configurables por hora, zona, días, frecuencia, canal, fuentes y detalle; no programar scripts arbitrarios desde el modelo.
+
+## Fase 7 — Investigación, documentos, archivos y seguimiento
+
+- Navegación web y extracción separadas de conectores que manejan datos personales; dominios/rutas y salida de red acotados.
+- Investigación académica/mercado y cambios/precios con fuentes citadas y timestamps.
+- Documentos y archivos solo en raíces explícitamente autorizadas.
+- GitHub PR/checks read-only; sin revisar código, commits, branches o merges.
+- Plataformas educativas por API/mecanismo permitido; Home Assistant scopes/dispositivos permitidos y autorización por efecto.
+
+## Fase 8 — Rendimiento y distribución
+
+Medir en mini-PC AMD64: RAM/CPU/temperatura, latencia, throughput, carga bajo demanda, descarga de memoria, contexto, concurrencia, extracción de documentos y navegador. Elegir modelo/quant solo tras prueba real. Completar update/backup/restore/desinstalación macOS, instalación Mint limpia, inventario licencias y SBOM.

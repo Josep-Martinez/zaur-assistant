@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -h "$SOURCE" ]]; do
+    LINK_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
+    LINK="$(readlink "$SOURCE")"
+    if [[ "$LINK" == /* ]]; then SOURCE="$LINK"; else SOURCE="$LINK_DIR/$LINK"; fi
+done
+ROOT="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
+exec /bin/bash "$ROOT/scripts/zaur" "$@"

@@ -1,0 +1,57 @@
+# Configuration shared by Docker development and native Linux.
+# Values that change by environment arrive through the service environment.
+model:
+  provider: custom
+  default: "${ZAUR_MODEL_NAME}"
+  base_url: "${ZAUR_LLM_BASE_URL}"
+
+# Empty is explicit: local inference failure must stop the turn.
+fallback_providers: []
+
+agent:
+  # Apply across CLI sessions and every gateway platform preset.
+  # Cron scheduling remains available to the gateway; agent-managed jobs do not.
+  disabled_toolsets:
+    - terminal
+    - file
+    - code_execution
+    - delegation
+    - cronjob
+    - computer_use
+    - image_gen
+    - video_gen
+    - catalog
+    - connections
+    - web
+    - search
+    - browser
+    - vision
+    - tts
+    - kanban
+    - desktop_ui
+    - project
+    - video
+    - x_search
+    - discord
+    - discord_admin
+
+security:
+  allow_lazy_installs: false
+
+webapp:
+  enabled: false
+
+plugins:
+  enabled: []
+
+# No MCP servers are configured in the ZAUR profile. This does not disable
+# MCP servers supplied by a bundled Hermes plugin; inspect the effective
+# runtime tool list before enabling any connector or using personal data.
+mcp_servers: {}
+
+skills:
+  guard_agent_created: true
+  write_approval: true
+
+memory:
+  write_approval: true

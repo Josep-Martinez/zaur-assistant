@@ -1,53 +1,75 @@
-# Pruebas, CI y convenciones
+# Pruebas, CI y estado de validación
 
-**Estado:** convenciones propuestas; el repositorio todavía no tiene código ni suite de pruebas.
+**Revisión:** 2026-12-06. La diferencia entre scripts preparados y pruebas realmente ejecutadas es parte del resultado.
 
-## Pirámide de comprobación
+## Comprobaciones locales realizadas
 
-| Capa | Qué verifica | Datos y entorno |
+| Comprobación | Resultado en esta sesión | Alcance |
 | --- | --- | --- |
-| Unidad | Validación de configuración, permisos, scopes declarados, autorización de acción, límites de rutas, sanitización/redacción, fechas y recurrencias | Fixtures sintéticas y reloj inyectable |
-| Contrato de conector | Operaciones expuestas, argumentos, errores, ausencia de métodos de escritura prohibidos | Servidores falsos y respuestas construidas; sin cuentas personales |
-| Integración local | Hermes/Ollama, MCP/adaptadores, SQLite, mensajes y archivos de prueba | Red local de CI, contenedores solo para dev/test |
-| Seguridad | Prompt injection, identidad no autorizada, argumentos manipulados, path traversal, SSRF, fugas en logs, desactivación de toolsets, bloqueo de salida a proveedor cloud | Corpus sintético versionado sin datos personales |
-| Instalación/operación | Idempotencia, systemd, usuario de servicio, permisos, actualización, rollback, backup/restore | VM/imagen limpia Linux Mint 22.3 AMD64; Ubuntu ARM64 y AMD64 para lógica compartida |
-| Rendimiento | Arranque, RAM, tokens/s, latencia, cola, presión de memoria y concurrencia | Modelo/quant exacto y hardware registrado; separar cold start/warm |
+| Pruebas offline (backup, config, secretos, LaunchAgent, política endpoint) | 22 pasan | Fixtures locales; no inicia servicios |
+| `python3 -m unittest discover -s tests -v` | 27 pruebas; 22 pasan y 5 dan error al crear sockets loopback | El sandbox devuelve `PermissionError: [Errno 1] Operation not permitted` antes de ejecutar esas cinco pruebas |
+| `bash -n` sobre todos los `.sh` | Pasa | Análisis de sintaxis solamente |
+| `python3 scripts/config_audit.py config/hermes.yaml` | Pasa | Auditoría estática de política/nombres por pin y MCP declarados; no parseo upstream ni `hermes tools list` |
+| `python3 scripts/check_secrets.py` | Pasa | Busca patrones comunes y nombres de archivos; no equivale a escáner de proveedor |
+| Docker Compose `config --quiet` (base y overlay Ollama) | Pasa | Valida interpolación/modelo, no runtime/daemon |
+| Hermes Docker build/health/chat/tools | No ejecutado: acceso denegado al Docker socket | No validar proceso, arquitectura, mounts o conexión Ollama |
+| Ollama endpoint | No accesible en `127.0.0.1:11434`; CLI `0.40.19` no conecta al servidor | No hubo inferencia real ni inventario de modelos |
+| Instalador macOS `--dry-run` | Pasa en macOS `27.2.1 arm64` | No crea servicio ni instala paquetes |
+| Ayuda de `./zaur` y `./zaur macos` | Pasa | Solo verifica que los comandos se presentan |
+| `git diff --check` | Pasa | No ejecuta ni publica cambios |
+| Mint/systemd/ARM64 nativo | Pendiente; no hay host/VM apropiado | Docker no sustituye esta prueba |
+| ShellCheck y `age` | No disponibles localmente; no se añadieron dependencias al Mac | ShellCheck está configurado en CI; cifrado/restauración con `age` queda pendiente |
 
-## CI propuesto
+El equipo ofrece Docker `29.10.1` y Compose `5.8.1`, diferentes a las versiones indicadas como objetivo. El daemon devuelve `permission denied` para `~/.docker/run/docker.sock`. La suite completa encontró cinco `PermissionError` al enlazar loopback en `test_llm_gateway`; no son respuestas de negocio ni una prueba aprobada. No se ocultaron con skips. Python local es `3.15.2`.
 
-1. Validación de Markdown y enlaces internos.
-2. Escaneo de secretos y archivos no permitidos (configuración, tokens, backups, logs privados).
-3. Estilo, análisis estático, tipado y pruebas unitarias en la versión Python fijada por el proyecto.
-4. Pruebas de contrato e integración sin servicios personales, APIs de pago o modelo descargado por CI.
-5. Matriz Ubuntu 24.04 AMD64 y ARM64 para componentes compartidos. Mint AMD64 como prueba de release en VM, no como sustituto de la matriz ligera.
-6. Auditoría de dependencias, licencias y advisories; generar SBOM al empaquetar.
-7. Fijar acciones de GitHub Actions a SHA completo y revisar cambios de workflow como código privilegiado.
-8. No hacer despliegue, push de tags ni publicación automática de artefactos en esta fase.
+## Comandos reproducibles
 
-Las herramientas exactas de lint, tipado, validación Markdown y escaneo se elegirán al crear el primer paquete de código. No añadir hoy dependencias que el proyecto aún no utiliza.
+```bash
+# Pruebas offline en la instalación actual de Python
+python3 -m unittest discover -s tests -p 'test_backup_tool.py' -v
+python3 -m unittest discover -s tests -p 'test_config_audit.py' -v
+python3 -m unittest discover -s tests -p 'test_secrets_scan.py' -v
+python3 -m unittest discover -s tests -p 'test_macos_launch_agent.py' -v
 
-## Convenciones de código
+# Todo; requiere permiso del entorno para loopback
+python3 -m unittest discover -s tests -v
 
-- Python: tipos explícitos, módulos de responsabilidad única, sin `Any` salvo excepción razonada; validación en cada frontera de confianza.
-- Nombres de interfaces y configuración deben coincidir con documentación real de la versión Hermes fijada.
-- No se permite ejecutar texto del modelo como código, shell o plantilla evaluable.
-- Errores distinguen autenticación, permisos, red, límites de tasa, contenido inválido y fallo local del modelo sin incluir secretos.
-- Fechas internas con zona explícita; convertir a zona de usuario en presentación.
-- Dependencias fijadas y revisadas; añadir una biblioteca requiere justificar por qué el runtime o stdlib no basta.
+# Static checks (ShellCheck se instala/ejecuta solo en CI)
+find . -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+python3 scripts/config_audit.py config/hermes.yaml
+python3 scripts/check_secrets.py
+docker compose --env-file versions.env -f compose.yaml config --quiet
+docker compose --env-file versions.env -f compose.yaml -f compose.ollama.yaml config --quiet
+```
 
-## Convenciones de pruebas
+Para el runtime CI se construyen Hermes, relay y backup en `linux/amd64` y `linux/arm64`; luego se construye AMD64 y `scripts/compose-smoke.sh` comprueba health, usuario 10001, rootfs RO, capacidades descartadas, sin puertos, red interna, falta de acceso a home/socket, conversación con el mock y persistencia de volumen tras recrear el contenedor. Esa prueba incluye solo infraestructura; el mock no demuestra inferencia. Este workflow no se ejecutó en GitHub.
 
-- Pruebas deterministas y reproducibles; no dependen de Internet ni de hora real.
-- El camino normal usa fake providers y datos sintéticos.
-- Pruebas live contra cuentas reales se mantienen separadas, opt-in manual, sin CI y nunca se ejecutan sin autorización explícita.
-- Cada operación con efecto tiene casos para: no autorizado, actor equivocado, destino cambiado, argumento inválido, repetición/reintento, cancelación y fallo parcial.
-- Cada capability nueva prueba también que las capacidades vecinas prohibidas siguen denegadas.
-- No descargar modelos en CI. Benchmark en hardware designado y documentar artefactos ya presentes.
+## CI
 
-## Git y cambios
+`.github/workflows/quality.yml` está preparado para pull request, push a `main` y ejecución manual. Usa permisos `contents: read`, acciones fijadas por SHA completo, ShellCheck fijado a la versión de Ubuntu 24.04, unittest, auditoría de config/secretos, validación Compose y buildx multiarch. No publica imágenes ni consulta secretos.
 
-- Ramas: `<tipo>/<alcance>-<resumen>`; por ejemplo `docs/hermes-audit` o `feat/gmail-readonly`.
-- Commits Conventional Commits: `docs:`, `feat:`, `fix:`, `test:`, `build:`, `security:`.
-- PR acotado: objetivo, decisiones, permisos/datos afectados, pruebas, limitaciones, pasos de rollback y cambios de terceros/licencia.
-- Main protegida con CI obligatorio, revisión, conversaciones resueltas y sin force-push/bypass; configurar cuando se autorice GitHub.
-- Nada de push/release/PR externo sin instrucción explícita del usuario.
+La acción CI no se ejecutó: la sesión no publica ni crea PR y no puede escribir `.git`. Su existencia no constituye un resultado verde.
+
+## Pruebas que siguen siendo necesarias
+
+- Runtime: herramientas Hermes efectivas, gateway, mock, formato de petición, conversación, persistencia real, estado de servicio y logs sin prompts.
+- Seguridad contenedor: `cap_drop`, UID real, readonly, mounts, socket, host paths y red/egress negativos.
+- Backup: cifrar, verificar artefacto, descifrar/restaurar, owner/mode, backup de seguridad y fallo a mitad de copia.
+- Ollama: server real solo en loopback, alias desde Docker Desktop, modelos existentes, error cerrado y sin salida a un proveedor remoto.
+- Linux: Mint limpio, systemd/launchd, permisos, actualización/rollback, backup/restauración, IPv4/IPv6, acceso de red y pruebas negativas del proceso.
+- Portabilidad: builds de imagen real AMD64/ARM64 y prueba ARM64 no emulada sobre hardware cuando esté disponible.
+- Rendimiento: RSS, carga CPU/GPU, startup, inferencia fría/caliente, contexto y concurrencia en mini-PC real.
+
+## Convenciones de código y pruebas
+
+- Python: stdlib antes de dependencias, tipos explícitos, fixtures sintéticas y temporales; no guardar cuentas, modelo ni credenciales reales.
+- Bash: `set -Eeuo pipefail`, comillas, argumentos validados, no `eval`, no texto no confiable como shell; ShellCheck en CI.
+- Configuración Hermes: nombres y semántica deben coincidir con `v0.23.6`, y se inspecciona el conjunto efectivo desde Hermes una vez ejecutable.
+- Cada operación con efecto necesita pruebas de permiso, identidad, objetivo, argumentos, idempotencia, fallo parcial y cancelación.
+- No se afirma que Mint, macOS LaunchAgent, Ollama Metal, o Docker Desktop hayan pasado pruebas sin ejecutarlos.
+
+## Git
+
+- Rama propuesta: `feat/hermes-infra-runtime`. Este entorno deniega escritura de metadatos Git, así que la rama no se creó y no se cambió de `main`.
+- Convención: Conventional Commits (`build:`, `fix:`, `test:`, `docs:`, `security:`).
+- Sin push, merge, PR ni publicación de imágenes.

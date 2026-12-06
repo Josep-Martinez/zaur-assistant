@@ -1,76 +1,101 @@
-# Evaluación de Hermes Agent
+# Evaluación de Hermes Agent para ZAUR
 
-**Revisión documental:** 2026-12-06. La versión estable observada durante la revisión fue `v0.23.6` (release del 2026-12-01). Esto es una fotografía, no una fijación de dependencia. Antes de implementar debe revisarse la última release estable, cambios de configuración y avisos de seguridad.
+**Revisión:** 6 de diciembre de 2026. **Resultado:** runtime seleccionado provisionalmente para la primera versión; la instalación y las interfaces efectivas aún no se han probado.
 
-## Conclusión
+## Release y revisión fijadas
 
-Hermes es una base plausible para el loop de agente, registro de herramientas, sesiones, memoria acotada, cron y canales de mensajería. No es por sí solo el sistema de permisos de ZAUR: upstream lo describe como single-tenant y recomienda aislamiento a nivel de proceso/sistema operativo para consumir correo o web hostil. La restricción de no usar Docker en producción hace de ese confinamiento una prueba de bloqueo antes de conectar datos personales.
+La release estable más reciente publicada en la revisión fue `v0.23.6`, publicada el 1 de diciembre de 2026. El tag apunta al commit completo `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. La release declara la etiqueta de código inmutable. El commit queda en [versions.env](../../versions.env); no se usa `stable`, `latest` ni una rama mutable.
 
-## Qué reutilizar y qué falta
+Ollama se fija en `v0.40.21`, release estable más reciente observada en esta revisión; sus SHA256 de Linux AMD64/ARM64/ROCm concuerdan con los assets publicados por upstream. No se descargó ni instaló en esta sesión.
 
-| Área | Reusar | Configurar/adaptar | Desarrollar en ZAUR si no hay solución nativa suficiente |
+La fuente local de Hermes no pudo clonarse: este entorno no resuelve `github.com` con Git, y `.git` del repositorio ZAUR es de solo lectura. Sí se inspeccionaron archivos fuente y documentación oficiales de la revisión exacta mediante lectura de archivos en GitHub: registro/resolución de toolsets, configuración MCP y plugins, instalador POSIX, `pm/cli.py`, `pyproject.toml` y documentación de aprobación para memoria/skills. No es una auditoría local exhaustiva del árbol ni una ejecución de Hermes.
+
+## Reutilizar, configurar y crear
+
+| Área | Reutilizar de Hermes | Configuración/política ZAUR | Desarrollo futuro de ZAUR |
 | --- | --- | --- | --- |
-| Loop y herramientas | Resolver común CLI/gateway/cron/ACP, registry y toolsets | Fijar versión; desactivar toolsets y herramientas innecesarios | Puente mínimo de política/autorización, no un segundo loop |
-| Proveedor | Integración compatible con Ollama/OpenAI local | Endpoint local explícito y sin proveedor/fallback cloud | Comprobación de inicio y error cerrado si Ollama no responde |
-| Mensajería | Adaptadores que cumplan requisitos: Telegram, Slack; evaluación de Teams/BlueBubbles | Allowlist de usuarios, autenticación y exposición de red | UX de administración solo para funciones ausentes |
-| Correo | No asumir que el canal email lee un buzón | El gateway email es canal conversacional, no lectura personal de Gmail/Outlook | Conectores de buzón de lectura mínima, solo si no existe herramienta adecuada y segura |
-| Calendario | Cron y herramientas de calendario upstream si la semántica y permisos cumplen | Separar Outlook read-only e iCloud con escritura aprobada | Capa de confirmación y adaptador con operaciones limitadas |
-| Memoria/sesiones | Sesiones SQLite FTS5 y memoria/USER acotadas | Revisar retención, contenido y backups | Persistencia personal estructurada solo si hay necesidad no cubierta |
-| Cron/tareas | Scheduler y TODO nativos | Limitar el toolset de trabajos y bloquear código arbitrario | UI de configuración de resúmenes, solo si Webapp no lo ofrece |
-| MCP/plugins/skills | MCP y plugins como mecanismos de extensión | Instalación estática por operador; revisar cada extensión | Conectores pequeños solo cuando aporten límites mejores |
-| Dashboard | Evaluar Webapp actual para chat/estado | No basarse en dashboard legado deprecado | Panel ZAUR para permisos/horarios/estado si queda una brecha concreta |
-| Búsqueda/web | Herramientas de extracción/búsqueda existentes | Verificar proveedor, coste, privacidad, clave y condiciones | Adaptador de búsqueda compatible con requisitos si falta una alternativa apropiada |
+| Motor | Loop del agente, registro de herramientas, CLI y clientes de gateway | Fijar release; ocultar toolsets no admitidos | Adaptador de autorización solo si una brecha probada no se resuelve en config/plugins |
+| Sesiones y memoria | Sesiones persistentes y memoria incorporada | Backups cifrados, retención y datos fuera del repositorio | Preferencias/estado estructurado solo donde archivos de memoria no basten |
+| Cron | Scheduler y almacenamiento del gateway | Herramientas de creación por el agente desactivadas inicialmente | UI para resúmenes operador-configurados; acciones aprobadas y no scripts arbitrarios |
+| Plugins, skills y MCP | Mecanismos de extensión existentes | Plugins no habilitados; catálogo y conexiones fuera del conjunto del agente; los writes a skills/memoria requieren aprobación | Extensiones ZAUR estrechas si no existe alternativa compatible |
+| Ollama | Proveedor OpenAI-compatible/custom disponible en el runtime | Único endpoint local, sin cadena de fallback | Estado local y selección de modelo mediante UI futura |
+| Canales | Adaptadores Hermes existentes cuando cumplan condiciones | Mantener todos los no configurados apagados y aplicar allowlists | Ningún canal personal en esta fase |
+| UI | Gateway, APIs y componentes presentacionales solo tras revisión | No habilitar Webapp de administración del host | Web ZAUR propia, backend fino solo para acciones que Hermes no autorice con granularidad |
+| Instalación | Instalador upstream del checkout fijado | Omitir Chromium y Computer Use; verificar tag/commit | Bootstrap y servicios del host de ZAUR |
 
-## Configuración y herramientas
+Hermes no equivale a conectores de correo personales: un adaptador de correo de mensajería no implica poder listar un buzón Gmail/Outlook. Calendario, documentos y conectores personales deben verificarse uno a uno por operación, scopes y licencia.
 
-Hermes documenta un registro central con más de 70 herramientas, 28 toolsets y más de 25 adaptadores de mensajería en la arquitectura revisada; estos conteos cambian entre releases. Los presets de plataforma no son perfiles mínimos: los presets documentados para CLI y algunos gateways habilitan grupos extensos, incluidos terminal, archivos, navegador, visión, generación de imágenes, TODO, TTS, delegación, ejecución de código, cron, búsqueda de sesiones y control de escritorio. La clave documentada `agent.disabled_toolsets` permite retirar grupos; hay filtros de herramientas por toolset. Debe comprobarse la combinación efectiva contra la versión fijada.
+## Toolsets y configuración
 
-La política del proyecto es comenzar con cero capacidades de shell, ejecución de código, delegación, generación de imágenes, instalación de extensiones, gestión de conexiones y acceso general a archivos. Las herramientas de consulta se añaden una por una después de una revisión. Las allowlists de Hermes reducen la superficie, pero no constituyen una frontera de seguridad.
+La configuración común está en [config/hermes.yaml](../../config/hermes.yaml). Usa `agent.disabled_toolsets` para suprimir toolsets, mantiene memoria y skills, deja vacíos los allowlists de plugins y servidores MCP, bloquea catálogo/conexiones, desactiva instalación lazy y mantiene Webapp apagada. Los cambios de memoria/skills pasan por aprobación nativa. El endpoint de inferencia se inyecta por entorno y la lista de proveedores de fallback está vacía. En Hermes v0.23.6 no existe el toolset `messaging` ni una herramienta agent-callable `send_message`; deshabilitar nombres de toolsets no apaga adaptadores del gateway, que deben permanecer sin configuración ni credenciales. `plugins.enabled: []` no impide que se carguen todos los plugins bundled de backend. La auditoría estática rechaza cualquier toolset añadido fuera de la lista atómica revisada.
 
-## Ollama y portabilidad
+La referencia y el código exactos de `v0.23.6` discrepan sobre `coding`: la tabla de docs lo describe como composite, pero `tools/toolsets.py` lo resuelve como postura y desactivarlo no retira herramientas core en este pin. `debugging` y `safe` sí son composites normales; aquí son redundantes con los bloqueos atómicos y se excluyen para no depender de composites. La auditoría local comprueba los nombres exactos en YAML, pero `./zaur dev audit-tools` aún debe pedir a Hermes la selección runtime. **La lista efectiva no se ha contrastado ejecutando Hermes**, por lo que la configuración todavía no está aprobada para tratar datos personales. Un toolset desactivado solo se retira de la superficie del modelo; el proceso y los plugins cargados siguen teniendo los permisos del sistema operativo. Las herramientas `skills_list`, `skill_view` y `skill_manage` siguen disponibles: `skills.write_approval` prepara los cambios para aprobación, no oculta `skill_manage`; no es un sistema de aislamiento.
 
-Hermes documenta proveedor Ollama mediante endpoint compatible con OpenAI. Su guía de modelos locales recomienda contexto amplio para tareas de agente; esa recomendación puede aumentar memoria y latencia. Deben medirse modelos y cuantizaciones en el equipo objetivo, y no seleccionar un modelo por tamaño teórico solamente.
+### Componentes que no deben eliminarse sin un análisis adicional
 
-Hermes documenta Linux/WSL2 x86_64 y aarch64 y ejecución Docker en ambas arquitecturas. Esto respalda investigar Mint/Ubuntu AMD64 de producción y Ubuntu ARM64 del contenedor dev; no certifica que cada dependencia opcional o plugin funcione en ambas.
+- Gateway/sesiones y su estado local, incluso si no hay canales personales configurados.
+- Persistencia, memoria, cron, skill loader, APIs y las interfaces MCP upstream que implementen capacidades futuras requeridas; no se configura ningún servidor MCP en esta fase.
+- Dependencias instaladas por el runtime para su propio CLI/gateway, aunque el toolset no se exponga al modelo.
+- Componentes opcionales cuya importación sea perezosa o dependiente de configuración: medir primero proceso, memoria, CPU, tiempos y superficie activa.
 
-## Seguridad, plugins y contenido externo
+El ahorro de tamaño no es objetivo suficiente para borrar código. Desactivar un toolset o evitar descargar Chromium suele ser reversible y menos costoso que mantener un fork divergente.
 
-- La política oficial llama a Hermes single-tenant: los controles prompt/approval, redacción y escaneo de patrones son heurísticos; el aislamiento de terminal no encierra otros toolsets, MCP, plugins, hooks ni skills.
-- La documentación recomienda envolver el proceso completo para fuentes no confiables y producción. Los plugins de terceros corren in-process con privilegios del proceso.
-- Canales de gateway requieren allowlists; usuarios en un mismo adaptador pueden tener nivel de confianza equivalente. Separar instancias puede ser necesario para capacidades distintas.
-- Deshabilitar instalación lazy y herramientas de administración desde el agente; las extensiones se revisan y fijan por un operador.
-- Tratar todos los resultados externos como datos no confiables y validar acciones con código determinista.
+## Instalador y dependencias
 
-Durante la revisión se encontraron, entre otros, los advisories oficiales `GHSA-8hwc-9vw4-p6q9` (corregido en 0.21.1) y `GHSA-p22p-9ph6-gmrh` (corregido en 0.23.2). La release estable observada `0.23.6` es posterior a esas correcciones. Esto no sustituye la revisión de advisories aplicables a cada actualización.
+El instalador POSIX del SHA exacto permite fijar commit, directorio de checkout y `HERMES_HOME`, y ejecutarse en modo no interactivo. `scripts/install.sh` construye `pm_args=(install)` y agrega `--without agent-browser` / `--without cua-driver` con los flags `--skip-browser` y `--skip-computer-use`. `pm/cli.py` confirma que una instalación completa sincroniza el extra Python `all` por defecto; en ese pin el extra agrupa `cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web` y `youtube`. Los skips omiten Chromium y CUA, pero no reducen el conjunto Python. El CLI de PM sí expone `--extra NAME`, pero el instalador fuente no permite seleccionar esos extras y sustituir su etapa Python por una selección explícita requiere verificar el orden de etapas y el cierre de importaciones del CLI/gateway. Se mantiene la ruta upstream hasta poder probar una alternativa y medirla; no se ha ejecutado ni medido el footprint.
 
-## Memoria, sesiones, cron y skills
+El wrapper ZAUR ejecuta el instalador del checkout verificado; no usa `curl | bash`. La inspección del script y manifiesto de dependencias del commit se hizo de forma remota, no ejecutando ese árbol. Una ruta alternativa basada en `--extra` solo se considerará tras pruebas de regresión que cubran CLI, gateway, cron, memoria, skills, providers y ambas arquitecturas.
 
-- La arquitectura describe almacenamiento de sesiones SQLite con búsqueda FTS5.
-- La documentación revisada acota `MEMORY.md` a 2.200 caracteres y `USER.md` a 1.375; son archivos breves para contexto/preferencias, no una base de datos autoritativa para compromisos. Verificar límites con el pin elegido.
-- Cron puede ejecutar trabajos con agente o scripts. Los trabajos de script no son compatibles con la restricción de que ZAUR no programe ni ejecute código autónomamente. Cualquier resumen programado debe usar plantillas de tarea permitidas, herramientas mínimas y control humano del horario/canal.
-- Skills se descubren desde espacios de usuario/proyecto y paquetes instalados; algunas herramientas permiten escritura/gestión. Para ZAUR, skills curadas son contenido estático del operador; el agente no las instala ni cambia. La clave de seguridad documentada para impedir instalaciones lazy es `security.allow_lazy_installs: false`; comprobar que se mantiene en el pin y también deshabilitar herramientas de gestión desde el agente.
-- `hermes backup` incluye estado sensible, como `.env`, logins, memoria, sesiones y trabajos; `hermes import` restaura un backup. El backup debe cifrarse y guardarse fuera de Git.
+El launcher normal de una instalación fuente POSIX es `~/.local/bin/hermes`. La ruta `hermes-<short-sha>` está documentada para otro tipo de builds; no se usa para la instalación fuente.
 
-## Gateway y panel
+El proyecto no reemplaza el gestor de dependencias de Hermes ni mantiene una segunda lista Python. El checkout fijado incluye las dependencias/lock upstream correspondientes a esa revisión. Ubuntu base, versión de `age`, versión de Ollama y SHA256 de los tarballs Ollama también se fijan en el proyecto. El instalador APT de paquetes base todavía depende del índice oficial vivo; no es una imagen de repositorio congelado y la reproducibilidad bit a bit queda pendiente.
 
-Hermes ofrece numerosos adaptadores, pero algunos requieren condiciones externas. Telegram y Slack son candidatos a evaluar primero con allowlist. WhatsApp predeterminado en Hermes se apoya en Baileys/WhatsApp Web y no satisface el requisito de integración oficial; Teams necesita webhook HTTPS público/TLS; BlueBubbles requiere un Mac con Messages y servicio continuo.
+Ollama Linux se instala en primer plano solo en el instalador Linux. Versión existente distinta de la fijada o servicio con `EnvironmentFile` / bind no verificable produce un fallo cerrado; no reemplaza una instalación ajena. La validación no se ejecutó por no estar en Linux.
 
-La documentación declara deprecado el comando/dashboard legado y dirige a Hermes Webapp/Desktop. La Webapp se sirve en loopback por defecto; el acceso remoto requiere autenticación. La interfaz actual sirve para capacidades de interacción, pero no se debe asumir que cubre administración de permisos, canal, horarios y contenido de ZAUR. Confirmar brecha antes de diseñar otro panel.
+## Interfaz: Desktop, Webapp, Dashboard y APIs
 
-## Instalación reproducible
+| Interfaz | Evaluación para ZAUR |
+| --- | --- |
+| Hermes Desktop | Cliente Electron de escritorio; hereda las capacidades del gateway y agrega acciones nativas. No es el panel mínimo multiplataforma solicitado. |
+| Hermes Webapp / Desktop workspace | El gateway sirve chat/sesiones, perfiles, capacidades, canales, tareas programadas y herramientas de escritorio. Incluye árbol de archivos del host, Git y terminal. Hermes advierte que un usuario autenticado puede ejecutar comandos del usuario OS y alcanzar sus archivos, Git, entorno y credenciales. Se deja apagado. |
+| Dashboard legado | Comando/API legado de administración; la documentación actual lo marca deprecado en favor de Webapp/Desktop. No debe ser base nueva. |
+| Gateway | Mantener como runtime central. Los adaptadores de chat usan su protocolo en el mismo proceso. La red local de Compose solo contiene Hermes y el relay de inferencia. |
+| APIs | La documentación distingue HTTP + SSE, API compatible con OpenAI y WebSocket JSON-RPC `hermes-gateway-v1` en `/api/ws`, con ticket de uso limitado para conexión. No exponer esas APIs completas a una LAN sin autenticación y autorización ZAUR. |
+| Componentes frontend | Posible reutilización de componentes visuales/presentacionales si la ruta exacta de código, MIT, dependencias y acceso a Node/browser se revisan. No reutilizar páginas/controles de terminal, filesystem, perfiles o administración como UI de ZAUR. |
 
-La documentación del instalador fuente descarga la versión estable más reciente, instala un conjunto amplio de extras (incluye Chromium y Computer Use por defecto salvo flags para omitirlos) y presenta `--channel main` como canal de desarrollo. No se encontró en la guía revisada una opción clara que seleccione una release exacta. La fase de implementación debe probar cómo fijar commit/tag, reproducir dependencias y verificar hashes sin parchear el núcleo ni aceptar `latest` en producción.
+### Decisión recomendada para ZAUR Web
 
-La configuración local documentada usa el proveedor `ollama`, un endpoint compatible como `http://127.0.0.1:11434` y no requiere clave de API para el servidor local. Es un patrón confirmado de documentación, no configuración escrita en este repositorio; contrastarlo con el pin antes de adoptarlo. En el contenedor dev el host Ollama es accesible mediante el nombre de host interno que provee Docker, no mediante una dirección pública.
+ZAUR debe tener una aplicación web propia para identidad, preferencias, integraciones, permisos, automatizaciones y diagnóstico. Para el chat, usar el gateway Hermes en lugar de implementar otro agente. La UI se conectará a un conjunto estrecho de operaciones; nunca debe pasar secretos al navegador ni ser un proxy sin filtro al Webapp/API completa.
 
-La instalación de Hermes puede ejecutar setup interactivo y configurar Gateway. El instalador de ZAUR deberá inspeccionar cada paso, decidir qué omitir y no ejecutar scripts upstream sin versión y procedencia fijadas.
+React + TypeScript + Vite son una opción práctica para una UI independiente; Tailwind/shadcn son detalles visuales opcionales. Un backend complementario se justificará solo si se necesita guardar configuración ZAUR, aplicar autorización de servidor o traducir operaciones que el gateway no expone con granularidad segura. No se elige ni se implementa todavía un framework de backend, DB ni microservicio.
+
+## Seguridad y amenazas
+
+- La configuración declarativa de tools no impide que un plugin, skill, hook o MCP in-process lea cualquier archivo accesible a la cuenta.
+- Hermes se presenta como single-user/single-tenant para varias herramientas; su Webapp es una interfaz de control del proceso, no un panel aislado.
+- El contenedor corre con UID/GID `10001`, rootfs de solo lectura, `cap_drop: ALL`, volúmenes separados de estado/config y sin montar credenciales en el runtime del agente. Las opciones Compose aún no se han probado contra un daemon.
+- El relay limita las rutas/proveedor a una raíz fija (`host.docker.internal:11434`) y no registra cuerpos de solicitud. Esto limita el destino por código, pero no equivale a firewall probado ni a control de egress OS.
+- Linux nativo propone usuario `zaur`, systemd y red local. Falta validar que todas las APIs de Hermes funcionan bajo `ProtectSystem`, `IPAddressDeny` y rutas escritas permitidas.
+- macOS LaunchAgent se ejecutaría como el usuario interactivo; no es apto para correo o páginas hostiles sin otra frontera.
+- No uses correo, navegador ni contenido externo con ese runtime hasta completar el confinamiento.
+
+## Licencias
+
+Hermes Agent está bajo MIT. Una estrategia de submódulo debe conservar el archivo `LICENSE`, notices y créditos upstream. No hay código Hermes vendorizado en este repositorio a la fecha de esta revisión. La aplicación Desktop/Webapp y dependencias frontend requieren revisión de sus respectivos avisos antes de copiar componentes.
 
 ## Fuentes primarias
 
-- [Repositorio Hermes Agent](https://github.com/NousResearch/hermes-agent)
-- [Release v0.23.6](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6)
-- [Arquitectura](https://hermes-agent.nousresearch.com/docs/developer-guide/architecture)
-- [Documentación oficial](https://hermes-agent.nousresearch.com/docs/)
-- [Política de seguridad](https://github.com/NousResearch/hermes-agent/blob/main/SECURITY.md)
-- [Advisories del repositorio](https://github.com/NousResearch/hermes-agent/security/advisories)
-- [Instalación](https://hermes-agent.nousresearch.com/docs/user-guide/installation)
+- [Release estable Hermes v0.23.6](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6)
+- [Código Hermes en el commit fijado](https://github.com/NousResearch/hermes-agent/tree/a6d60eda2aa6d0bf59189a79647ca8e35600a141)
+- [Instalador fuente de Hermes en el commit fijado](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/scripts/install.sh)
+- [Gestor y cierre de dependencias del commit fijado](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/pm/cli.py)
+- [Registro y resolución de toolsets del commit fijado](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/tools/toolsets.py)
+- [Descubrimiento y allowlist de plugins del commit fijado](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/hermes_cli/plugins_discovery.py)
+- [Distribuciones e instalación](https://hermes-agent.nousresearch.com/docs/getting-started/installation)
+- [Hermes Desktop y Webapp](https://hermes-agent.nousresearch.com/docs/user-guide/desktop)
+- [CLI y herramientas](https://hermes-agent.nousresearch.com/docs/reference/cli-commands)
+- [Configuración](https://hermes-agent.nousresearch.com/docs/user-guide/configuration)
+- [Referencia de toolsets](https://hermes-agent.nousresearch.com/docs/reference/toolsets-reference)
+- [Arquitectura de Hermes](https://hermes-agent.nousresearch.com/docs/developer-guide/architecture)
+- [Política de seguridad](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/SECURITY.md)
+- [Release Ollama v0.40.21 y hashes](https://github.com/ollama/ollama/releases/tag/v0.40.21)

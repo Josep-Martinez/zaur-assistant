@@ -1,0 +1,39 @@
+[Unit]
+Description=ZAUR Hermes Agent
+Documentation=https://github.com/Josep-Martinez/zaur-assistant
+After=network.target ollama.service
+
+[Service]
+Type=simple
+User=zaur
+Group=zaur
+WorkingDirectory=/opt/zaur/current
+EnvironmentFile=/etc/zaur/runtime.env
+Environment=PATH=/var/lib/zaur/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin
+UMask=0077
+ExecStart=/opt/zaur/current/scripts/container-entrypoint.sh hermes gateway run
+Restart=on-failure
+RestartSec=5s
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/zaur/hermes /var/lib/zaur/cache
+ReadOnlyPaths=/var/lib/zaur/config
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+IPAddressAllow=::1/128
+
+[Install]
+WantedBy=multi-user.target

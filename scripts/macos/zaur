@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+USER_HOME="$HOME"
+BASE_DIR="${ZAUR_HOME:-$USER_HOME/Library/Application Support/ZAUR}"
+HERMES_HOME="$BASE_DIR/hermes"
+RUNTIME_HOME="$BASE_DIR/runtime-home"
+HERMES_COMMAND="$RUNTIME_HOME/.local/bin/hermes"
+export HOME="$RUNTIME_HOME"
+export HERMES_HOME
+export ZAUR_CONFIG_FILE="$BASE_DIR/config/config.yaml"
+export ZAUR_LLM_BASE_URL="http://127.0.0.1:11434/v1"
+export ZAUR_MODEL_NAME="${ZAUR_MODEL_NAME:-}"
+
+PLIST="$USER_HOME/Library/LaunchAgents/com.zaur.hermes.plist"
+LABEL="gui/$(id -u)/com.zaur.hermes"
+
+usage() {
+    cat <<'HELP'
+Usage: ./zaur macos start|stop|restart|status|logs|chat|webapp
+
+The LaunchAgent is created with ./install.sh --enable-launchd.
+The upstream Webapp is withheld because it exposes terminal and host files.
+HELP
+}
+
+case "${1:-}" in
+    start)
+        [[ -f "$PLIST" ]] || { printf 'Run ./install.sh --enable-launchd first.\n' >&2; exit 2; }
+        launchctl print "$LABEL" >/dev/null 2>&1 || launchctl bootstrap "gui/$(id -u)" "$PLIST"
+        launchctl kickstart -k "$LABEL"
+        ;;
+    stop)
+        launchctl bootout "$LABEL" 2>/dev/null || true
+        ;;
+    restart)
+        "$0" stop
+        "$0" start
+        ;;
+    status)
+        launchctl print "$LABEL"
+        ;;
+    logs)
+        tail -f "$BASE_DIR/logs/hermes-gateway.log"
+        ;;
+    chat)
+        [[ -n "$ZAUR_MODEL_NAME" ]] || {
+            printf 'Set ZAUR_MODEL_NAME to a preinstalled Ollama model; ZAUR does not download models.\n' >&2
+            exit 14
+        }
+        exec "$HERMES_COMMAND" chat "${@:2}"
+        ;;
+    webapp)
+        printf 'Hermes Webapp is not enabled: its upstream workspace exposes terminal and host-file access.\n' >&2
+        printf 'ZAUR web access remains pending a backend authorization boundary.\n' >&2
+        exit 65
+        ;;
+    -h|--help|"") usage ;;
+    *) usage >&2; exit 2 ;;
+esac

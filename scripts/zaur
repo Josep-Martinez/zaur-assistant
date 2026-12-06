@@ -1,0 +1,310 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -h "$SOURCE" ]]; do
+    LINK_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
+    LINK="$(readlink "$SOURCE")"
+    if [[ "$LINK" == /* ]]; then SOURCE="$LINK"; else SOURCE="$LINK_DIR/$LINK"; fi
+done
+SCRIPT_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
+SELF="$SCRIPT_DIR/$(basename -- "$SOURCE")"
+PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd -P)"
+STATE_DIR="$PROJECT_ROOT/.zaur"
+MODE_FILE="$STATE_DIR/runtime-mode"
+
+usage() {
+    cat <<'EOF'
+ZAUR commands:
+  ./install.sh [--dry-run] [--skip-ollama] [--update]
+  ./zaur dev up [mock|ollama [MODEL]]
+  ./zaur dev stop|status|logs|rebuild|chat|smoke|audit-tools
+  ./zaur dev down                Remove containers and network; keep volumes.
+  ./zaur dev backup
+  ./zaur dev restore BACKUP.age
+  ./zaur dev purge                Confirmed deletion of named data volumes.
+  ./zaur native status|start|stop|restart|logs|backup|restore|update|uninstall
+  ./zaur macos start|stop|restart|status|logs|chat|webapp
+
+Ollama mode uses only host.docker.internal:11434 through the fixed relay.
+The default mock is an infrastructure test double, not a real model.
+EOF
+}
+
+current_mode() {
+    if [[ -f "$MODE_FILE" ]]; then
+        read -r mode < "$MODE_FILE"
+        case "$mode" in mock|ollama) printf '%s' "$mode"; return ;; esac
+    fi
+    printf mock
+}
+
+compose() {
+    local mode="${1:-$(current_mode)}"
+    shift || true
+    local -a args=(docker compose --project-name zaur --project-directory "$PROJECT_ROOT")
+    args+=(--env-file "$PROJECT_ROOT/versions.env")
+    if [[ -f "$PROJECT_ROOT/.env" ]]; then
+        args+=(--env-file "$PROJECT_ROOT/.env")
+    fi
+    args+=(-f "$PROJECT_ROOT/compose.yaml")
+    if [[ "$mode" == ollama ]]; then
+        args+=(-f "$PROJECT_ROOT/compose.ollama.yaml")
+    fi
+    "${args[@]}" "$@"
+}
+
+require_docker() {
+    command -v docker >/dev/null || {
+        printf 'Docker CLI is required for dev commands.\n' >&2
+        exit 20
+    }
+    docker compose version >/dev/null
+}
+
+write_mode() {
+    mkdir -p "$STATE_DIR"
+    chmod 0700 "$STATE_DIR"
+    printf '%s\n' "$1" > "$MODE_FILE"
+    chmod 0600 "$MODE_FILE"
+}
+
+dev_up() {
+    local mode="${1:-mock}"
+    local model="${2:-}"
+    case "$mode" in mock|ollama) ;; *) printf 'Use mock or ollama.\n' >&2; exit 2 ;; esac
+    require_docker
+    write_mode "$mode"
+    export ZAUR_LLM_MODE="$mode"
+    if [[ -n "$model" ]]; then
+        export ZAUR_MODEL_NAME="$model"
+    fi
+    compose "$mode" up -d --build
+}
+
+container_running() {
+    local service="$1"
+    local mode="$2"
+    local id state
+    id="$(compose "$mode" ps -q "$service" 2>/dev/null || true)"
+    [[ -n "$id" ]] || return 1
+    state="$(docker inspect --format '{{.State.Running}}' "$id" 2>/dev/null || true)"
+    [[ "$state" == true ]]
+}
+
+restart_after_backup() {
+    local mode="$1" hermes_was_running="$2"
+    if [[ "$hermes_was_running" == true ]]; then
+        compose "$mode" up -d hermes
+    fi
+}
+
+dev_backup() {
+    local mode
+    mode="$(current_mode)"
+    require_docker
+    mkdir -p "$STATE_DIR/backups"
+    chmod 0700 "$STATE_DIR/backups"
+    local hermes_was_running=false
+    container_running hermes "$mode" && hermes_was_running=true || true
+    compose "$mode" stop
+    local result=0
+    compose "$mode" --profile tools run --rm --no-deps backup create \
+        --data-dir /source/data \
+        --config-dir /source/config \
+        --credentials-dir /source/credentials \
+        --backup-dir /backup || result=$?
+    restart_after_backup "$mode" "$hermes_was_running" || true
+    return "$result"
+}
+
+dev_restore() {
+    local requested="${1:-}"
+    [[ -n "$requested" ]] || { printf 'Usage: ./zaur dev restore BACKUP.age\n' >&2; exit 2; }
+    local name
+    name="$(basename -- "$requested")"
+    [[ "$name" == "$requested" && "$name" == *.age ]] || {
+        printf 'Specify a backup filename within .zaur/backups.\n' >&2
+        exit 2
+    }
+    local archive="$STATE_DIR/backups/$name"
+    [[ -f "$archive" && ! -L "$archive" ]] || {
+        printf 'Backup not found or not a regular file: %s\n' "$archive" >&2
+        exit 22
+    }
+    printf 'This replaces all three Docker volumes. An encrypted safety backup will be created first.\n'
+    read -r -p 'Type RESTORE to continue: ' answer
+    [[ "$answer" == RESTORE ]] || { printf 'Restore cancelled.\n'; return 1; }
+    local mode
+    mode="$(current_mode)"
+    require_docker
+    mkdir -p "$STATE_DIR/backups"
+    chmod 0700 "$STATE_DIR/backups"
+    local hermes_was_running=false
+    container_running hermes "$mode" && hermes_was_running=true || true
+    compose "$mode" stop
+    local result=0
+    compose "$mode" --profile tools run --rm --no-deps backup create \
+        --data-dir /source/data --config-dir /source/config \
+        --credentials-dir /source/credentials --backup-dir /backup || result=$?
+    if [[ "$result" -eq 0 ]]; then
+        compose "$mode" --profile tools run --rm --no-deps backup restore \
+            --data-dir /source/data --config-dir /source/config \
+            --credentials-dir /source/credentials \
+            --archive "/backup/$name" --replace || result=$?
+    fi
+    restart_after_backup "$mode" "$hermes_was_running" || true
+    return "$result"
+}
+
+dev_command() {
+    local command="${1:-}"
+    shift || true
+    local mode
+    mode="$(current_mode)"
+    case "$command" in
+        up) dev_up "${1:-mock}" "${2:-}" ;;
+        stop)
+            require_docker
+            compose "$mode" stop
+            ;;
+        down)
+            require_docker
+            compose "$mode" down --remove-orphans
+            printf 'Containers and network removed; named data volumes are retained.\n'
+            ;;
+        status)
+            require_docker
+            compose "$mode" ps
+            ;;
+        logs)
+            require_docker
+            if (($#)); then
+                compose "$mode" logs --tail=100 -f "$@"
+            else
+                compose "$mode" logs --tail=100 -f
+            fi
+            ;;
+        rebuild)
+            require_docker
+            export ZAUR_LLM_MODE="$mode"
+            compose "$mode" build --pull
+            compose "$mode" up -d --force-recreate
+            ;;
+        chat)
+            require_docker
+            if ! container_running hermes "$mode"; then
+                dev_up "$mode"
+            fi
+            compose "$mode" exec hermes hermes chat "$@"
+            ;;
+        smoke)
+            require_docker
+            if ! container_running hermes "$mode"; then
+                dev_up "$mode"
+            fi
+            local output
+            output="$(compose "$mode" exec -T hermes hermes chat -q \
+                'Reply with the exact string ZAUR_INFRA_MOCK_OK.' 2>&1)" || {
+                printf '%s\n' "$output" >&2
+                return 1
+            }
+            printf '%s\n' "$output"
+            if [[ "$mode" == mock && "$output" != *ZAUR_INFRA_MOCK_OK* ]]; then
+                printf 'Mock inference did not return its sentinel.\n' >&2
+                return 1
+            fi
+            ;;
+        audit-tools)
+            require_docker
+            python3 "$PROJECT_ROOT/scripts/config_audit.py" "$PROJECT_ROOT/config/hermes.yaml"
+            compose "$mode" exec -T hermes hermes tools list
+            ;;
+        backup) dev_backup ;;
+        restore) dev_restore "${1:-}" ;;
+        purge)
+            require_docker
+            printf 'This permanently deletes the ZAUR data, configuration, and credential volumes.\n'
+            read -r -p 'Type DELETE ZAUR DATA to continue: ' answer
+            [[ "$answer" == 'DELETE ZAUR DATA' ]] || { printf 'Purge cancelled.\n'; return 1; }
+            compose "$mode" down --volumes --remove-orphans
+            rm -f "$MODE_FILE"
+            printf 'Named volumes deleted. Encrypted backup files in .zaur/backups were retained.\n'
+            ;;
+        *) usage >&2; exit 2 ;;
+    esac
+}
+
+native_root() {
+    if [[ "$(id -u)" -ne 0 ]]; then
+        command -v sudo >/dev/null || { printf 'sudo is required.\n' >&2; exit 13; }
+        exec sudo -- /bin/bash "$SELF" native "$@"
+    fi
+}
+
+native_backup() {
+    native_root backup
+    install -d -o root -g root -m 0700 /var/lib/zaur/backups
+    python3 /opt/zaur/current/scripts/backup_tool.py create \
+        --data-dir /var/lib/zaur/hermes \
+        --config-dir /var/lib/zaur/config \
+        --credentials-dir /var/lib/zaur/credentials \
+        --backup-dir /var/lib/zaur/backups
+}
+
+native_restore() {
+    local requested="${1:-}"
+    [[ -n "$requested" ]] || { printf 'Usage: zaur native restore BACKUP.age\n' >&2; exit 2; }
+    native_root restore "$requested"
+    local archive
+    archive="$(realpath -e -- "$requested")"
+    [[ "$archive" == /var/lib/zaur/backups/*.age && -f "$archive" && ! -L "$requested" ]] || {
+        printf 'Restore source must be a regular backup under /var/lib/zaur/backups.\n' >&2
+        exit 22
+    }
+    printf 'This replaces ZAUR state, configuration, and credentials. A safety backup will be created first.\n'
+    read -r -p 'Type RESTORE to continue: ' answer
+    [[ "$answer" == RESTORE ]] || { printf 'Restore cancelled.\n'; return 1; }
+    local was_active=false
+    systemctl is-active --quiet zaur.service && was_active=true || true
+    systemctl stop zaur.service || true
+    native_backup
+    local result=0
+    python3 /opt/zaur/current/scripts/backup_tool.py restore \
+        --data-dir /var/lib/zaur/hermes \
+        --config-dir /var/lib/zaur/config \
+        --credentials-dir /var/lib/zaur/credentials \
+        --archive "$archive" --replace \
+        --data-uid "$(id -u zaur)" --data-gid "$(id -g zaur)" \
+        --config-uid 0 --config-gid "$(getent group zaur | cut -d: -f3)" \
+        --credentials-uid 0 --credentials-gid 0 || result=$?
+    if [[ "$was_active" == true ]]; then
+        systemctl start zaur.service || true
+    fi
+    return "$result"
+}
+
+native_command() {
+    local command="${1:-}"
+    shift || true
+    case "$command" in
+        status) systemctl status --no-pager zaur.service ;;
+        start|stop|restart) native_root "$command"; systemctl "$command" zaur.service ;;
+        logs) journalctl -u zaur.service -f --no-pager ;;
+        backup) native_backup ;;
+        restore) native_restore "${1:-}" ;;
+        update) native_root update; /bin/bash /opt/zaur/current/scripts/native/install.sh --update ;;
+        uninstall) native_root uninstall; /bin/bash /opt/zaur/current/scripts/native/uninstall.sh "$@" ;;
+        *) usage >&2; exit 2 ;;
+    esac
+}
+
+case "${1:-}" in
+    dev) shift; dev_command "$@" ;;
+    native) shift; native_command "$@" ;;
+    macos) shift; exec /bin/bash "$PROJECT_ROOT/scripts/macos/zaur" "$@" ;;
+    install) exec /bin/bash "$PROJECT_ROOT/install.sh" "${@:2}" ;;
+    update) exec /bin/bash "$PROJECT_ROOT/install.sh" --update ;;
+    -h|--help|"") usage ;;
+    *) usage >&2; exit 2 ;;
+esac

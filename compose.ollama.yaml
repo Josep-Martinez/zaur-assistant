@@ -1,0 +1,6 @@
+services:
+  llm-gateway:
+    environment:
+      ZAUR_LLM_MODE: ollama
+    # Docker Desktop on macOS provides this host name. Ollama remains bound
+    # to the host's local interface; this container has no public port.

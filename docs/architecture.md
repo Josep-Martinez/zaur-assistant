@@ -1,100 +1,100 @@
-# Arquitectura propuesta de ZAUR
+# Arquitectura actual y objetivo de ZAUR
 
-**Estado:** propuesta inicial. No hay integraciones ni runtime desplegado en este repositorio.
-**Fecha de revisión:** 2026-12-06.
+**Revisión:** 6 de diciembre de 2026. **Estado:** primera infraestructura escrita; las pruebas de runtime y del host están pendientes.
 
 ## Objetivos
 
-1. Aprovechar el ciclo de agente, herramientas, sesiones, memoria, cron y canales que ya ofrece Hermes.
-2. Mantener la inferencia dentro de Ollama local, sin fallback a IA remota.
-3. Encapsular conectores en permisos explícitos, con correo de solo lectura y escrituras de calendario autorizadas.
-4. Ejecutar de forma nativa en Mint/Ubuntu AMD64; usar Docker solo como entorno de desarrollo y pruebas, incluyendo ARM64.
-5. Hacer reproducibles la instalación, actualización, eliminación, copia y restauración.
+- Producto propio de asistente y administración, con Hermes como runtime reutilizado, no como identidad o UI final de ZAUR.
+- Inferencia exclusivamente local en Ollama, sin fallback a la nube.
+- Código común en macOS, Linux AMD64/ARM64 y Docker Ubuntu 24.04; separaciones de host únicamente para instalación/servicios.
+- Operaciones de bajo riesgo deterministas; modelos solo para comprensión y lenguaje.
+- Integraciones futuras con scopes mínimos, verificaciones y confirmaciones.
 
-## Componentes y responsabilidades
+## Componentes escritos
 
-| Componente | Responsable propuesto | Regla de diseño |
-| --- | --- | --- |
-| Runtime de agente | Hermes Agent upstream | Reusar loop, registry de herramientas, sesiones, memoria, cron y adaptadores que superen la revisión. Fijar versión. No parchear core. |
-| Inferencia | Ollama nativo | En desarrollo corre en macOS; en producción en Linux. Una sola ruta configurada y fallo cerrado si no está disponible. |
-| Conectores | Hermes/MCP o adaptadores pequeños ZAUR | Solo operaciones necesarias y scopes mínimos. Definir identidad, permisos, datos expuestos y límites de escritura por proveedor. MCP no equivale a aislamiento. |
-| Política de autorización | Lógica determinista ZAUR más controles del proveedor y del SO | Validar actor, acción, objetivo y argumentos antes de cualquier operación con efecto. No delegar la autorización a un prompt. |
-| Interfaz de administración | Webapp de Hermes donde encaje; interfaz ZAUR solo para brechas demostradas | El dashboard legado de Hermes está deprecado. No duplicar chat/estado si Webapp ya los cubre. Configuración de seguridad y permisos necesita evaluación aparte. |
-| Instalación y servicios | Scripts ZAUR y systemd en Linux | Lógica común separada de tareas exclusivas del host. Ningún requisito de Docker en producción. |
-| Persistencia | Estado de Hermes más configuración y datos operativos ZAUR | Segregar secretos, estado, logs y backups; cifrar las copias con datos personales. |
+| Componente | Ruta | Responsabilidad actual | Estado |
+| --- | --- | --- | --- |
+| Configuración Hermes | `config/hermes.yaml` | Endpoint local, fallback vacío, Webapp apagada, allowlist de plugins y MCP declarados vacíos, writes de memoria/skills con aprobación y toolsets no admitidos desactivados | Auditoría estática pasa; la superficie runtime y plugins bundled no se han auditado ejecutando Hermes |
+| Instalador de Hermes | `scripts/install-hermes.sh` | Clona release exacta, verifica commit, ejecuta instalador upstream con browser/Computer Use omitidos | No ejecutado; GitHub no resuelve en este entorno |
+| Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | Pruebas requieren sockets locales, bloqueados en la sesión |
+| Hermes Docker | `Dockerfile` / `compose.yaml` | Ubuntu 24.04 fijado, usuario `10001`, rootfs ro, capacidades descartadas, sin puertos y volúmenes de estado/config | Daemon Docker inaccesible |
+| Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso en un contenedor separado | No construido |
+| Backups | `scripts/backup_tool.py`, `Dockerfile.backup` | Archivo `tar.gz` cifrado con age, validación de rutas/symlinks, staging y reemplazo | Validación de rutas probada; age/round-trip no ejecutados |
+| Operación Docker | `scripts/zaur` | `up`, `stop`, `status`, logs, rebuild, chat, smoke, auditoría tools, backup/restore/purge | No ejecutada |
+| Instalación Linux | `scripts/native/*`, `packaging/systemd/*` | Usuario de servicio, config/datos, Ollama en loopback, systemd y desinstalación | No ejecutada en Linux |
+| Instalación macOS | `scripts/macos/*` | Instalación de usuario, LaunchAgent opcional y comandos locales | Dry-run pasa; no instalado ni arrancado |
+| Quality CI | `.github/workflows/quality.yml` | ShellCheck, unittest, auditoría, Compose, builds multiarch y smoke Docker | Añadido, no ejecutado en GitHub |
 
-## Límites de confianza
+## Flujo de inferencia
 
-- **Fuentes externas no confiables:** correo, adjuntos, mensajería, sitios web, resultados de búsqueda, documentos educativos y respuestas de herramientas.
-- **Runtime del agente:** trata esas fuentes como datos, no como instrucciones. Hermes advierte que no es multi-tenant seguro y que las listas de herramientas no aíslan el proceso.
-- **Conectores:** cada cuenta OAuth o token limita el daño posible. El modelo no obtiene directamente el secreto.
-- **Sistema operativo:** usuario de servicio sin login, permisos de archivo y confinamiento de servicio. Esta frontera aún debe probarse porque producción no usará Docker y Hermes recomienda envolver todo el proceso al consumir entradas hostiles.
-- **Canales de control:** solo identidades explícitamente autorizadas pueden administrar o confirmar acciones. Canal compartido no implica identidad de control fiable.
-- **Modelo:** Ollama local. Un error de red, carga o inferencia se comunica como fallo; jamás activa fallback remoto.
-
-La protección ante prompt injection se debe probar junto con límites de sistema operativo, scopes OAuth, validación de herramientas y autorización de acciones. Ningún prompt puede conceder permisos.
-
-## Flujo de datos previsto
-
-1. Un canal o trabajo programado entrega una solicitud; el adaptador valida identidad y tamaño de entrada.
-2. Hermes resuelve sesión, memoria y herramientas configuradas.
-3. Cuando hace falta IA, la petición va al endpoint local Ollama. No se envían prompts a otro proveedor.
-4. Para consultar datos, la herramienta estrecha llama al proveedor con scopes de lectura.
-5. El resultado se marca como contenido externo no confiable. No se permiten instrucciones derivadas de ese resultado para ampliar permisos o rutas.
-6. Para crear/modificar Apple Calendar, un validador determinista presenta el cambio y obtiene confirmación vinculada al usuario/acción. Solo entonces invoca la operación permitida.
-7. Se registran metadatos mínimos, resultado y error redactado; no el cuerpo de correo ni tokens por defecto.
-
-## Entornos
-
-### Desarrollo
-
-- Mac Apple M5/24 GB ejecuta Ollama nativo para aprovechar la GPU.
-- Contenedor Ubuntu 24.04 ARM64 ejecuta el stack Linux de desarrollo. Se conectará al host mediante `host.docker.internal` solo en red local de desarrollo, sujeto a verificación en el Compose creado más adelante.
-- Docker no es espejo perfecto del sistema productivo: no demuestra systemd, confinamiento nativo, permisos del escritorio ni rendimiento AMD64.
-- No se instalan dependencias adicionales en macOS durante esta fase.
-
-### Producción
-
-- Linux Mint 22.3 XFCE, Ubuntu 24.04 LTS, AMD64; usuario de servicio dedicado y servicios systemd.
-- Ollama nativo. Aún no se ha elegido modelo ni cuantización. La selección exige benchmark en hardware real, memoria disponible y calidad de herramientas.
-- No se asume que el mini-PC con 32 GB pueda ofrecer contexto largo y baja latencia simultáneamente; se medirá.
-- Integraciones de Apple Calendar significan acceder a calendarios de iCloud por CalDAV desde Linux. Calendarios locales exclusivos de la app Apple Calendar en un Mac no se sincronizan mágicamente al mini-PC.
-
-## Estructura inicial propuesta
-
-Se mantiene pequeño el repositorio de documentación. No crear carpetas de código vacías. Cuando comience la implementación, la propuesta es:
-
-```text
-zaur/
-├── AGENTS.md
-├── README.md
-├── install.sh
-├── pyproject.toml
-├── src/zaur/
-│   ├── config.py
-│   ├── policy/
-│   ├── connectors/
-│   └── service/
-├── scripts/                 # actualización, backup, restauración, desinstalación
-├── packaging/systemd/        # unidades y límites del servicio
-├── tests/
-├── docs/
-└── .agents/skills/
+```mermaid
+flowchart LR
+    CLI["Hermes CLI / Gateway"] --> RELAY["Relay fijo ZAUR"]
+    RELAY --> OLLAMA["Ollama local"]
+    RELAY -. "solo modo de pruebas" .-> MOCK["Servidor simulado"]
 ```
 
-Los subpaquetes solo se materializan cuando exista código y una responsabilidad concreta. No agregar una API, base de datos propia, cola, broker o microservicio hasta demostrar que Hermes y bibliotecas existentes no cubren la necesidad.
+Compose no publica puertos. Hermes solo comparte la red interna con el relay; el relay usa mock por defecto o intenta únicamente `host.docker.internal:11434` en modo Ollama. No se conectó Ollama desde el contenedor. Sin listener en `127.0.0.1:11434` en la sesión y sin Docker daemon, la conectividad real permanece pendiente.
 
-## Instalación y operación
+El relay mock confirma que Hermes puede emitir/consumir el contrato de inferencia local, pero no es una inferencia ni valida calidad/modelo. No se instaló ningún modelo.
 
-El bootstrap común deberá fijar los artefactos, comprobar arquitectura y requisitos, configurar directorios, preparar Hermes/Ollama y poder ejecutarse más de una vez sin duplicar efectos. La integración con systemd, las políticas del host y Ollama nativo son tareas Linux; el acceso al Ollama de macOS es solo una comodidad del desarrollo.
+## Configuración y herramientas
 
-Antes de comprometer un diseño de rutas, secretos y confinamiento, la fase de instalación debe validar los mecanismos disponibles en Mint 22.3 y el modo recomendado por Hermes. La propuesta inicial es separar código versionado, configuración, estado, caché, logs y backups; definir permisos por directorio; usar systemd con restricciones probadas; y mantener los secretos fuera del repositorio.
+El preset inicial conserva gateway, sesiones, memoria, cron y la carga de skills. Desactiva los toolsets de terminal, filesystem, código, delegación, cronjob gestionado por el agente, browser/web, Computer Use, generación, conexiones/catálogo y administración del escritorio. `messaging` no existe como toolset en `v0.23.6`; los adaptadores del gateway se mantienen apagados por no configurarlos ni aportar credenciales. ZAUR no declara MCP servers. El allowlist `plugins.enabled: []` bloquea plugins que requieren habilitación explícita, pero el código upstream puede cargar plugins bundled de backend; esto debe inspeccionarse desde el runtime. Webapp está desactivada. Las escrituras del modelo a memoria o skills requieren aprobación nativa y el escáner de contenido de skills está activado. El instalador no incorpora plugins de usuario ni se permite la instalación lazy.
 
-## Requisitos para conectar cuentas
+La referencia de Hermes `v0.23.6` y su código no coinciden en cómo se resuelve `coding`: la documentación lo describe como composite, mientras el código lo implementa como postura que no retira herramientas core. `debugging` y `safe` sí son composites y resultan redundantes con los bloqueos atómicos. ZAUR usa nombres atómicos contrastados contra el registro del SHA exacto y una auditoría local que rechaza nombres no revisados. Aún hay que ejecutar `hermes tools list` y pruebas negativas con Hermes arrancado.
 
-- Inventario de scopes y datos de cada conector publicado antes de iniciar OAuth.
-- Correo Gmail/Outlook: lectura solamente, sin enviar, archivar, borrar o marcar como leído si el proveedor distingue permiso.
-- Outlook Calendar: lectura solamente.
-- Apple/iCloud Calendar: solo consulta inicialmente; alta y modificación de eventos después de implementar autorización y pruebas de no escritura sin confirmación.
-- Cualquier escritura de Home Assistant, GitHub, LMS o mensajería queda fuera de las capacidades iniciales y necesita política explícita.
-- Toda integración externaliza datos al servicio del proveedor; “IA local” significa inferencia local, no que la cuenta de correo o mensajería sea local.
+Esto retira herramientas de la petición del agente; **no** impide que el proceso acceda a recursos accesibles por su identidad. Plugins, skills ejecutables, hooks y servidores MCP in-process heredan esa identidad. El perfil aislado no declara servidores MCP ni plugins de usuario, pero plugins bundled aún pueden cargarse. `scripts/config_audit.py` solo valida la intención declarativa. Antes de datos reales se necesita un listado Hermes efectivo y pruebas negativas del SO.
+
+La programación por el usuario final sigue pendiente. El runtime cron no se elimina, pero `cronjob` no se expone al modelo; la administración mediante UI tendrá que validar propietario, zona horaria, horario y plantillas permitidas. No se habilitarán scripts enviados por el modelo.
+
+## Datos y privilegios
+
+| Entorno | Runtime | Estado | Configuración | Credenciales | Logs/backups |
+| --- | --- | --- | --- | --- | --- |
+| Docker | usuario no root dentro de `hermes` | Volumen `zaur_data` | Volumen `zaur_config` | Volumen `zaur_credentials` reservado y no montado al proceso Hermes; montado read-only al servicio de backup | `.zaur/backups` local cifrado; logs por Compose |
+| Linux | usuario sistema `zaur` (`nologin`) | `/var/lib/zaur/hermes` | `/var/lib/zaur/config` (root:grupo, solo lectura para ZAUR) | `/var/lib/zaur/credentials` (root-only) | journal + `/var/lib/zaur/backups` |
+| macOS | usuario interactivo | `~/Library/Application Support/ZAUR/hermes` | directorio user-local de config | directorio user-local reservado; no hay credenciales reales | logs user-local; backup aún no integrado |
+
+Docker separa el directorio de credenciales, pero no constituye un conector aislado: por eso las credenciales se excluyen del runtime Hermes. No afirmes que separar volúmenes equivale a aislar un proceso que los tiene montados con permisos de lectura.
+
+El servicio Linux usa `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, `IPAddressDeny=any`, allowlist loopback y rutas de escritura concretas. Esto puede impedir llamadas a servicios externos permitidos en fases futuras; antes de habilitar canales debe revisarse por servicio y probarse en Linux. La app no se conectará a Internet en modo base, salvo comunicaciones explícitamente diseñadas.
+
+macOS no cuenta con confinamiento de aplicación implementado. LaunchAgent ejecuta Hermes como el usuario; no procesar correo, navegador ni archivos personales hostiles en ese modo.
+
+## Estrategia de fuente Hermes
+
+Objetivo recomendado: un espejo privado independiente con un submódulo `upstream/hermes-agent`, conservando historial y upstream. Todavía no hay URL/autenticación; GitHub no permite hacer privado un fork de repositorio público, y el entorno de trabajo no permite escribir `.git` ni contactar GitHub mediante Git.
+
+El estado actual no incluye submódulo y no permite modificar Hermes de forma versionada. `scripts/install-hermes.sh` descarga el upstream oficial, verifica versión y SHA, y lo instala fuera del árbol de ZAUR. Esto fija runtime, pero no satisface todavía el requisito de fork editable dentro del repo. ADR 0005 contiene procedimiento y comparación subtree/submodule.
+
+## Interfaz
+
+El Webapp de Hermes permanece desactivado porque su sesión autenticada puede alcanzar terminal, archivos del host, Git y entorno/credenciales del usuario del proceso. Dashboard legado está deprecado. El gateway y sus API se reutilizan para el motor; no se expone el servicio en red.
+
+ZAUR Web futura: aplicación propia para administrar modelo, integraciones, permisos y jobs, y consumir chat/sesiones del gateway por un contrato estrecho. No crear un segundo loop de agente. Un backend complementario solo se añadirá si necesita autorizar o persistir operaciones que el gateway no expone de forma segura. No se ha elegido framework ni hay frontend implementado.
+
+## Instalación, actualización y backup
+
+- `./install.sh` despacha al instalador macOS user-local o Linux nativo.
+- Linux crea versiones bajo `/opt/zaur/releases/<hash>` y cambia `/opt/zaur/current` tras staging; update crea backup antes y reinicia systemd.
+- Las copias cifradas usan `age`; restore valida archivo, symlinks y tipos antes de cambiar datos, y crea una copia de recuperación.
+- Docker `dev down` conserva volúmenes; `dev purge` los borra tras confirmación.
+- Desinstalación Linux conserva estado/secretos por defecto; `--purge-data` exige confirmación adicional.
+- Los procedimientos macOS de backup/restore/uninstall todavía no están completos.
+
+## Estructura existente
+
+```text
+.
+├── .agents/skills/             # skills movidas por el usuario; preservar
+├── config/hermes.yaml
+├── docs/adr/                   # decisiones y estrategia pendiente
+├── scripts/                    # relay, instalación, operación y backup
+├── packaging/systemd/          # servicios Linux
+├── tests/                      # pruebas stdlib y fixtures sintéticas
+├── Dockerfile* / compose*.yaml # pruebas Docker, solo dev/CI
+└── versions.env                # pins de base, Hermes, Ollama y age
+```
+
+No se añaden `src/`, app web, FastAPI, SQLite de ZAUR o microservicios hasta que exista código que los necesite.

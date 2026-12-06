@@ -1,0 +1,124 @@
+name: ZAUR quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install pinned ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends shellcheck=0.9.0-1
+
+      - name: Validate Bash syntax
+        run: find . -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+
+      - name: Run ShellCheck
+        run: find . -type f -name '*.sh' -print0 | xargs -0 shellcheck --severity=style --shell=bash
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Audit Hermes configuration
+        run: python3 scripts/config_audit.py config/hermes.yaml
+
+      - name: Scan tracked and untracked files for secrets
+        run: python3 scripts/check_secrets.py
+
+      - name: Validate Docker Compose files
+        run: |
+          docker compose --env-file versions.env -f compose.yaml config --quiet
+          docker compose --env-file versions.env -f compose.yaml -f compose.ollama.yaml config --quiet
+
+  container-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [amd64, arm64]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Enable ARM64 emulation
+        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+        with:
+          platforms: arm64
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+
+      - name: Build every development image
+        env:
+          TARGET_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -Eeuo pipefail
+          source versions.env
+          for dockerfile in Dockerfile Dockerfile.gateway Dockerfile.backup; do
+            docker buildx build \
+              --platform "linux/${TARGET_ARCH}" \
+              --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
+              --build-arg "HERMES_VERSION=${HERMES_VERSION}" \
+              --build-arg "HERMES_COMMIT=${HERMES_COMMIT}" \
+              --build-arg "HERMES_REPOSITORY=${HERMES_REPOSITORY}" \
+              --build-arg "AGE_APT_VERSION=${AGE_APT_VERSION}" \
+              --file "$dockerfile" .
+          done
+
+  container-smoke:
+    needs: [quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Build local smoke images
+        run: |
+          set -Eeuo pipefail
+          source versions.env
+          docker build --tag zaur-hermes:dev \
+            --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
+            --build-arg "HERMES_VERSION=${HERMES_VERSION}" \
+            --build-arg "HERMES_COMMIT=${HERMES_COMMIT}" \
+            --build-arg "HERMES_REPOSITORY=${HERMES_REPOSITORY}" \
+            --file Dockerfile .
+          docker build --tag zaur-llm-gateway:dev \
+            --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
+            --file Dockerfile.gateway .
+          docker build --tag zaur-backup:dev \
+            --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
+            --build-arg "AGE_APT_VERSION=${AGE_APT_VERSION}" \
+            --file Dockerfile.backup .
+
+      - name: Start Compose and test the runtime
+        run: |
+          set -Eeuo pipefail
+          docker compose --project-name zaur --project-directory "$PWD" \
+            --env-file versions.env -f compose.yaml up --detach --no-build
+          scripts/compose-smoke.sh
+
+      - name: Collect logs on failure
+        if: failure()
+        run: docker compose --project-name zaur --project-directory "$PWD" --env-file versions.env -f compose.yaml logs --tail=200
+
+      - name: Remove disposable CI containers and volumes
+        if: always()
+        run: docker compose --project-name zaur --project-directory "$PWD" --env-file versions.env -f compose.yaml down --volumes --remove-orphans

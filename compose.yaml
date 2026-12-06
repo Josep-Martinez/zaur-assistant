@@ -1,0 +1,106 @@
+name: zaur
+
+services:
+  llm-gateway:
+    image: zaur-llm-gateway:dev
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+      args:
+        UBUNTU_IMAGE: ${UBUNTU_IMAGE}
+    environment:
+      ZAUR_LLM_MODE: ${ZAUR_LLM_MODE:-mock}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: ${ZAUR_PIDS_LIMIT:-64}
+    mem_limit: ${ZAUR_GATEWAY_MEMORY_LIMIT:-256m}
+    cpus: ${ZAUR_GATEWAY_CPU_LIMIT:-0.50}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "/opt/zaur/scripts/container-health.py", "gateway"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+    networks: [agent_internal]
+
+  hermes:
+    image: zaur-hermes:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UBUNTU_IMAGE: ${UBUNTU_IMAGE}
+        HERMES_VERSION: ${HERMES_VERSION}
+        HERMES_COMMIT: ${HERMES_COMMIT}
+        HERMES_REPOSITORY: ${HERMES_REPOSITORY}
+    command: ["hermes", "gateway", "run"]
+    environment:
+      HERMES_HOME: /var/lib/zaur/hermes
+      ZAUR_CONFIG_FILE: /var/lib/zaur/config/config.yaml
+      ZAUR_LLM_BASE_URL: http://llm-gateway:11434/v1
+      ZAUR_MODEL_NAME: ${ZAUR_MODEL_NAME:-zaur-infra-test}
+      ZAUR_LLM_MODE: ${ZAUR_LLM_MODE:-mock}
+    volumes:
+      - zaur_data:/var/lib/zaur/hermes
+      - zaur_config:/var/lib/zaur/config
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /run:rw,noexec,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: ${ZAUR_PIDS_LIMIT:-256}
+    mem_limit: ${ZAUR_HERMES_MEMORY_LIMIT:-4g}
+    cpus: ${ZAUR_HERMES_CPU_LIMIT:-4.0}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      llm-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "/opt/zaur/scripts/container-health.py", "hermes"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [agent_internal]
+
+  backup:
+    image: zaur-backup:dev
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+      args:
+        UBUNTU_IMAGE: ${UBUNTU_IMAGE}
+        AGE_APT_VERSION: ${AGE_APT_VERSION}
+    profiles: [tools]
+    volumes:
+      - zaur_data:/source/data:ro
+      - zaur_config:/source/config:ro
+      - zaur_credentials:/source/credentials:ro
+      - ./.zaur/backups:/backup
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [agent_internal]
+
+volumes:
+  zaur_data:
+  zaur_config:
+  zaur_credentials:
+
+networks:
+  agent_internal:
+    internal: true

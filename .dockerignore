@@ -1,0 +1,17 @@
+.git
+.github
+.agents
+.codex
+.zaur
+.env
+.env.*
+!.env.example
+backups
+docs
+tests
+README.md
+AGENTS.md
+LICENSE
+*.age
+__pycache__
+*.py[cod]

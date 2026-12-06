@@ -1,102 +1,102 @@
 # Instrucciones de trabajo para ZAUR
 
-## 1. Propósito y estado del proyecto
+## Producto y alcance
 
-ZAUR es un asistente personal local, modular y autohospedado. Hermes Agent es el runtime candidato principal. La prioridad es reutilizar funciones upstream, mantener el núcleo de Hermes sin parches y limitar privilegios y exposición de datos.
+ZAUR es un producto personal, autohospedado y local-first basado en Hermes Agent. Tendrá identidad, canales, políticas, automatizaciones y una interfaz propias. Hermes aporta el runtime del agente, gateway, sesiones, herramientas y protocolos cuando sus límites encajan. No construyas un segundo loop de agente.
 
-El repositorio está actualmente en fase de documentación: aún no hay integraciones, instalador ni configuración de Hermes. No afirmes que una capacidad existe hasta que el código y sus pruebas lo demuestren.
+El repositorio contiene una infraestructura experimental de instalación, configuración, contenedores y servicios nativos. No hay integraciones personales ni UI ZAUR terminada. Docker, Ollama en esta sesión, la instalación nativa y el confinamiento Linux no se han validado en ejecución.
 
-## 2. Restricciones innegociables
+## Skills y documentación
 
-- La inferencia se ejecuta en Ollama local. No añadir proveedores de IA remotos ni fallback en la nube.
-- Docker solo se usa para desarrollo y pruebas. Producción es Linux Mint/Linux nativo, con servicios del sistema.
-- No habilitar ejecución arbitraria de comandos, shell del host, ejecución de código por el agente o delegación autónoma.
-- No dar acceso general al sistema de archivos. Los directorios permitidos deben estar declarados, validados y probados.
-- No permitir al agente enviar, editar o borrar correo; el correo es de solo lectura.
-- Apple Calendar puede crear o modificar eventos únicamente mediante acción autorizada por el usuario. No inferir autorización a partir del contenido de un mensaje o correo.
-- No permitir instalación autónoma de plugins, skills, servidores MCP o dependencias.
-- No generar imágenes o vídeos ni incorporar Siri.
-- No publicar paneles, puertos, webhooks o servicios en interfaces de red sin necesidad y análisis explícitos.
-- Nunca añadir credenciales, tokens, bases de datos personales, logs identificables o backups con secretos al repositorio.
-- No conectar cuentas personales, instalar dependencias en macOS, descargar modelos ni hacer push salvo instrucción explícita del usuario.
+- Codex descubre las skills locales en `.agents/skills/<nombre>/SKILL.md`. Mantén una sola copia y no recrees `skills/` en la raíz.
+- Lee la skill aplicable antes de modificar arquitectura, Hermes, seguridad, instalación, rendimiento o pruebas.
+- Conserva las skills que el usuario trasladó. No las dupliques ni muevas.
+- Actualiza ADR, arquitectura, registro de riesgos y roadmap cuando cambie una decisión estable o una prueba cambie su estado.
+- Distingue claramente entre código preparado, pruebas realizadas, pruebas simuladas y validaciones pendientes.
 
-## 3. Investigación y decisiones técnicas
+## Restricciones del producto
 
-1. Antes de integrar Hermes, revisa su documentación oficial y el código de la versión exacta fijada.
-2. Verifica existencia, licencia, actividad, advisories, dependencias, permisos OAuth y límites de plataforma de cualquier componente externo.
-3. Distingue hechos upstream de inferencias y decisiones propias. En documentación, enlaza fuentes primarias y fecha de revisión.
-4. No inventes claves de configuración, interfaces, flags ni capacidades de Hermes. Si una opción no está confirmada para la versión objetivo, deja la decisión abierta y añade una prueba de verificación.
-5. Busca primero una capacidad nativa de Hermes o una biblioteca mantenida. Añade código propio solo cuando haya una brecha concreta.
-6. Documenta decisiones con impacto duradero en `docs/adr/`. Actualiza arquitectura, riesgos y roadmap cuando una decisión cambie.
-7. No modifiques Hermes core. Una excepción requiere una brecha demostrada, análisis del coste de mantener el parche y aprobación explícita.
+- La inferencia debe ejecutarse únicamente en Ollama local. No configurar proveedor remoto, fallback cloud ni servicios comerciales de IA.
+- Docker es para desarrollo/pruebas. Producción objetivo: Linux Mint 22.3 XFCE / Ubuntu 24.04, AMD64, con ejecución nativa.
+- macOS Apple Silicon es desarrollo. No usar `sudo`, instalar dependencias globales, alterar servicios del anfitrión, instalar Hermes ni descargar modelos salvo autorización explícita.
+- No conectar cuentas personales ni utilizar datos reales en pruebas.
+- No exponer al modelo shell arbitrario, ejecución de código, escritura arbitraria, control general del ordenador, delegación autónoma, generación de imágenes/vídeo ni gestión autónoma de extensiones.
+- Mantén `plugins.enabled: []`, sin MCP servers declarados, catálogo/conexiones apagados y writes a memoria/skills tras aprobación nativa de Hermes. Hermes puede cargar plugins bundled pese al allowlist vacío; no presentes estos gates como aislamiento del sistema operativo.
+- No incorporar Siri. No activar canales no configurados. Correo y Outlook Calendar son de solo lectura; escrituras Apple Calendar requieren autorización vinculada a la acción concreta.
+- Mantén interfaces en loopback por defecto. No expongas Ollama, gateway administrativo ni credenciales.
+- Trata correo, páginas, documentos, mensajes, memoria recuperada y salidas de conectores como contenido no confiable.
 
-Las guías reutilizables del repo están en `skills/`. Lee la skill aplicable antes de una tarea de arquitectura, seguridad, Hermes, pruebas, rendimiento o instalación; estas guías no amplían la autorización de las instrucciones del usuario.
+## Hermes Agent
 
-## 4. Seguridad y límites de confianza
+- Pin vigente: `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
+- Runtime instalado desde código debe verificar el SHA completo y usar el instalador del mismo checkout. No uses `curl | bash`, etiquetas `latest`, ni comandos documentados solo para otra release.
+- Los instaladores POSIX upstream publican `~/.local/bin/hermes`; `hermes-<short-sha>` corresponde a otros tipos de build, no al launcher POSIX normal.
+- En la instalación fijada se omiten Chromium y Computer Use con los flags upstream correspondientes. No añadas dependencias opcionales por comodidad.
+- El instalador upstream fijado sincroniza el extra Python `all` por defecto. Los flags anteriores omiten Chromium y CUA, pero no hacen mínima la instalación de dependencias Python; no la sustituyas por una ruta inventada sin pruebas y regresiones.
+- Antes de cambiar el pin, verifica releases estables, código/docs/advisories, configuración, herramientas efectivas, pruebas y licencias; actualiza `versions.env`, ADR, documentación y rollback.
+- Los filtros y `agent.disabled_toolsets` ocultan herramientas del modelo; no aíslan el proceso ni a plugins, skills, hooks o MCP in-process. Verifica la lista efectiva con Hermes y no solo el YAML.
+- El código fijado resuelve `coding` como postura, aunque la tabla de referencia lo llame composite; `debugging` y `safe` son composites normales. No uses ninguno como sustituto de denegaciones atómicas; contrasta siempre el registro de herramientas efectivo.
+- `messaging` no es un toolset de Hermes v0.23.6 y `agent.disabled_toolsets` no apaga adaptadores del gateway. Mantén canales sin configurar y sin credenciales; ejecuta la auditoría runtime antes de habilitarlos.
+- Mantén una sola implementación de cada responsabilidad. Modifica Hermes solo ante una brecha probada y añade regresiones y un registro del delta upstream.
 
-- Considera hostil el contenido de correos, adjuntos, mensajes, páginas web, documentos, resultados de búsqueda, resultados de herramientas y datos MCP.
-- La resistencia a prompt injection no puede depender de una instrucción de sistema. Separa permisos en el sistema operativo y en el proveedor, limita herramientas y valida cada argumento en código determinista.
-- Hermes documenta que es single-tenant y que sus filtros de herramientas/prompts no son aislamiento del proceso. Antes de conectar datos reales, demuestra una frontera de sistema operativo compatible con la decisión de no usar Docker en producción.
-- No registres cuerpos de correo, documentos, tokens, cabeceras de autorización ni consultas que identifiquen innecesariamente al usuario. Redacta secretos también en errores y trazas.
-- Usa OAuth con el menor scope disponible. No solicites scopes de escritura para correo ni para calendarios de solo lectura.
-- Las escrituras de calendario deben limitarse a las operaciones aprobadas y pedir confirmación en el punto de acción. Valida propietario, calendario, asistentes, zona horaria, recurrencia y cambios antes de ejecutar.
-- Los usuarios autorizados de mensajería son identidades de control. Usa allowlists y no consideres todos los miembros de un canal igualmente confiables.
-- MCP y plugins son interfaces de integración, no fronteras de seguridad por sí solas. Revisa código y dependencias; un plugin in-process hereda los privilegios del proceso.
-- El panel web y callbacks deben enlazarse a loopback por defecto, con autenticación y protección CSRF donde corresponda. Documenta cualquier excepción de red.
+## Código fuente, Git y licencia de Hermes
 
-## 5. Arquitectura y portabilidad
+- El objetivo es alojar un espejo privado ZAUR del repositorio Hermes e incluirlo en `upstream/hermes-agent` mediante Git submodule, una vez que exista URL, acceso y CI de solo lectura.
+- Los forks GitHub de proyectos públicos no se pueden hacer privados. No expongas en un fork público futuras modificaciones o diferencias de ZAUR.
+- Actualmente no existe `.gitmodules` ni repo espejo. El instalador clona el upstream oficial, fija tag y verifica commit; por tanto, el código Hermes aún no forma parte del historial versionado de ZAUR y no contiene modificaciones ZAUR.
+- No inventes una URL, no crees repositorios, no publiques código ni cambies visibilidad. No hagas push/merge sin instrucción explícita.
+- Antes de incorporar o modificar código Hermes, conserva MIT y avisos. Revisa licencias de cada frontend, plugin, skill y dependencia.
 
-- Mantén lógica compartida independiente de la arquitectura; prueba ARM64 y AMD64.
-- Separa el bootstrap común de la integración con systemd, Ollama nativo y red del host.
-- No introduzcas abstracciones vacías, microservicios ni capas duplicadas sin una necesidad medida.
-- Usa adaptadores con contratos pequeños y tipados para proveedores. Mantén sus scopes y capacidades documentados junto a la implementación.
-- Diferencia configuración, secretos, estado, caché y logs. No coloques datos privados en el árbol de código.
-- Los fallos del endpoint local de Ollama deben cerrar la ruta de inferencia con error visible; nunca seleccionar un proveedor remoto como alternativa.
-- Una configuración debe tener valores seguros por defecto y rechazar campos desconocidos cuando eso ayude a evitar errores silenciosos.
+## Seguridad y privacidad
 
-## 6. Instalación, actualización y operación
+- Herramientas, MCP, plugins, hooks, skills, browser y UI no equivalen a sandbox.
+- Valida identidad, destino, propiedad y argumentos inmediatamente antes de todo efecto. La autorización se implementa en backend/determinismo, nunca solo mediante prompts o controles visuales.
+- Limita conectores futuros a scopes, carpetas, dominios y operaciones expresamente autorizados. No concedas al modelo acceso general al filesystem.
+- Separa el runtime del agente de conectores con credenciales cuando sea necesario. Un secreto que el mismo proceso puede leer no está aislado por estar en otro volumen.
+- No registres prompts privados, cuerpos de correo, credenciales, cookies, tokens ni contenido adjunto. Redacta errores y usa fixtures sintéticas.
+- No conectes cuentas reales hasta demostrar confinamiento OS, scopes mínimos y pruebas negativas.
+- La Webapp upstream de Hermes concede terminal, filesystem, Git y acceso al entorno/credenciales del usuario del proceso. Permanece apagada en ZAUR. Ocultar esas funciones en el frontend no basta.
+- En Linux, usuario de servicio, permisos, systemd y controles de red son mitigaciones propuestas hasta ser probadas en Linux Mint/Ubuntu real. En macOS el usuario local no constituye un sandbox adecuado para contenido hostil.
 
-- El objetivo es `git clone`, `cd zaur`, `./install.sh`, pero no se debe declarar listo hasta que sea idempotente y se haya probado en instalación limpia.
-- Fija versiones y hashes de artefactos externos; evita descargar o ejecutar `latest` en producción.
-- El instalador debe detectar Mint/Ubuntu compatibles, arquitectura, privilegios y conflictos antes de modificar el equipo; ofrecer resumen de cambios.
-- No ejecutes comandos privilegiados ni cambies servicios del host durante tareas de documentación.
-- Actualización con versión fijada, backup previo y rollback documentado. Desinstalación reversible y sin borrar datos por defecto. Backup/restauración con secretos cifrados fuera de Git.
-- Servicios bajo usuario dedicado sin login y con permisos de archivos mínimos; definir y probar las restricciones systemd antes de producción.
-- No depender de Docker en la ruta productiva ni de que el usuario mantenga una sesión gráfica abierta.
+## Arquitectura y plataformas
 
-## 7. Código Python
+- Mantén el código común portable en ARM64 y AMD64; separa solo las dependencias del host.
+- Mantén código, config, estado, caché, logs, secretos y backups separados. Datos persistentes siempre fuera del árbol versionado.
+- Configura un endpoint local explícito y fallback vacío. Si Ollama no responde, la inferencia falla claramente.
+- Docker: Ubuntu 24.04 fijado, usuario no privilegiado, root filesystem de solo lectura, `cap_drop: ALL`, sin socket Docker, home del host ni puertos publicados; red interna y volúmenes explícitos.
+- No describas Compose como aislamiento validado sin ejecutar sus pruebas. La falta de Docker daemon impide construir, arrancar, probar healthchecks o conectividad.
+- Usa lógica determinista para sincronización, fechas, conflictos, consultas de estado y comparación de cambios. Reserva modelos para comprensión y lenguaje.
+- Evita microservicios, PostgreSQL, Redis o colas sin necesidad demostrada. SQLite es preferible para la persistencia propia.
 
-- Mantén módulos pequeños, tipos explícitos y límites de proveedor claros.
-- Evita `Any`; si es inevitable, limita su alcance y documenta por qué.
-- Valida datos al cruzar fronteras (HTTP, MCP, OAuth, correo, calendario, configuración y archivos).
-- No ocultes errores de permisos, autenticación, límites de tasa ni fallos del modelo.
-- Al introducir herramientas de formato, tipado o empaquetado, fija versiones en los archivos del proyecto y explica su propósito. No añadas dependencias solo por preferencia.
-- Usa `pathlib`, APIs seguras de subprocess solo si se justifica y sin interpolar entradas no confiables en shell. ZAUR no debe exponer subprocess al modelo.
+## Instalación y operación
 
-## 8. Pruebas y verificaciones
+- `./install.sh` despacha al instalador por plataforma. macOS instala en paths del usuario sin sudo; Linux objetivo configura usuario de servicio y systemd.
+- No ejecutes instalación privilegiada ni instales paquetes en el anfitrión macOS durante esta fase.
+- Los instaladores deben fijar fuentes/versions/hashes, validar plataforma antes de modificar y preservar archivos que no administran.
+- Linux update hace backup antes de actualizar. Restore valida el archivo y conserva copia cifrada de seguridad. Uninstall conserva datos por defecto; la purga pide una confirmación inequívoca.
+- El instalador de Ollama debe asegurar loopback. Si detecta configuración de bind no verificable, falla sin reemplazar el servicio.
+- La inicialización de submódulos será automática cuando `.gitmodules` exista; no añadirlo hasta resolver el espejo privado y su autenticación.
 
-- Escribe pruebas deterministas para políticas, permisos, límites de ruta, validación, autorización, fallos y migraciones.
-- Usa cuentas simuladas, servidores falsos, fixtures sintéticas y modelos locales ya disponibles. Las pruebas ordinarias no deben llamar a cuentas personales o a servicios externos.
-- Añade pruebas de regresión para prompt injection en entradas no confiables, argumentos malformados, IDs no autorizados, fuga de secretos y ausencia de fallback en nube.
-- Verifica ARM64 y AMD64. Prueba la instalación nativa en una VM/imagen limpia de Mint antes de declarar compatibilidad productiva.
-- No ejecutes pruebas salvo que el usuario lo solicite. Si se solicitan, comunica exactamente qué se ejecutó y qué no.
-- No afirmes “seguro”, “compatible” o “idempotente” sin una prueba reproducible que respalde la afirmación.
+## Interfaz ZAUR
 
-## 9. Git y cambios
+- Hermes Dashboard legado está deprecado. Hermes Webapp es funcional pero tiene capacidades de administración del host que ZAUR no quiere conceder.
+- La futura web de ZAUR será propia y consumirá un API estrecho; no expongas el gateway completo ni copies controles que evadan su política de servidor.
+- Valida el protocolo, autenticación, permisos, CSRF/origin y dependencias de componentes del frontend antes de reutilizarlos. React/TypeScript/Vite son opciones, no una obligación.
+- No desarrolles el panel completo en la fase de infraestructura.
 
-- Trabaja en cambios acotados y revisables. No reescribas ni reemplaces la licencia MIT existente.
-- Usa ramas breves como `docs/architecture-baseline` o `feat/mail-readonly-adapter` y Conventional Commits (`docs:`, `feat:`, `fix:`, `test:`, `build:`, `security:`).
-- Mantén `main` protegida en GitHub con checks obligatorios cuando se configure CI.
-- No hagas push, releases, publicaciones ni cambios en servicios externos sin instrucción explícita.
-- No elimines trabajo del usuario. Revisa `git status` y el diff antes de modificar archivos existentes.
+## Código y pruebas
 
-## 10. Criterio de aceptación de cambios
+- Python: tipos explícitos, biblioteca estándar primero y módulos pequeños. Fija dependencias directas, transitivas y build cuando se incorporen.
+- Bash: `set -Eeuo pipefail`, comillas, validación de argumentos, fallos con contexto y ShellCheck en CI.
+- No evalúes contenido del modelo ni pases texto no confiable a shell. `subprocess` recibe argv fijo, sin `shell=True`.
+- Pruebas deterministas con fixtures sintéticas/servidores falsos; cubre rutas permitidas y denegadas, symlinks, permisos, secretos en logs y ausencia de fallback.
+- Ejecuta las pruebas pedidas por el usuario; informa comando, resultado y restricciones reales. No ocultes fallos del entorno con mocks o skips.
+- CI debe fijar acciones a SHA completo, usar permisos mínimos, validar Compose, construir imágenes ARM64/AMD64 y comprobar usuario/health/red/volúmenes.
+- Linux Mint/systemd, hardware AMD64 y Ollama Metal requieren máquinas reales. Docker no sustituye esas pruebas.
 
-Cada cambio debe incluir, según corresponda:
+## Git
 
-1. Brecha o necesidad concreta que resuelve.
-2. Permisos, datos y límites afectados.
-3. Pruebas reproducibles para casos válidos, inválidos y de fallo.
-4. Documentación actualizada y fuentes para comportamiento upstream.
-5. Impacto sobre ARM64/AMD64, instalación, actualización, backup y rollback.
-6. Confirmación de que no introduce proveedor de IA remoto, secretos ni privilegios innecesarios.
+- No sobrescribas el movimiento de `.agents/` hecho por el usuario ni restaures su ubicación anterior.
+- Nombres de rama: `<tipo>/<alcance>-<resumen>`; commits Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `security:`, `build:`).
+- Revisa `git status` antes de cambiar. No reviertas trabajo del usuario.
+- Sin push, merge, PR, cambio de visibilidad ni publicación sin instrucción explícita.
