@@ -1,0 +1,22 @@
+:root {
+  /* Fondos (Espacio profundo) */
+  --zaur-bg-primary: #060B14;
+  --zaur-bg-secondary: #0D1522;
+  --zaur-bg-elevated: #142033;
+
+  /* Acentos principales (Nebulosa y núcleo) */
+  --zaur-accent-cyan: #22D3EE;
+  --zaur-accent-cyan-hover: #06B6D4;
+  --zaur-accent-core: #F43F5E;
+  --zaur-accent-core-glow: rgba(244, 63, 94, 0.25);
+
+  /* Textos */
+  --zaur-text-primary: #F1F5F9;
+  --zaur-text-secondary: #94A3B8;
+  --zaur-text-muted: #64748B;
+
+  /* Bordes y estados */
+  --zaur-border-subtle: #1E293B;
+  --zaur-success: #10B981;
+  --zaur-warning: #F59E0B;
+}

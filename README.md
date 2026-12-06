@@ -1,4 +1,10 @@
-# ZAUR
+<p align="center">
+  <img src="assets/brand/github/avatar.png" alt="" width="112" height="112">
+</p>
+
+<h1 align="center">ZAUR</h1>
+
+<p align="center"><strong>Asistente personal local y autohospedado</strong></p>
 
 ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y diseñado para inferencia local. Esta versión prepara su configuración, instalación, servicios Linux, entorno Compose de pruebas y copias cifradas. No incluye conectores personales ni una aplicación web propia.
 
@@ -107,6 +113,7 @@ La restauración reemplaza estado/configuración/credenciales tras crear antes u
 - [Avisos de terceros](THIRD_PARTY_NOTICES.md)
 - [Skills locales y descubrimiento de Codex](docs/skills.md)
 - Skills de trabajo: `.agents/skills/` (ubicación de Codex respetada; los archivos trasladados por el usuario se conservan).
+- [Identidad visual, paleta y uso de los iconos](assets/brand/README.md)
 
 ## Licencia
 
