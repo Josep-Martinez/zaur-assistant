@@ -1,6 +1,6 @@
 # Arquitectura actual y objetivo de ZAUR
 
-**Revisión:** 6 de diciembre de 2026. **Estado:** primera infraestructura escrita; las pruebas de runtime y del host están pendientes.
+**Revisión:** 6 de diciembre de 2026. **Estado:** auditoría estática del árbol Hermes local completada; la adaptación del instalador está escrita, no ejecutada. Las pruebas runtime y de host siguen pendientes.
 
 ## Objetivos
 
@@ -14,16 +14,17 @@
 
 | Componente | Ruta | Responsabilidad actual | Estado |
 | --- | --- | --- | --- |
+| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / SHA declarado | Árbol presente y estructuralmente inspeccionado; el SHA no puede comprobarse sin metadatos Git/hash oficial y cinco archivos ignorados no son reproducibles |
 | Configuración Hermes | `config/hermes.yaml` | Proveedor principal `custom`, endpoint inyectado por entorno, fallback vacío, Webapp apagada, plugins/MCP declarados vacíos, aprobaciones y toolsets no admitidos desactivados | Auditoría estática pasa; falta confirmar ruta de proveedor auxiliar, herramientas runtime, plugins bundled y egress con Hermes ejecutado |
-| Instalador de Hermes | `scripts/install-hermes.sh` | Actualmente clona/verifica upstream y ejecuta el instalador fijado | No ejecutado; no cumple la estrategia vendorizada y debe adaptarse para usar `engine/` |
+| Instalador de Hermes | `scripts/install-hermes.sh` | Copia `engine/`, llama la etapa oficial `python-deps`, publica launchers oficiales y escribe stamp con actualización externa | No ejecutado; no clona Hermes ni construye TUI/Dashboard/Webapp/Desktop; la descarga de dependencias Python sigue siendo necesaria |
 | Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | Pruebas requieren sockets locales, bloqueados en la sesión |
-| Hermes Docker | `Dockerfile` / `compose.yaml` | Ubuntu 24.04 fijado, usuario `10001`, rootfs ro, capacidades descartadas, sin puertos y volúmenes de estado/config | Daemon Docker inaccesible |
-| Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso en un contenedor separado | No construido |
+| Hermes Docker | `Dockerfile` / `compose.yaml` | Ubuntu 24.04 fijado, usuario `10001`, rootfs ro, capacidades descartadas, sin puertos; comparte namespace loopback del relay | Daemon Docker inaccesible |
+| Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso separado, loopback-only en namespace privado | No construido |
 | Backups | `scripts/backup_tool.py`, `Dockerfile.backup` | Archivo `tar.gz` cifrado con age, validación de rutas/symlinks, staging y reemplazo | Validación de rutas probada; age/round-trip no ejecutados |
 | Operación Docker | `scripts/zaur` | `up`, `stop`, `status`, logs, rebuild, chat, smoke, auditoría tools, backup/restore/purge | No ejecutada |
 | Instalación Linux | `scripts/native/*`, `packaging/systemd/*` | Usuario de servicio, config/datos, Ollama en loopback, systemd y desinstalación | No ejecutada en Linux |
 | Instalación macOS | `scripts/macos/*` | Instalación de usuario, LaunchAgent opcional y comandos locales | Dry-run pasa; no instalado ni arrancado |
-| Quality CI | `.github/workflows/quality.yml` | ShellCheck, unittest, auditoría, Compose, builds multiarch y smoke Docker | Añadido, no ejecutado en GitHub |
+| CI/CD | `.github/workflows/quality.yml`, `.github/dependabot.yml` | Política y actionlint, lint/tipado, unit/integration, regresiones Hermes, dry-run instaladores, OSV/licencias, Compose y build/smoke multiarch | Centralizado en raíz; preparado, sin ejecución en GitHub |
 
 ## Flujo de inferencia
 
@@ -34,7 +35,7 @@ flowchart LR
     RELAY -. "solo modo de pruebas" .-> MOCK["Servidor simulado"]
 ```
 
-Compose no publica puertos. Hermes solo comparte la red interna con el relay; el relay usa mock por defecto o intenta únicamente `host.docker.internal:11434` en modo Ollama. No se conectó Ollama desde el contenedor. Sin listener en `127.0.0.1:11434` en la sesión y sin Docker daemon, la conectividad real permanece pendiente.
+Compose no publica puertos. Hermes y el relay comparten un namespace de red privado de desarrollo; el relay escucha solo en `127.0.0.1:11434` y Hermes llama a ese loopback. El relay usa mock por defecto o intenta únicamente `host.docker.internal:11434` en modo Ollama. Esta configuración estática se validó, pero el daemon Docker no está accesible, por lo que faltan las pruebas de runtime y la restricción egress real. El listener Ollama nativo del host debe permanecer en loopback.
 
 El relay mock confirma que Hermes puede emitir/consumir el contrato de inferencia local, pero no es una inferencia ni valida calidad/modelo. No se instaló ningún modelo.
 
@@ -49,6 +50,8 @@ Esto retira herramientas de la petición del agente; **no** impide que el proces
 El código auxiliar de Hermes conserva una cadena comercial de descubrimiento, pero en `v0.23.6` solo se permite cuando el proveedor principal está vacío o es `auto`. La configuración ZAUR establece `provider: custom` y `fallback_providers: []`, por lo que bloquea esa cadena para tareas auxiliares `auto`. Sigue pendiente comprobar que `ZAUR_LLM_BASE_URL` resuelva únicamente al endpoint Ollama local y verificar ausencia de egress en runtime.
 
 Los filtros `disabled_toolsets` tampoco controlan slash commands del gateway. El pin registra `/goal`, `/loop`, `/refine` y `/review` por una ruta separada; `/goal gate add` llega a `hermes_cli/goals.py` y ejecuta el texto del gate con `shell=True`, con controles de actor/admin. Como ZAUR prohíbe programación autónoma y comandos arbitrarios, esas rutas deben quedar desactivadas y probarse desde el gateway real antes de exponer canales o una interfaz. Los canales se mantienen sin configurar.
+
+La puerta de slash commands de Hermes solo se activa si el canal declara `allow_admin_from`; la ausencia de esa lista no significa denegación. Hasta eliminar o denegar server-side las rutas no deseadas, no habilitar canales. El inventario de `terminal`, código, archivos, RPC/TUI, hooks, plugins, MCP, navegador, Desktop y webhooks está en la [auditoría local](research/hermes-local-audit.md).
 
 La programación por el usuario final sigue pendiente. El runtime cron no se elimina, pero `cronjob` no se expone al modelo; la administración mediante UI tendrá que validar propietario, zona horaria, horario y plantillas permitidas. No se habilitarán scripts enviados por el modelo.
 
@@ -68,15 +71,25 @@ macOS no cuenta con confinamiento de aplicación implementado. LaunchAgent ejecu
 
 ## Estrategia de fuente Hermes
 
-La decisión aceptada en [ADR 0007](adr/0007-vendor-hermes-source.md) es distribuir la revisión oficial `v0.23.6` (`a6d60eda2aa6d0bf59189a79647ca8e35600a141`) como archivos normales bajo `engine/`, sin submódulo, subtree ni repositorio separado. El árbol no se incorporó en esta sesión: `git ls-remote` falla porque el entorno no resuelve `github.com`, y la conexión a GitHub disponible solo devuelve texto, no un archivo fuente binario. El tag anotado apunta al SHA indicado, pero GitHub marca su verificación como `unsigned`.
+La decisión de [ADR 0007](adr/0007-vendor-hermes-source.md) está aplicada al árbol: Hermes se encuentra como archivos normales en `engine/`, sin repositorio Git anidado ni submódulos. Tras eliminar `engine/.github/`, el checkout local tiene 28.327 archivos físicos y 28.322 rastreados. No conserva Git metadata upstream, por lo que `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` sigue siendo procedencia declarada, no una comparación hash demostrada. Cinco archivos físicos ignorados no quedan reproducibles desde Git. La [auditoría](research/hermes-local-audit.md) documenta el detalle.
 
-El instalador actual todavía obtiene Hermes de upstream; debe modificarse para consumir `engine/` y no requerir esa red. No hay conteo local, auditoría completa de licencias/recursos ni código Hermes modificado en el checkout actual. Los cambios al pin serán manuales, revisados y con rollback; no se actualizará Hermes automáticamente. ADR 0005 conserva la evaluación histórica de alternativas y está supersedida.
+`scripts/install-hermes.sh` ahora consume `engine/`, evita las etapas upstream que clonan código o construyen las interfaces de Hermes y deja la actualización bajo control externo de ZAUR. La dependencia de red restante corresponde a paquetes/bootstraps fijados. No se ha instalado ni ejecutado el flujo. Cambios futuros al pin serán manuales, revisados y con rollback; no se actualizará Hermes automáticamente. ADR 0005 conserva la evaluación histórica y está supersedida.
+
+La configuración CodeRabbit se retiró del árbol local a petición del usuario y `engine/.github/` se eliminó en la consolidación. El perfil desactiva las skills upstream `github`, `requesting-code-review`, `simplify-code`, `pr-lens` y `subagent-driven-development`; ese gate aún no se ha validado en runtime. Las rutas upstream de webhook/Git y módulos de revisión siguen dentro de `engine/`; ZAUR no revisa código y el futuro conector GitHub será de solo lectura de estado/checks.
 
 ## Interfaz
 
 El Webapp de Hermes permanece desactivado porque su sesión autenticada puede alcanzar terminal, archivos del host, Git y entorno/credenciales del usuario del proceso. Dashboard legado está deprecado. El gateway y sus API se reutilizan para el motor; no se expone el servicio en red.
 
 ZAUR Web futura: aplicación propia para administrar modelo, integraciones, permisos y jobs, y consumir chat/sesiones del gateway por un contrato estrecho. No crear un segundo loop de agente. Un backend complementario solo se añadirá si necesita autorizar o persistir operaciones que el gateway no expone de forma segura. No se ha elegido framework ni hay frontend implementado.
+
+### Frontera de red administrativa
+
+El panel solo se podrá usar en el propio dispositivo. Frontend, backend, gateway administrativo y Ollama deben enlazarse a loopback IPv4/IPv6 o sockets Unix. Queda prohibido escuchar en `0.0.0.0`, interfaces LAN o direcciones públicas y publicar ZAUR Web mediante túneles, proxies inversos externos o Tailscale. Las conexiones salientes hacia correo, calendarios, GitHub, mensajería, educación e investigación son independientes, autorizadas y restringidas por destino/operación.
+
+La web requiere autenticación local y autorización server-side, con defensas contra CSRF, XSS, SSRF, DNS rebinding, Host/Origin hostiles y accesos locales iniciados por otros procesos o páginas. El loopback no aísla procesos del mismo host ni sustituye autenticación. Cada canal de mensajería tiene su propio control de identidad y permisos, sin exponer la administración. La aceptación exige inspección de sockets IPv4/IPv6 y una prueba desde otro dispositivo que confirme que la web y Ollama no son alcanzables.
+
+La regla aplica desde la primera implementación. No hay evidencia de ejecución para estos controles todavía; la fase final de seguridad debe validarlos junto con autenticación, permisos, APIs, red y confinamiento OS en Linux real.
 
 ## Instalación, actualización y backup
 
@@ -92,7 +105,7 @@ ZAUR Web futura: aplicación propia para administrar modelo, integraciones, perm
 ```text
 .
 ├── .agents/skills/             # skills movidas por el usuario; preservar
-├── engine/                     # fuente Hermes vendorizada; incorporación pendiente
+├── engine/                     # fuente Hermes vendorizada; SHA local no cotejado
 ├── config/hermes.yaml
 ├── docs/                       # arquitectura, investigación, roadmap, riesgos, pruebas y ADR
 ├── scripts/                    # relay, instalación, operación y backup
@@ -102,4 +115,4 @@ ZAUR Web futura: aplicación propia para administrar modelo, integraciones, perm
 └── versions.env                # pins de base, Hermes, Ollama y age
 ```
 
-La estructura recoge las responsabilidades que ya existen y los documentos que gobiernan la fase. `engine/` sigue pendiente de importación. No se añaden `src/`, app web, FastAPI, SQLite de ZAUR o microservicios hasta que exista código que los necesite. El mapa funcional futuro está en [docs/research/feature-map.md](research/feature-map.md).
+La estructura recoge las responsabilidades que ya existen y los documentos que gobiernan la fase. No se añaden `src/`, app web, FastAPI, SQLite de ZAUR o microservicios hasta que exista código que los necesite. `engine/` está presente en disco, pero cinco archivos ignorados no se reproducen desde Git y la verificación del origen sigue abierta. El mapa funcional futuro está en [docs/research/feature-map.md](research/feature-map.md).

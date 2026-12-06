@@ -24,7 +24,12 @@ class ConfigAuditTests(unittest.TestCase):
         original = CONFIG.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
-            altered.write_text(original.replace("fallback_providers: []", "fallback_providers: [openai]") + "\n# https://api.openai.com/v1\n")
+            altered.write_text(
+                original.replace(
+                    "fallback_providers: []", "fallback_providers: [openai]"
+                )
+                + "\n# https://api.openai.com/v1\n"
+            )
             errors = audit_config(altered)
         self.assertTrue(any("fallback_providers" in error for error in errors))
         self.assertTrue(any("unexpected network endpoint" in error for error in errors))
@@ -40,7 +45,9 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_composite_toolset_is_rejected(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("    - project\n", "    - project\n    - coding\n")
+        altered_text = original.replace(
+            "    - project\n", "    - project\n    - coding\n"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)
@@ -49,16 +56,22 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_unreviewed_or_unknown_toolset_is_rejected(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("    - discord_admin\n", "    - discord_admin\n    - messaging\n")
+        altered_text = original.replace(
+            "    - discord_admin\n", "    - discord_admin\n    - messaging\n"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)
             errors = audit_config(altered)
-        self.assertTrue(any("unreviewed or unsupported toolsets" in error for error in errors))
+        self.assertTrue(
+            any("unreviewed or unsupported toolsets" in error for error in errors)
+        )
 
     def test_memory_or_skill_write_approval_is_required(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("memory:\n  write_approval: true\n", "memory:\n")
+        altered_text = original.replace(
+            "memory:\n  write_approval: true\n", "memory:\n"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)
@@ -67,12 +80,16 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_mcp_server_declaration_is_rejected(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("mcp_servers: {}", "mcp_servers:\n  unexpected:\n    command: mcp-server")
+        altered_text = original.replace(
+            "mcp_servers: {}", "mcp_servers:\n  unexpected:\n    command: mcp-server"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)
             errors = audit_config(altered)
-        self.assertTrue(any("must not declare MCP servers" in error for error in errors))
+        self.assertTrue(
+            any("must not declare MCP servers" in error for error in errors)
+        )
 
 
 if __name__ == "__main__":

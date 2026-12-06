@@ -57,10 +57,6 @@ if [[ "$ENABLE_LAUNCHD" == true && -z "${ZAUR_MODEL_NAME:-}" ]]; then
     exit 14
 fi
 
-if [[ -f "$PROJECT_ROOT/.gitmodules" ]]; then
-    git -C "$PROJECT_ROOT" submodule update --init --recursive
-fi
-
 install -d -m 0700 "$BASE_DIR" "$HERMES_HOME" "$RUNTIME_HOME" "$CONFIG_DIR" "$CREDENTIALS_DIR" \
     "$BASE_DIR/releases" "$BASE_DIR/logs"
 if [[ ! -e "$CONFIG_FILE" ]]; then

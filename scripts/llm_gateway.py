@@ -12,7 +12,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
-LISTEN_HOST = "0.0.0.0"
+LISTEN_HOST = "127.0.0.1"
 LISTEN_PORT = 11434
 UPSTREAM_ROOT = "http://host.docker.internal:11434"
 MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -76,7 +76,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if self.path == "/health":
             healthy = MODE == "mock" or self._ollama_health()
             status = 200 if healthy else 503
-            self._json(status, {"status": "ok" if healthy else "unavailable", "mode": MODE})
+            self._json(
+                status, {"status": "ok" if healthy else "unavailable", "mode": MODE}
+            )
             self._log(status, time.monotonic() - started, "health")
             return
         if self.path == "/v1/models":
@@ -131,10 +133,15 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 {"choices": [{"index": 0, "delta": {"content": message}}]},
                 {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
             ]
-            encoded = b"".join(
-                b"data: " + json.dumps(event, separators=(",", ":")).encode() + b"\n\n"
-                for event in events
-            ) + b"data: [DONE]\n\n"
+            encoded = (
+                b"".join(
+                    b"data: "
+                    + json.dumps(event, separators=(",", ":")).encode()
+                    + b"\n\n"
+                    for event in events
+                )
+                + b"data: [DONE]\n\n"
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
@@ -158,7 +165,11 @@ class GatewayHandler(BaseHTTPRequestHandler):
                         "finish_reason": "stop",
                     }
                 ],
-                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "usage": {
+                    "prompt_tokens": 1,
+                    "completion_tokens": 1,
+                    "total_tokens": 2,
+                },
             },
         )
 
@@ -166,7 +177,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
         try:
             request = urllib.request.Request(
                 f"{UPSTREAM_ROOT}/api/tags",
-                headers={"Accept": "application/json", "User-Agent": "zaur-local-relay"},
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": "zaur-local-relay",
+                },
             )
             with OPENER.open(request, timeout=3) as response:
                 return response.status == 200
@@ -190,8 +204,14 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self._json(502, {"error": f"local inference returned HTTP {error.code}"})
             return 502
         except (OSError, urllib.error.URLError, TimeoutError) as error:
-            print(f"local inference unavailable: {type(error).__name__}", file=sys.stderr, flush=True)
-            self._json(502, {"error": "local inference unavailable; check the Ollama service"})
+            print(
+                f"local inference unavailable: {type(error).__name__}",
+                file=sys.stderr,
+                flush=True,
+            )
+            self._json(
+                502, {"error": "local inference unavailable; check the Ollama service"}
+            )
             return 502
 
         with upstream:

@@ -12,14 +12,19 @@ from backup_tool import ROOT_NAMES, safe_member_path, validate_archive
 
 class BackupPathTests(unittest.TestCase):
     def test_relative_path_inside_allowed_root_is_accepted(self) -> None:
-        self.assertEqual(safe_member_path("data/nested/session.db").parts, ("data", "nested", "session.db"))
+        self.assertEqual(
+            safe_member_path("data/nested/session.db").parts,
+            ("data", "nested", "session.db"),
+        )
 
     def test_absolute_traversal_and_unknown_roots_are_rejected(self) -> None:
         for path in ("/etc/passwd", "data/../../etc/passwd", "other/file"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 safe_member_path(path)
 
-    def validate(self, entries: list[tuple[str, bytes | str | None, str]]) -> tarfile.TarFile:
+    def validate(
+        self, entries: list[tuple[str, bytes | str | None, str]]
+    ) -> tarfile.TarFile:
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode="w") as archive:
             for name, body, kind in entries:

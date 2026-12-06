@@ -17,7 +17,7 @@ La modificación del núcleo está permitida cuando exista una necesidad técnic
 
 ## Consecuencias
 
-- La versión es estable y fijada, pero Hermes aún no se ejecutó en este workspace y el árbol fuente todavía no está incorporado.
+- La revisión está declarada y el árbol fuente ya está incorporado en `engine/`, pero no se ha verificado su SHA contra un objeto oficial ni se ha ejecutado Hermes.
 - Una configuración local puede ocultar herramientas al modelo, pero no restringe el proceso del SO.
 - Actualización exige revisión de código, configuración, dependencias, advisories, pruebas y rollback.
-- El import de la fuente y el cambio del instalador aún están pendientes; el checkout actual no satisface todavía la decisión de vendorización.
+- El instalador local usa el árbol incorporado y evita clonar Hermes; su flujo aún no se ha ejecutado y requiere descargar dependencias fijadas.

@@ -33,7 +33,9 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.paths.append(self.path)
-        self.request_body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.request_body = self.rfile.read(
+            int(self.headers.get("Content-Length", "0"))
+        )
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -83,10 +85,18 @@ class GatewayTests(unittest.TestCase):
 
     def test_mock_completion_and_stream(self) -> None:
         gateway.MODE = "mock"
-        with self.request("POST", "/v1/chat/completions", {"model": "zaur-test", "messages": []}) as response:
+        with self.request(
+            "POST", "/v1/chat/completions", {"model": "zaur-test", "messages": []}
+        ) as response:
             payload = json.load(response)
-            self.assertEqual(payload["choices"][0]["message"]["content"], "ZAUR_INFRA_MOCK_OK")
-        with self.request("POST", "/v1/chat/completions", {"model": "zaur-test", "messages": [], "stream": True}) as response:
+            self.assertEqual(
+                payload["choices"][0]["message"]["content"], "ZAUR_INFRA_MOCK_OK"
+            )
+        with self.request(
+            "POST",
+            "/v1/chat/completions",
+            {"model": "zaur-test", "messages": [], "stream": True},
+        ) as response:
             body = response.read().decode()
             self.assertIn("data: [DONE]", body)
             self.assertIn("ZAUR_INFRA_MOCK_OK", body)
@@ -96,7 +106,9 @@ class GatewayTests(unittest.TestCase):
         sentinel = "SYNTHETIC_PRIVATE_SENTINEL"
         captured = io.StringIO()
         with contextlib.redirect_stdout(captured):
-            with self.request("POST", "/v1/chat/completions", {"messages": [{"content": sentinel}]}) as response:
+            with self.request(
+                "POST", "/v1/chat/completions", {"messages": [{"content": sentinel}]}
+            ) as response:
                 self.assertEqual(response.status, 200)
             time.sleep(0.05)
         self.assertNotIn(sentinel, captured.getvalue())
@@ -114,7 +126,9 @@ class GatewayTests(unittest.TestCase):
             urllib.request.urlopen(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
 
-        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.server_port, timeout=3
+        )
         connection.putrequest("POST", "/v1/chat/completions")
         connection.putheader("Content-Length", str(gateway.MAX_BODY_BYTES + 1))
         connection.endheaders()
@@ -131,7 +145,9 @@ class GatewayTests(unittest.TestCase):
         try:
             gateway.MODE = "ollama"
             gateway.UPSTREAM_ROOT = f"http://127.0.0.1:{upstream.server_port}"
-            gateway.OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            gateway.OPENER = urllib.request.build_opener(
+                urllib.request.ProxyHandler({})
+            )
             with self.request("GET", "/health") as response:
                 self.assertEqual(response.status, 200)
             with self.request("GET", "/v1/models") as response:

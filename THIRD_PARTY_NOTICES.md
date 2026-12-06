@@ -1,44 +1,67 @@
 # Avisos de terceros
 
-ZAUR conserva su licencia MIT. Esta tabla identifica software externo que los instaladores o la CI preparan; esos proyectos no están copiados en el árbol de ZAUR salvo que se indique. Mantener el aviso correspondiente si se empieza a vendorizarlos o distribuir una imagen.
+## ZAUR
 
-| Componente | Licencia | Uso de ZAUR | Fuente / referencia |
+El código propio de ZAUR se distribuye bajo MIT; véase [LICENSE](LICENSE). ZAUR es independiente y no está respaldado por Nous Research. La licencia raíz de Hermes no concede derechos de marca sobre nombres, logos, iconos o gráficos.
+
+## Hermes Agent
+
+El código incorporado en `engine/` se atribuye al proyecto Nous Research y conserva [engine/LICENSE](engine/LICENSE), MIT, copyright © 2025 Nous Research. El pin declarado es Hermes Agent `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
+
+El árbol local no conserva `.git`, un archivo oficial de distribución ni un manifiesto de hashes que demuestre que todo su contenido coincide con ese commit. Además, cinco archivos físicos están ignorados por el `.gitignore` de Hermes y no están versionados. Consulta el [inventario local y sus límites](docs/research/hermes-local-audit.md). La atribución del pin es declarativa hasta cotejar los archivos completos con una fuente verificable.
+
+### Licencias y avisos anidados detectados localmente
+
+Los siguientes 20 documentos de licencia/atribución están presentes en `engine/`. Mantenerlos junto al código o material correspondiente al distribuirlo. La lista no sustituye un escaneo legal de recursos binarios ni las licencias de dependencias transitivas.
+
+| Ruta | Licencia/atribución indicada localmente | Componente |
+| --- | --- | --- |
+| `engine/LICENSE` | MIT, Nous Research | Árbol Hermes |
+| `engine/plugins/security-guidance/LICENSE` | Apache-2.0 | Plugin `security-guidance` |
+| `engine/plugins/security-guidance/NOTICE` | Atribuye material adaptado de Anthropic, repositorio `claude-plugins-official`, subruta `plugins/security-guidance/hooks/patterns.py`, commit `0bde168`, Apache-2.0 | `patterns.py` y plugin `security-guidance` |
+| `engine/plugins/hermes-achievements/LICENSE` | MIT, Hermes Achievements contributors | Plugin de logros |
+| `engine/apps/desktop/src/plugins/hermes-bots/LICENSE` | MIT, Nous Research | Plugin de Desktop |
+| `engine/scripts/whatsapp-bridge/PASSKEY-LICENSE` | MIT, atribución a Rajeh Taher/WhiskeySockets; describe adaptación de Baileys passkey y commits fuente | Bridge de WhatsApp |
+| `engine/skills/creative/humanizer/LICENSE` | MIT, Siqi Chen | Skill Humanizer |
+| `engine/skills/productivity/microsoft-office/LICENSE` | MIT, Nous Research | Skill Microsoft Office |
+| `engine/skills/productivity/pdf/LICENSE` | MIT, Nous Research | Skill PDF |
+| `engine/optional-skills/creative/ai-presenter-video/LICENSE` | MIT, lanshu | Skill opcional |
+| `engine/optional-skills/creative/anatomy/LICENSE.txt` | MIT, Ryan | Skill opcional |
+| `engine/optional-skills/creative/auteur/LICENSE` | MIT; indica port desde `agiwhitelist/auteur`, commit `9bca227df9877e60dc45d49783c8cbd885eccd9b` | Skill opcional |
+| `engine/optional-skills/creative/dream-loop/LICENSE.txt` | MIT, Anshu Chimala | Skill opcional |
+| `engine/optional-skills/creative/ip-as-logo/LICENSE` | MIT; indica port desde `s1dashu/ip-as-logo-skill`, commit `b1bf517c54a407452cfaca98a54668cd052f8e63` | Skill opcional |
+| `engine/optional-skills/creative/mono-color/LICENSE.txt` | MIT, Yan Liu | Skill opcional |
+| `engine/optional-skills/creative/pixel-art/ATTRIBUTION.md` | Atribuye código portado de `Synero/pixel-art-studio` bajo MIT | Skill opcional |
+| `engine/optional-skills/creative/system-atlas/LICENSE.txt` | MIT, Harshyt Goel | Skill opcional |
+| `engine/optional-skills/software-development/ast-grep/LICENSE` | MIT, Yeongyu Kim | Skill opcional |
+| `engine/optional-skills/software-development/pr-lens/LICENSE.txt` | MIT, Coldtea AI | Skill opcional de revisión de PR; queda fuera del producto ZAUR |
+| `engine/optional-skills/web-development/scrollcraft/LICENSE.txt` | MIT, Nate Herk | Skill opcional |
+
+`engine/plugins/security-guidance/LICENSE` contiene Apache-2.0; no reemplazarlo por el MIT raíz. La licencia Apache contiene condiciones de redistribución, avisos y patentes. El `NOTICE` local debe acompañar el material adaptado y cualquier modificación futura debe registrarse.
+
+### Recursos que requieren resolución antes de distribuirlos como producto
+
+- `engine/web/public/fonts-terminal/` y `engine/apps/desktop/src/fonts/` incluyen seis archivos WOFF2 JetBrains Mono. El CSS upstream los etiqueta como Apache-2.0. El [repositorio oficial actual de JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) declara OFL-1.1 y sus [release notes](https://github.com/JetBrains/JetBrainsMono/releases) documentan un cambio desde Apache 2.0 a SIL OFL 1.1 en v2.002. El árbol no contiene un aviso OFL ni una versión/hash que permita identificar la licencia aplicable a estos binarios concretos; la inspección local tampoco obtuvo metadata legible con `fc-scan`. No incorporarlos al branding o UI de ZAUR ni redistribuirlos hasta resolver la versión/licencia exacta y conservar su aviso.
+- Hay logos, iconos y gráficos de Nous/Hermes en Desktop, instalador y sitio web. No se halló autorización local de marca para usarlos como identidad ZAUR. No reutilizarlos como branding.
+- Las skills y los archivos descargables pueden incluir recursos con licencia o atribución que no queda cubierta por `engine/LICENSE`. El inventario de documentos legales no examina semánticamente cada imagen, fuente, dataset o archivo binario.
+- No se ha generado SBOM ni se ha clasificado licencia de todas las 338 entradas del lock Python, los workspaces PNPM u otros paquetes del sistema. Los locks fijan versiones, no demuestran licencias compatibles.
+
+## Componentes externos preparados por ZAUR
+
+| Componente | Referencia local | Licencia/estado conocido | Uso |
 | --- | --- | --- | --- |
-| Hermes Agent `v0.23.6` (`a6d60eda2aa6d0bf59189a79647ca8e35600a141`) | MIT en `LICENSE` de la raíz; licencias anidadas pendientes de inspección local | Decisión aceptada: incorporar como archivos normales bajo `engine/`; aún no descargado ni incorporado. El prototipo actual todavía clona upstream durante la instalación/build | [Release fijada](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6), [código](https://github.com/NousResearch/hermes-agent/tree/a6d60eda2aa6d0bf59189a79647ca8e35600a141), [LICENSE](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/LICENSE) |
-| `plugins/security-guidance/patterns.py` de Hermes | Apache-2.0 para el material atribuido a Anthropic; el resto del plugin declara MIT | Si se incorpora esa ruta, conservar `plugins/security-guidance/LICENSE` y `NOTICE`; documentar cambios al archivo Apache-2.0 | [NOTICE upstream](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/plugins/security-guidance/NOTICE), [licencia upstream](https://github.com/NousResearch/hermes-agent/blob/a6d60eda2aa6d0bf59189a79647ca8e35600a141/plugins/security-guidance/LICENSE) |
-| Componentes MIT anidados de Hermes | MIT, titulares distintos de Nous Research | El árbol contiene licencias propias en Hermes Achievements, Hermes Bots, WhatsApp bridge, Humanizer, PDF, Microsoft Office y skills opcionales. Mantener cada archivo y su copyright si se incorpora el componente | [Árbol fijado](https://github.com/NousResearch/hermes-agent/tree/a6d60eda2aa6d0bf59189a79647ca8e35600a141) |
-| WOFF2 JetBrains Mono presentes en Web/Desktop Hermes | JetBrains Mono publica SIL OFL 1.1; versión/hash y aviso de los binarios de Hermes sin confirmar | No asumir cobertura MIT. No redistribuir esos binarios hasta verificar procedencia/aviso o excluirlos del producto | [OFL oficial](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt) |
-| Logos, iconos y gráficos Hermes/Nous | Permiso de marca independiente no verificado | No reutilizar como identidad ZAUR. El inventario final debe decidir qué recursos pueden redistribuirse, sin confundir MIT de código con permiso de marca | [Árbol fijado](https://github.com/NousResearch/hermes-agent/tree/a6d60eda2aa6d0bf59189a79647ca8e35600a141) |
-| Ollama `v0.40.21` | MIT | Instalador nativo Linux descarga el tarball oficial solo si el operador ejecuta la instalación; no se instala en Docker ni por el instalador macOS | [Repositorio y licencia upstream](https://github.com/ollama/ollama) |
-| age `1.1.1` (Ubuntu Noble) | BSD-3-Clause | Herramienta de cifrado de backups instalada en contenedores de backup y Linux nativo | [Repositorio y licencia upstream](https://github.com/FiloSottile/age) |
-| ShellCheck `0.9.0-1` (Ubuntu Noble) | GPL-3.0 | Herramienta de análisis en GitHub Actions; no dependencia de runtime ni copia de código | [Repositorio y licencia upstream](https://github.com/koalaman/shellcheck) |
-| Ubuntu 24.04 base image | Licencias del proyecto Ubuntu y paquetes instalados | Base de los contenedores de desarrollo/pruebas; no es dependencia de producción | [Ubuntu](https://ubuntu.com/legal) |
+| Ollama `v0.40.21` | `versions.env`, instalador Linux | MIT upstream; ZAUR no instala ni actualiza Ollama en macOS | Servicio local para inferencia |
+| `age` `1.1.1-1ubuntu0.24.04.3` | `versions.env`, backup tool/instalador | BSD-3-Clause upstream | Cifrado de backups |
+| Ubuntu 24.04 | `versions.env`, Dockerfiles | Licencias del proyecto Ubuntu y paquetes instalados | Solo desarrollo/pruebas; Docker no se usa en producción |
+| `actions/checkout` v7.0.1 | `.github/workflows/quality.yml` — `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT; acción alojada, no se copia al runtime | CI, persist-credentials desactivado |
+| `actions/setup-python` v7.1.0 | `.github/workflows/quality.yml` — `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | MIT; acción alojada, no se copia al runtime | Entorno Python de CI |
+| `astral-sh/setup-uv` v10.4.2 | `.github/workflows/quality.yml` — `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | MIT; acción alojada, no se copia al runtime | Herramientas Python fijadas |
+| `docker/setup-qemu-action` v4.3.0 | `.github/workflows/quality.yml` — `1f40c72289eff860ee54a304f1438e3cff362e0a` | MIT; acción alojada, no se copia al runtime | Emulación ARM64 para build/smoke CI |
+| `docker/setup-buildx-action` v4.4.1 | `.github/workflows/quality.yml` — `f87e5991a6d7451dcb8d9637bfbc97413f497069` | MIT; acción alojada, no se copia al runtime | Build Docker multiarch, sin publicación |
+| `actionlint` v1.7.12 | Descarga en `quality.yml`, URL de release fijada y SHA-256 comprobado antes de ejecutar | MIT; binario temporal de CI, no se incorpora al producto | Validación de workflows |
+| [ShellCheck](https://github.com/koalaman/shellcheck) `0.9.0-1` | Paquete Ubuntu 24.04 instalado solo en runner hosted | GPL-3.0; herramienta temporal de CI, no se incorpora al producto | Análisis estático de shell |
+| OSV-Scanner v2.7.1 | Imagen `ghcr.io/google/osv-scanner` fijada a `sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde` | Apache-2.0; se usa temporalmente en CI, no se copia al producto | Vulnerabilidades y resumen de licencias |
 
-No se han copiado archivos de código desde Hermes, Ollama o age al repositorio actual. Antes de publicar el árbol Hermes vendorizado, verificar localmente las rutas indicadas, conservar sus textos y copyrights y excluir recursos no redistribuibles. La fuente MIT no convierte sus dependencias en MIT ni autoriza automáticamente el uso de marcas. La imagen de desarrollo y sus avisos se revisarán por separado mediante SBOM.
+Las acciones externas se pinnean con el SHA completo correspondiente al release anotado. La prueba `scripts/validate_github_policy.py` requiere aprobación explícita para cambiar esa lista. OSV-Scanner consulta OSV.dev y deps.dev; transmite metadatos de dependencias como nombre, versión y ecosistema, no el código fuente. No se envían credenciales ni datos de usuario. La imagen se ejecuta en runner hospedado de GitHub y solo monta el checkout como lectura.
 
-## Rutas de avisos y licencias detectadas en Hermes `v0.23.6`
-
-Este inventario procede del árbol Git oficial del commit fijado; todavía debe compararse con la importación local antes de distribuir. Se localizaron 19 rutas legales (una raíz y 18 anidadas):
-
-- `engine/LICENSE` — MIT, Nous Research.
-- `engine/plugins/security-guidance/LICENSE` y `NOTICE` — el NOTICE atribuye `patterns.py` a Anthropic bajo Apache-2.0; conservar ambos y registrar modificaciones.
-- `engine/plugins/hermes-achievements/LICENSE` — MIT con atribución propia.
-- `engine/apps/desktop/src/plugins/hermes-bots/LICENSE` — MIT con atribución propia.
-- `engine/scripts/whatsapp-bridge/PASSKEY-LICENSE` — adaptación Baileys/WhiskeySockets bajo MIT.
-- `engine/skills/creative/humanizer/LICENSE`.
-- `engine/skills/productivity/pdf/LICENSE` y `microsoft-office/LICENSE`.
-- `engine/optional-skills/creative/{ai-presenter-video/LICENSE,anatomy/LICENSE.txt,auteur/LICENSE,dream-loop/LICENSE.txt,ip-as-logo/LICENSE,mono-color/LICENSE.txt,system-atlas/LICENSE.txt}`.
-- `engine/optional-skills/software-development/{ast-grep/LICENSE,pr-lens/LICENSE.txt}`.
-- `engine/optional-skills/web-development/scrollcraft/LICENSE.txt`.
-
-También se hallaron WOFF2 JetBrains Mono en Web/Desktop sin procedencia/versionado local verificados. La publicación upstream de JetBrains Mono usa SIL OFL 1.1; no redistribuir esos binarios dentro del producto hasta identificar su licencia exacta y añadir su aviso. Los logos y gráficos de Nous/Hermes no se deben reutilizar como branding de ZAUR; MIT de código no demuestra autorización de marca. El inventario no cubre automáticamente licencias de dependencias transitivas fijadas en manifiestos/lockfiles.
-
-### Acciones GitHub usadas por CI
-
-Las acciones se referencian por SHA inmutable y se ejecutan únicamente en CI con `contents: read`:
-
-- [`actions/checkout`](https://github.com/actions/checkout) `11bd71901bbe5b1630ceea73d27597364c9af683`.
-- [`docker/setup-qemu-action`](https://github.com/docker/setup-qemu-action) `29109295f81e9208d7d86ff1c6c12d2833863392`.
-- [`docker/setup-buildx-action`](https://github.com/docker/setup-buildx-action) `b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2`.
-
-No se hace push de imágenes ni se accede a secretos de CI en esta fase.
+Revisar el contenido exacto de avisos y generar SBOM del producto distribuido antes de la primera release pública. El instalador local de Hermes utiliza el código de `engine/` y los locks upstream; puede descargar dependencias de Python y del sistema, pero no clona Hermes desde GitHub.

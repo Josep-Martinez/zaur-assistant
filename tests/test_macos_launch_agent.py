@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "macos" / "write-launch-agent.py"
+MODULE_PATH = (
+    Path(__file__).resolve().parents[1] / "scripts" / "macos" / "write-launch-agent.py"
+)
 SPEC = importlib.util.spec_from_file_location("zaur_write_launch_agent", MODULE_PATH)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("could not load LaunchAgent writer")
@@ -30,11 +32,14 @@ class LaunchAgentTests(unittest.TestCase):
 
     def test_builds_loopback_only_user_agent_without_autostart(self) -> None:
         document = plistlib.loads(self.content())
-        self.assertEqual(document["ProgramArguments"], [
-            "/Users/test/Library/Application Support/ZAUR/runtime-home/.local/bin/hermes",
-            "gateway",
-            "run",
-        ])
+        self.assertEqual(
+            document["ProgramArguments"],
+            [
+                "/Users/test/Library/Application Support/ZAUR/runtime-home/.local/bin/hermes",
+                "gateway",
+                "run",
+            ],
+        )
         self.assertFalse(document["RunAtLoad"])
         self.assertFalse(document["KeepAlive"])
         env = document["EnvironmentVariables"]

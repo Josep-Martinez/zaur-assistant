@@ -1,4 +1,4 @@
-name: ZAUR quality
+name: ZAUR CI/CD
 
 on:
   pull_request:
@@ -10,115 +10,200 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.workflow }}-${{ github.ref }}
+  group: zaur-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  quality:
+  policy:
+    name: Policy and scripts
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install pinned ShellCheck
+      - name: Validate YAML syntax
+        run: >-
+          ruby -ryaml -e
+          'ARGV.each { |path| YAML.parse_file(path); puts "#{path}: valid YAML" }'
+          .github/workflows/quality.yml .github/dependabot.yml
+          compose.yaml compose.ollama.yaml
+
+      - name: Verify repository and workflow policy
+        run: python3 scripts/validate_github_policy.py
+
+      - name: Install ShellCheck
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends shellcheck=0.9.0-1
 
-      - name: Validate Bash syntax
-        run: find . -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+      - name: Validate ZAUR shell syntax
+        run: |
+          bash -n install.sh
+          bash -n scripts/zaur
+          find scripts packaging -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
 
-      - name: Run ShellCheck
-        run: find . -type f -name '*.sh' -print0 | xargs -0 shellcheck --severity=style --shell=bash
+      - name: Run ShellCheck on maintained scripts
+        run: |
+          shellcheck --severity=warning --shell=bash install.sh scripts/zaur
+          find scripts packaging -type f -name '*.sh' -print0 | \
+            xargs -0 shellcheck --severity=warning --shell=bash
 
-      - name: Run unit tests
-        run: python3 -m unittest discover -s tests -v
+      - name: Install and run actionlint
+        run: |
+          set -Eeuo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          printf '%s  %s\n' \
+            8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 \
+            "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
 
       - name: Audit Hermes configuration
         run: python3 scripts/config_audit.py config/hermes.yaml
 
-      - name: Scan tracked and untracked files for secrets
+      - name: Scan tracked and untracked source for secrets
         run: python3 scripts/check_secrets.py
 
-      - name: Validate Docker Compose files
+      - name: Validate Docker Compose models
         run: |
           docker compose --env-file versions.env -f compose.yaml config --quiet
-          docker compose --env-file versions.env -f compose.yaml -f compose.ollama.yaml config --quiet
+          docker compose --env-file versions.env -f compose.yaml \
+            -f compose.ollama.yaml config --quiet
 
-  container-build:
+  native-tests:
+    name: Native tests (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux AMD64
+            runner: ubuntu-24.04
+          - name: macOS ARM64
+            runner: macos-15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.12
+          enable-cache: false
+
+      - name: Install locked Hermes development and test dependencies
+        working-directory: engine
+        run: uv sync --locked --group dev --no-install-project
+
+      - name: Lint Hermes runtime and ZAUR Python
+        working-directory: engine
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff check --config pyproject.toml ../scripts
+          uv run --locked ruff check --config pyproject.toml --extend-ignore E402 ../tests
+
+      - name: Check ZAUR Python formatting
+        working-directory: engine
+        run: uv run --locked ruff format --check --config pyproject.toml ../scripts ../tests
+
+      - name: Type check ZAUR installer and support scripts
+        working-directory: engine
+        run: uv run --locked ty check ../scripts
+
+      - name: Run ZAUR unit and local integration tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Validate native installer without installing
+        run: ./install.sh --dry-run
+
+      - name: Run Hermes runtime regression subset
+        if: matrix.runner == 'ubuntu-24.04'
+        working-directory: engine
+        env:
+          HERMES_PYTHON: ${{ github.workspace }}/engine/.venv/bin/python
+        run: |
+          bash scripts/run_tests.sh \
+            tests/agent/ tests/approval/ tests/cron/ tests/gateway/ \
+            tests/persistence_sqlite/ tests/security/ tests/tools/ -q
+
+  dependency-audit:
+    name: Dependencies and licenses
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan locked and declared dependencies for known vulnerabilities
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/src:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
+            scan source --recursive /src
+
+      - name: Inventory dependency licenses
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/src:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
+            --licenses /src
+
+  containers:
+    name: Containers (linux/${{ matrix.architecture }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         architecture: [amd64, arm64]
     steps:
       - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Enable ARM64 emulation
-        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+        if: matrix.architecture == 'arm64'
+        uses: docker/setup-qemu-action@1f40c72289eff860ee54a304f1438e3cff362e0a # v4.3.0
         with:
           platforms: arm64
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build every development image
+      - name: Build every development image for the selected architecture
         env:
           TARGET_ARCH: ${{ matrix.architecture }}
         run: |
           set -Eeuo pipefail
           source versions.env
-          for dockerfile in Dockerfile Dockerfile.gateway Dockerfile.backup; do
-            docker buildx build \
-              --platform "linux/${TARGET_ARCH}" \
-              --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
-              --build-arg "HERMES_VERSION=${HERMES_VERSION}" \
-              --build-arg "HERMES_COMMIT=${HERMES_COMMIT}" \
-              --build-arg "HERMES_REPOSITORY=${HERMES_REPOSITORY}" \
-              --build-arg "AGE_APT_VERSION=${AGE_APT_VERSION}" \
-              --file "$dockerfile" .
-          done
-
-  container-smoke:
-    needs: [quality]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: Build local smoke images
-        run: |
-          set -Eeuo pipefail
-          source versions.env
-          docker build --tag zaur-hermes:dev \
-            --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
-            --build-arg "HERMES_VERSION=${HERMES_VERSION}" \
-            --build-arg "HERMES_COMMIT=${HERMES_COMMIT}" \
-            --build-arg "HERMES_REPOSITORY=${HERMES_REPOSITORY}" \
+          docker buildx build --load --platform "linux/${TARGET_ARCH}" \
+            --tag zaur-hermes:dev --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
             --file Dockerfile .
-          docker build --tag zaur-llm-gateway:dev \
-            --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
+          docker buildx build --load --platform "linux/${TARGET_ARCH}" \
+            --tag zaur-llm-gateway:dev --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
             --file Dockerfile.gateway .
-          docker build --tag zaur-backup:dev \
-            --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
+          docker buildx build --load --platform "linux/${TARGET_ARCH}" \
+            --tag zaur-backup:dev --build-arg "UBUNTU_IMAGE=${UBUNTU_IMAGE}" \
             --build-arg "AGE_APT_VERSION=${AGE_APT_VERSION}" \
             --file Dockerfile.backup .
 
-      - name: Start Compose and test the runtime
-        run: |
-          set -Eeuo pipefail
-          docker compose --project-name zaur --project-directory "$PWD" \
-            --env-file versions.env -f compose.yaml up --detach --no-build
-          scripts/compose-smoke.sh
-
-      - name: Collect logs on failure
-        if: failure()
-        run: docker compose --project-name zaur --project-directory "$PWD" --env-file versions.env -f compose.yaml logs --tail=200
-
-      - name: Remove disposable CI containers and volumes
-        if: always()
-        run: docker compose --project-name zaur --project-directory "$PWD" --env-file versions.env -f compose.yaml down --volumes --remove-orphans
+      - name: Run Compose security and runtime smoke checks
+        env:
+          ZAUR_COMPOSE_PLATFORM: linux/${{ matrix.architecture }}
+          ZAUR_COMPOSE_START: 'true'
+        run: scripts/compose-smoke.sh

@@ -12,12 +12,16 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 
 - Hermes Agent estable `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
 - El perfil no declara plugins de usuario ni servidores MCP y requiere aprobación nativa para writes de memoria y skills. Hermes puede cargar plugins bundled; la lista runtime aún debe comprobarse. El nombre inválido `messaging` fue retirado del conjunto de toolsets.
-- El instalador upstream omite Chromium y CUA, pero instala el extra Python `all` por defecto. Ese footprint no se midió y sigue siendo un coste pendiente de evaluar.
+- El instalador ZAUR ya está preparado para copiar el código local de `engine/` y ejecutar únicamente la etapa upstream de dependencias, sin clonar Hermes ni construir sus interfaces. Omite Chromium y CUA; el cierre Python `all` sigue instalado por compatibilidad y su footprint no se midió.
 - Ollama fijado en `v0.40.21` para instalaciones Linux; no se instala ni actualiza Ollama en macOS.
 - Docker Compose ofrece una ruta simulada para probar el protocolo, sin modelo, y otra ruta opcional al Ollama local.
 - El Webapp de Hermes está desactivado: su espacio de trabajo permite ejecutar comandos y acceder a archivos del usuario del proceso. ZAUR necesita una UI propia respaldada por permisos de servidor.
 - El runtime macOS de usuario está preparado, pero no se ha instalado ni arrancado en este equipo.
-- La estrategia aceptada es incluir Hermes como archivos normales en `engine/`, fijados al commit anterior. El código aún no se ha descargado: el shell de esta sesión no resuelve `github.com`; el instalador actual todavía depende del upstream y debe cambiarse antes de considerar la instalación autocontenida.
+- El árbol de Hermes está presente en `engine/` y se declara como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. El árbol local no conserva `.git` ni manifiesto de hashes para demostrar ese SHA, y cinco archivos ignorados no son reproducibles desde Git. La inspección local y sus límites están documentados en la auditoría.
+- No se instala Hermes en esta fase. Los cambios al instalador están escritos pero no ejecutados; la descarga de Hermes upstream se ha retirado. La preparación futura de dependencias todavía necesita acceso a los paquetes fijados.
+- CodeRabbit y las automatizaciones GitHub de Hermes no forman parte de ZAUR. `engine/.github/` se eliminó; toda la infraestructura GitHub se administra en `.github/` de la raíz. El workflow unificado ya está preparado, pero no se ha ejecutado en GitHub. Hermes aún contiene rutas y código de revisión/webhook, por lo que no se configurarán credenciales hasta bloquear y probar esas rutas en runtime.
+- ZAUR Web será una interfaz administrativa solo local. Frontend, backend, gateway administrativo y Ollama escucharán únicamente en loopback o sockets Unix. No habrá acceso desde LAN/Internet, túneles, proxies inversos externos ni Tailscale. Las conexiones salientes de conectores autorizados no abren acceso al panel; los canales de mensajería tienen controles de identidad independientes.
+- La seguridad se trabaja desde el inicio. La publicación y el uso de cuentas personales requieren además completar la Fase 9 del roadmap con pruebas de ejecución, pentest controlado, confinamiento efectivo, recuperación y al menos 72 horas de operación continua.
 
 ## Requisitos
 
@@ -27,11 +31,11 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 | Docker de desarrollo | Docker Engine/Desktop y Compose v2; Ubuntu 24.04 fijado, ARM64 o AMD64 |
 | Linux nativo experimental | Ubuntu 24.04 o Linux Mint 22.3, systemd, AMD64 o ARM64; requiere privilegios para instalar servicios |
 
-La compatibilidad real de Mint, systemd, Docker, ambos procesadores y el servidor Ollama sigue pendiente de pruebas en sus entornos correspondientes. Pasan 22 pruebas offline; cinco pruebas HTTP fallan antes de ejecutarse porque este sandbox prohíbe enlazar sockets loopback.
+La compatibilidad real de Mint, systemd, Docker, ambos procesadores y el servidor Ollama sigue pendiente. La validación local actual pasó las comprobaciones de política, configuración, secretos, YAML, Compose estático, sintaxis Bash, dry-run del instalador y 26 de 31 pruebas. Las otras cinco no pudieron abrir sockets loopback porque el sandbox devolvió `PermissionError`; no se consideraron aprobadas. actionlint, ShellCheck, Ruff y ty no están instalados aquí; Docker no pudo conectar con su daemon. El detalle está en [testing-and-ci.md](docs/testing-and-ci.md). Ningún workflow se ejecutó en GitHub.
 
 ## Uso en Docker
 
-Las imágenes se construyen desde cero y necesitan acceso a Internet para descargar el código y las dependencias fijadas de Hermes. En este equipo el daemon Docker no está accesible desde la sesión de desarrollo.
+Las imágenes se construyen desde el código Hermes que ya está dentro de `engine/`. El build todavía necesita acceso a Internet para Ubuntu y para las dependencias fijadas del runtime; no clona Hermes upstream. En este equipo el daemon Docker no está accesible desde la sesión de desarrollo.
 
 ```bash
 ./zaur dev up mock       # proxy de inferencia simulado; no ejecuta un modelo
@@ -51,7 +55,7 @@ Para usar Ollama de macOS, inicia primero el servidor nativo y confirma que escu
 ./zaur dev up ollama NOMBRE_DEL_MODELO
 ```
 
-Compose no publica puertos. El relay interno solo permite las rutas OpenAI compatibles que necesita Hermes y dirige Ollama a `host.docker.internal:11434`. El acceso real desde Docker Desktop debe probarse; no se afirma aquí que haya funcionado.
+Compose no publica puertos. El relay escucha en loopback y Hermes comparte su namespace de red para usar ese endpoint. El relay solo permite las rutas OpenAI compatibles que necesita Hermes y dirige Ollama a `host.docker.internal:11434`. El acceso real desde Docker Desktop debe probarse; no se afirma aquí que haya funcionado.
 
 ## Instalación nativa
 
@@ -61,7 +65,7 @@ En macOS, primero se puede validar la detección sin modificar el sistema:
 ./install.sh --dry-run
 ```
 
-La instalación experimental actual guarda el código y los datos en `~/Library/Application Support/ZAUR` y todavía utiliza el instalador upstream fijado. El diseño final consumirá el código vendorizado en `engine/` y no necesitará descargar Hermes. No usa `sudo`, instala paquetes globales, descarga modelos ni conecta cuentas. No se ha ejecutado en esta fase:
+La instalación experimental guarda el código y los datos en `~/Library/Application Support/ZAUR`. El instalador ya consume el código local de `engine/`; esta versión adaptada no se ha ejecutado. No necesita descargar el repositorio Hermes, aunque la preparación de Python y sus dependencias puede descargar paquetes fijados. No se ejecutó instalación en esta fase, no se instalaron dependencias en este Mac, no se descargaron modelos ni se conectaron cuentas:
 
 ```bash
 ./install.sh
@@ -106,12 +110,15 @@ La restauración reemplaza estado/configuración/credenciales tras crear antes u
 
 - [Arquitectura actual y límites](docs/architecture.md)
 - [Evaluación de Hermes y fuentes oficiales](docs/research/hermes.md)
+- [Auditoría del árbol Hermes local, dependencias, interfaces y rutas de ejecución](docs/research/hermes-local-audit.md)
 - [Mapa funcional y brechas de ZAUR](docs/research/feature-map.md)
 - [Proyectos externos candidatos](docs/research/candidate-projects.md)
 - [Decisiones de arquitectura](docs/adr/README.md)
 - [Riesgos y bloqueos](docs/risk-register.md)
 - [Roadmap y aceptación](docs/roadmap.md)
 - [Pruebas, CI y resultados de esta sesión](docs/testing-and-ci.md)
+- [Auditoría y consolidación de GitHub Actions](docs/research/github-actions-audit.md)
+- [Línea base previa a la poda CI de Hermes](docs/research/hermes-vendor-baseline.md)
 - [Avisos de terceros](THIRD_PARTY_NOTICES.md)
 - [Skills locales y descubrimiento de Codex](docs/skills.md)
 - Skills de trabajo: `.agents/skills/` (ubicación de Codex respetada; los archivos trasladados por el usuario se conservan).
@@ -119,4 +126,4 @@ La restauración reemplaza estado/configuración/credenciales tras crear antes u
 
 ## Licencia
 
-ZAUR conserva su licencia MIT para el código propio. Hermes se incorporará en `engine/` bajo su licencia y avisos originales; la importación y la revisión de licencias de cada componente siguen pendientes. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y el [ADR 0007](docs/adr/0007-vendor-hermes-source.md). ZAUR es independiente y no es un producto oficial de Nous Research.
+ZAUR conserva su licencia MIT para el código propio. Hermes está incorporado en `engine/`; conserva su licencia raíz MIT y avisos anidados detectados. La identidad exacta del árbol, fonts y algunos assets aún requieren verificación antes de redistribuirlos. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), la [auditoría local](docs/research/hermes-local-audit.md) y el [ADR 0007](docs/adr/0007-vendor-hermes-source.md). ZAUR es independiente y no es un producto oficial de Nous Research.

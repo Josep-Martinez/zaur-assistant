@@ -26,6 +26,7 @@ ZAUR commands:
   ./zaur native status|start|stop|restart|logs|backup|restore|update|uninstall
   ./zaur macos start|stop|restart|status|logs|chat|webapp
 
+Hermes reaches the loopback-only relay through a shared private network namespace.
 Ollama mode uses only host.docker.internal:11434 through the fixed relay.
 The default mock is an infrastructure test double, not a real model.
 EOF

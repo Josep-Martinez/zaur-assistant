@@ -35,14 +35,11 @@ services:
       dockerfile: Dockerfile
       args:
         UBUNTU_IMAGE: ${UBUNTU_IMAGE}
-        HERMES_VERSION: ${HERMES_VERSION}
-        HERMES_COMMIT: ${HERMES_COMMIT}
-        HERMES_REPOSITORY: ${HERMES_REPOSITORY}
     command: ["hermes", "gateway", "run"]
     environment:
       HERMES_HOME: /var/lib/zaur/hermes
       ZAUR_CONFIG_FILE: /var/lib/zaur/config/config.yaml
-      ZAUR_LLM_BASE_URL: http://llm-gateway:11434/v1
+      ZAUR_LLM_BASE_URL: http://127.0.0.1:11434/v1
       ZAUR_MODEL_NAME: ${ZAUR_MODEL_NAME:-zaur-infra-test}
       ZAUR_LLM_MODE: ${ZAUR_LLM_MODE:-mock}
     volumes:
@@ -60,6 +57,7 @@ services:
     cpus: ${ZAUR_HERMES_CPU_LIMIT:-4.0}
     init: true
     restart: unless-stopped
+    network_mode: service:llm-gateway
     depends_on:
       llm-gateway:
         condition: service_healthy
@@ -69,7 +67,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-    networks: [agent_internal]
 
   backup:
     image: zaur-backup:dev
@@ -94,7 +91,7 @@ services:
     pids_limit: 64
     mem_limit: 512m
     cpus: 1.0
-    networks: [agent_internal]
+    network_mode: none
 
 volumes:
   zaur_data:

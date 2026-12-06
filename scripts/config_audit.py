@@ -8,10 +8,27 @@ import sys
 from pathlib import Path
 
 REQUIRED_DISABLED = {
-    "terminal", "file", "code_execution", "delegation", "cronjob",
-    "computer_use", "image_gen", "video_gen", "catalog", "connections",
-    "web", "search", "browser", "vision", "tts", "kanban",
-    "desktop_ui", "project", "video", "x_search", "discord",
+    "terminal",
+    "file",
+    "code_execution",
+    "delegation",
+    "cronjob",
+    "computer_use",
+    "image_gen",
+    "video_gen",
+    "catalog",
+    "connections",
+    "web",
+    "search",
+    "browser",
+    "vision",
+    "tts",
+    "kanban",
+    "desktop_ui",
+    "project",
+    "video",
+    "x_search",
+    "discord",
     "discord_admin",
 }
 DISALLOWED_COMPOSITES = {"coding", "debugging", "safe"}
@@ -22,8 +39,8 @@ def audit_config(path: Path) -> list[str]:
     errors: list[str] = []
     for required in (
         "provider: custom",
-        'default: \"${ZAUR_MODEL_NAME}\"',
-        'base_url: \"${ZAUR_LLM_BASE_URL}\"',
+        'default: "${ZAUR_MODEL_NAME}"',
+        'base_url: "${ZAUR_LLM_BASE_URL}"',
         "fallback_providers: []",
         "allow_lazy_installs: false",
         "enabled: false",
@@ -59,11 +76,20 @@ def audit_config(path: Path) -> list[str]:
             )
         retained = configured & {"memory", "skills"}
         if retained:
-            errors.append("required capabilities must remain available: " + ", ".join(sorted(retained)))
+            errors.append(
+                "required capabilities must remain available: "
+                + ", ".join(sorted(retained))
+            )
 
-    if re.search(r"(?ms)^skills:\n(?:  [^\n]+\n)*?  write_approval: true\s*$", text) is None:
+    if (
+        re.search(r"(?ms)^skills:\n(?:  [^\n]+\n)*?  write_approval: true\s*$", text)
+        is None
+    ):
         errors.append("skill writes must require approval")
-    if re.search(r"(?ms)^memory:\n(?:  [^\n]+\n)*?  write_approval: true\s*$", text) is None:
+    if (
+        re.search(r"(?ms)^memory:\n(?:  [^\n]+\n)*?  write_approval: true\s*$", text)
+        is None
+    ):
         errors.append("memory writes must require approval")
     if re.search(r"(?ms)^plugins:\n  enabled: \[\]\s*$", text) is None:
         errors.append("plugins must start disabled")
@@ -72,9 +98,15 @@ def audit_config(path: Path) -> list[str]:
     if re.search(r"(?ms)^webapp:\n  enabled: false\s*$", text) is None:
         errors.append("Hermes Webapp must be explicitly disabled")
 
-    if re.search(r"https?://(?!llm-gateway:11434/|127\.0\.0\.1:11434/)", text):
+    if re.search(r"https?://(?!127\.0\.0\.1:11434/)", text):
         errors.append("unexpected network endpoint in Hermes config")
-    for forbidden_key in ("fallback_model:", "openrouter:", "anthropic:", "gemini:", "openai:"):
+    for forbidden_key in (
+        "fallback_model:",
+        "openrouter:",
+        "anthropic:",
+        "gemini:",
+        "openai:",
+    ):
         if forbidden_key in text.lower():
             errors.append(f"external or legacy provider setting found: {forbidden_key}")
     return errors

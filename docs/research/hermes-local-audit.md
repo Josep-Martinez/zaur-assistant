@@ -1,0 +1,130 @@
+# Auditoría del código local de Hermes
+
+**Fecha:** 6 de diciembre de 2026. **Revisión declarada:** `v0.23.6`, `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
+
+Esta auditoría usa el árbol presente en `engine/`. Es una inspección estática: no se instaló ni arrancó Hermes, no se conectaron cuentas y no se descargaron modelos. La revisión declarada por el usuario no se puede demostrar criptográficamente desde este árbol porque no conserva `.git`, un manifiesto de hashes ni el historial upstream.
+
+## Integridad del árbol
+
+| Comprobación | Resultado local |
+| --- | --- |
+| Archivos físicos / archivos rastreados presentes después de la poda GitHub | 28.327 / 28.322 |
+| Tamaño lógico medido después de la poda GitHub | 276.904.974 bytes |
+| `.git`, `.gitmodules`, gitlinks | No encontrados en `engine/`; no hay submódulos declarados ni inicializados |
+| Enlaces simbólicos / punteros Git LFS | No encontrados |
+| Revisión comprobable localmente | No: el árbol no contiene metadatos Git ni manifiesto de hashes |
+| Revisión anotada en ZAUR | `v0.23.6` / SHA completo indicado arriba; es procedencia declarada, no una prueba del contenido |
+
+El índice de ZAUR contiene un único commit de importación (`a7cdf83a`); no conserva el commit ni el tag de Hermes. El recuento de archivos es coherente con el inventario previo, pero ni el recuento ni el tamaño sustituyen la comparación con el objeto Git fijado. Para poder afirmar integridad exacta hace falta cotejar un archivo oficial verificado o un manifiesto/hash firmado que cubra todos los archivos.
+
+Cinco archivos que existen en este checkout están ignorados por `engine/.gitignore` y no llegarían a un clon Git reproducible:
+
+| Ruta | Motivo de ignorado | Efecto observado |
+| --- | --- | --- |
+| `engine/apps/desktop/electron/get-windows.d.ts` | Declaración generada | Solo afecta la construcción de Desktop |
+| `engine/apps/desktop/src/plugins/hello-runtime/plugin.runtime.js` | Artefacto JavaScript ignorado | Ejemplo de desarrollo de plugins |
+| `engine/skills/creative/p5js/references/export-pipeline.md` | Prefijo `export*` | Referenciado por la skill p5.js |
+| `engine/skills/creative/p5js/scripts/export-frames.js` | Prefijo `export*` | Referenciado por `render.sh` de esa skill |
+| `engine/website/src/data/userStories.json` | Directorio `data/` ignorado | Importado por la web del sitio |
+
+Los dos archivos p5.js usados por la skill no son reproducibles desde el repositorio tal como está. No se forzaron al índice: antes hay que decidir si son fuentes deliberadas o artefactos generados. El instalador local comprueba los archivos necesarios para el runtime, pero eso no certifica el árbol completo.
+
+## Mapa del código y dependencias internas
+
+| Área | Código local | Papel y dependencia | Decisión inicial ZAUR |
+| --- | --- | --- | --- |
+| Loop y proveedor | `run_agent.py`, `agent/`, `providers/`, `hermes_agent/`, `hermes_platform/` | Ciclo del agente, contexto, selección de proveedor y despacho de herramientas | Imprescindible; conservar Ollama como único endpoint admitido |
+| CLI y arranque | `pyproject.toml:[project.scripts]`, `hermes_cli/`, `hermes_bootstrap.py`, `hermes_constants.py` | `hermes` → `hermes_cli.main:main`; `hermes-agent` → `agent.legacy_cli:main`; `hermes-acp` → `acp_adapter.entry:main` | Conservar el arranque de gateway requerido; excluir ACP y superficies administrativas no necesarias |
+| Gateway y sesiones | `gateway/`, `tui_gateway/`, `persistence/`, `session_rules/` | Adaptadores, sesiones, RPC, persistencia y protocolo de transporte | Conservar runtime y sesiones; mantener canales apagados hasta cerrar autorización |
+| Herramientas | `tools/`, `terminal_backends/`, `browser/` | Registro de herramientas y adaptadores locales/remotos | Mantener solo las operaciones ZAUR autorizadas; no confundir ocultar una herramienta con aislarla |
+| Memoria, jobs y skills | `memory` dentro de CLI/agente, `cron/`, `skills/` | Memoria/sesiones, scheduler, prompts y procedimientos cargables | Reutilizar memoria/scheduler con políticas; no dar al modelo creación libre de jobs ni scripts |
+| Extensiones | `plugins/`, `plugin-catalog/`, `optional-mcps/`, `optional-skills/` | Código Python cargable, catálogo de plugins, servidores MCP y contenido opcional | No cargar ni instalar en esta fase; inspeccionar plugins bundled por separado |
+| Gestión de dependencias | `pm/`, `pyproject.toml`, `uv.lock`, `pm/lock.json` | Instalación, registro de versiones y selección de extras/herramientas | Reutilizar el flujo oficial; no sustituir aún su selección por una lista inventada |
+| Interfaces upstream | `web/`, `apps/desktop/`, `ui-tui/`, `website/` | Dashboard, shell Electron, TUI React/Ink y sitio público | No construir para ZAUR; se desarrollará una UI propia estrecha |
+| Material de desarrollo | `tests/`, `tests-js/`, `evals/`, `nix/`, `docker/`, `contributors/` | Pruebas, evaluación, empaquetado y documentación upstream | Mantener las pruebas pertinentes; seleccionar el material de desarrollo que se excluya de una distribución mínima tras validar dependencias |
+
+El grafo funcional observado es: entry point `hermes` → parser/dispatch en `hermes_cli` → `gateway.run` → configuración y perfiles en `hermes_cli`, sesiones/adaptadores en `gateway`, trabajadores de turno en `agent`, registro en `tools.toolsets`/`tools.registry`, proveedor en `providers` y persistencia en `persistence_assembly`/SQLite. `tools.toolsets` mezcla registro estático con herramientas aportadas por plugins y MCP. Este es un mapa de dependencias de paquetes, no un grafo completo: imports condicionales, descubrimiento dinámico y plugins impiden declarar segura una poda solo con imports estáticos.
+
+La dependencia Python declara `>=3.11,<3.15`; el comentario del lock indica que el pin de runtime preferido es Python 3.14. El árbol tiene 47 dependencias Python directas, 56 extras y 338 entradas de paquete en `uv.lock`. `pyproject.toml` define tres scripts de consola: `hermes`, `hermes-agent` y `hermes-acp`.
+
+El extra `all` incluye nueve extras del mismo paquete: `cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web` y `youtube`. El instalador upstream ofrece omitir Chromium y Computer Use, pero esos flags no reducen `all`. ZAUR mantiene esa selección para no inventar una instalación mínima sin regresiones; es un riesgo de tamaño y superficie que queda pendiente.
+
+`uv.lock` fija el grafo Python. La instalación nativa también necesita obtener el bootstrap `uv`/Python y paquetes según el flujo de Hermes; por ello, el instalador no necesita el repositorio de Hermes en Internet, pero la instalación de dependencias no es offline. Los manifiestos de Node/PNPM están en la raíz de `engine/`, `web/`, `ui-tui/`, `apps/desktop/`, `apps/shared/`, `website/` y otras áreas. El código de interfaz usa Node `>=26` y PNPM fijado en `pm/lock.json`; no se instala con el nuevo flujo de ZAUR.
+
+## Componentes de interfaz: no reutilizar como aplicación ZAUR
+
+| Producto | Implementación y dependencias | Capacidad sensible | Decisión |
+| --- | --- | --- | --- |
+| Dashboard (`engine/web/`) | Workspace PNPM; React/Vite, `@hermes/shared`, `@nous-research/ui`, xterm.js + addons, Plot/Three.js; backend Python `hermes_cli/web_server.py` y routers | La página de chat incrusta `hermes --tui` por PTY/WebSocket en `/api/pty`; equivale a ofrecer una terminal autenticada | No construir ni exponer. No es una consola administrativa de permisos mínimos |
+| Webapp (`apps/desktop` en modo web) | Reutiliza el renderizador React del workspace `apps/desktop`, con paquetes como assistant-ui, CodeMirror, React, xterm y `@hermes/shared`; scripts `apps/desktop/scripts/build-webapp.mjs` y `scripts/build/webapp.mjs` | `web_server_surface.py` marca terminal de host, tickets del gateway, enlaces de lanzamiento, preferencias/conexiones y rutas de subida/descarga de archivos | Desactivada. No copiar el frontend esperando que el backend limite sus capacidades |
+| Desktop | Electron, React, `@hermes/shared`, `node-pty`, `simple-git`, `electron-updater`, Node >=26, PNPM 12 y módulos nativos | IPC del proceso principal accede al host; operaciones Git incluyen stage/unstage/revert/commit/push/PR y worktrees | Fuera del servidor ZAUR 24/7 |
+| TUI | CLI y `ui-tui/` (`@hermes/ink`, Ink/React, `@hermes/shared`), más puente de procesos | Terminal interactiva del host y comandos slash | No es la UI web de ZAUR; tampoco debe quedar disponible por PTY en una interfaz remota |
+
+La UI futura debe usar un contrato propio pequeño. No debe invocar el Webapp, Dashboard/PTy, IPC Desktop, Git local ni el servidor completo de administración de Hermes.
+
+## CodeRabbit, CI y revisión de PR
+
+`engine/.coderabbit.yaml` ya había sido retirado por el usuario. En la consolidación se eliminó `engine/.github/` completa: 73 archivos versionados, incluidos 48 workflows, 11 acciones compuestas y configuraciones auxiliares. La línea base y los hashes del estado local previo están en [hermes-vendor-baseline.md](hermes-vendor-baseline.md); no prueban identidad con upstream. La única CI de ZAUR vive ahora en `.github/` raíz y no contiene revisiones de código, comentarios, publicación ni credenciales.
+
+Se localizaron las skills upstream `skills/software-development/github` (incluye ciclo de PR, `gh` y revisión), `skills/software-development/requesting-code-review`, `skills/software-development/simplify-code`, `optional-skills/software-development/pr-lens` y `optional-skills/software-development/subagent-driven-development`. El perfil de ZAUR las desactiva por sus nombres mediante la opción `skills.disabled`, cuya semántica existe en `tools/skills_tool.py` y `agent/skill_utils.py`. Esta es una configuración preparada, no una prueba de ejecución; los archivos upstream se conservan porque todavía no se autorizó podar componentes.
+
+El código incorporado conserva `gateway/platforms/webhook.py` con entrega `github_comment` y `hermes_cli/web_routers/git.py` con rutas `/api/git/review/*`, además de operaciones Git en Desktop. La eliminación de CI no borra ni aísla estos módulos. No habilitar esas rutas, credenciales `gh`, comentarios, reviews, commits, merges ni escritura GitHub. El conector ZAUR futuro solo leerá metadatos, fechas y estado de checks.
+
+## Rutas de ejecución y capacidades que deben permanecer bloqueadas
+
+| Ruta real | Código/puntos de entrada | Efecto y decisión |
+| --- | --- | --- |
+| Tool `terminal` | `tools/terminal_tool.py`, `process_manage` | Ejecuta comandos arbitrarios; puede dejar procesos persistentes. No habilitar para el modelo |
+| Tool `code_execution` | `tools/code_execution_tool.py`, `tools/code_kernel.py` | Ejecuta Python en un kernel persistente. El término “sandbox” no acredita una jaula del SO; no habilitar |
+| Escritura y lectura de archivos | Herramientas de `tools/file_operations.py` y `agent/file_safety.py` | Leer, escribir, parchear y buscar rutas accesibles al usuario del proceso; las guardas no confinan a nivel del SO. Evitar filesystem general |
+| RPC/TUI de comandos | `tui_gateway/methods_tools.py`: `shell.exec`, `cli.exec`, `command.dispatch`, `quick_commands` | Rutas de ejecución desde el protocolo del gateway; algunas usan `shell=True`. No exponer ese RPC a la Web de ZAUR |
+| Comando `!` | `gateway/session_shell.py` | Lanza shell en el host desde la sesión; no depende del toolset `terminal` |
+| Slash commands | `gateway/slash_commands*.py`, `hermes_cli/commands.py` | `/goal`, `/loop`, `/refine`, `/review`, `/yolo`, `/approvals` y comandos de administración usan un registro separado. `/goal gate add` llega a `hermes_cli/goals.py` y ejecuta el gate con `shell=True`; `/yolo` puede omitir aprobaciones de comandos |
+| Cron, loops, delegación y Kanban | `tools/cronjob_tools.py`, herramientas de delegación, `cron/`, `hermes_cli/kanban*` y comandos de goals | Jobs persistentes y rutas de trabajo autónomas; cron puede admitir scripts. Scheduler configurado por usuario no equivale a crear scripts desde el modelo |
+| Hooks | `agent/shell_hooks.py`, `gateway/run_inbound_hooks.py`, configuración gestionada desde routers | Hooks de entrada/salida configurados ejecutan shell; no aceptar hooks no revisados |
+| Plugins y MCP | `plugins/`, `tools/mcp/`, `optional-mcps/` | Plugins ejecutan Python in-process; MCP puede iniciar comandos/procesos y abrir destinos configurados. `plugins.enabled: []` no prueba que ningún plugin bundled se cargue |
+| Navegador y control de escritorio | `tools/browser_use_cli.py`, `tools/browser_vault_tool.py`, `tools/computer_use/` | Código JavaScript en páginas y control de sesión/navegador autenticado o del escritorio; no habilitar en el servicio |
+| Webapp/IPC Desktop | `hermes_cli/web_server_surface.py`, `web_routers/`, `apps/desktop/electron/` | Terminal, archivos, enlaces del host, conexiones y Git; no utilizar como frontend ni proxy |
+| Webhooks | `gateway/platforms/webhook.py` | La entrega `github_comment` invoca `gh pr comment`; no configurar webhooks ni credenciales GitHub de escritura |
+| Gestión de extensiones | CLI/catalog/skill-management y módulos de `plugins_context.py` | Puede descubrir, instalar o ejecutar extensiones según la ruta; mantener instalación lazy y catálogo desactivados y verificar el estado efectivo |
+
+Los bloqueos de `agent.disabled_toolsets` solo cambian la lista de herramientas presentada al agente. No bloquean RPC del gateway, slash commands, plugins, hooks, MCP ni acceso del proceso al host. En `gateway/slash_access.py`, la restricción de slash commands solo se activa cuando se define `allow_admin_from` para el canal; si no está definido, la puerta de administración queda desactivada. Como los canales están vacíos, no hay una ruta de usuario remota configurada ahora. Antes de activar cualquier canal se debe restringir la identidad y, para excluir un comando de todos los administradores, retirarlo/denegarlo server-side o no exponer esa entrada.
+
+## Aislamiento para un proceso continuo
+
+### Linux nativo
+
+- Usuario de sistema dedicado `zaur`, sin login, `sudo`, grupos personales ni acceso al socket Docker. Código y launchers propiedad de root, sin escritura para el proceso.
+- Estado y caché en rutas explícitas bajo `/var/lib/zaur`; configuración administrada de solo lectura; credenciales en proceso/conector separado y con permisos mínimos. No bastan volúmenes separados si el mismo proceso puede leerlos.
+- `systemd` con `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `NoNewPrivileges`, `ProtectKernel*`, `ProtectControlGroups`, `RestrictSUIDSGID`, `RestrictRealtime`, `LockPersonality`, `SystemCallArchitectures=native`, `RestrictAddressFamilies` y `ReadWritePaths` mínimos. La unidad actual es una mitigación propuesta, no una prueba de confinamiento; revisar syscall/capabilities/paths con Hermes real en Mint y Ubuntu.
+- Gateway ligado a loopback y autenticación/administración restringida; Ollama ligado a `127.0.0.1`. Filtrado de egress por destino. La unidad actual permite loopback completo, que también contiene otros servicios locales: no asumir que `IPAddressAllow=127.0.0.0/8` autoriza solo Ollama.
+- Alertas, límites de memoria/CPU/PIDs, rotación y retención de logs, reinicio controlado, backup cifrado y actualización manual con rollback.
+
+### Docker de desarrollo
+
+Rootfs de solo lectura, usuario no root, `cap_drop: ALL`, `no-new-privileges`, sin socket ni home del host, puertos no publicados y volúmenes explícitos. Esta configuración es solo de desarrollo; la red `internal` y la conexión al Ollama del host aún requieren pruebas reales.
+
+### macOS de desarrollo
+
+LaunchAgent ejecuta con el usuario macOS y sus permisos. No constituye un sandbox para contenido adversarial. No conectar correo, navegador autenticado ni documentos reales desde esa sesión.
+
+## Instalación adaptada al árbol local
+
+`scripts/install-hermes.sh` copia el código desde `engine/`, invoca del instalador Hermes únicamente `--stage python-deps` con los flags upstream `--skip-browser` y `--skip-computer-use`, publica los launchers mediante `hermes_cli/_launchers.py` y genera `install-stamp.json` con `update-mechanism external`. Evita la etapa upstream `repository` (que clona) y la etapa `products` (que construye TUI/Dashboard/Webapp/Desktop). `versions.env`, Dockerfile, Compose y CI ya no pasan una URL de repositorio.
+
+Esto está preparado en código, no instalado ni ejecutado. La parte de dependencias aún puede bajar herramientas/paquetes; los builds también descargan Ubuntu/Python/paquetes según el lock. La ruta no ofrece instalación offline. Un directorio previo sin `.zaur-vendor.json` no se sobrescribe y requiere migración explícita. El instalador registra el pin declarado, no comprueba el SHA contra el árbol local.
+
+## Poda progresiva propuesta
+
+No se ha podado código runtime de Hermes. Se retiraron la configuración CodeRabbit (cambio previo del usuario) y, en esta fase, toda la carpeta `engine/.github/`. Orden sugerido:
+
+| Fase | Reducir | Dependencias que deben conservarse | Condición y riesgo |
+| --- | --- | --- | --- |
+| 1. Exposición | Sin canales, sin Webapp/Dashboard, sin RPC de terminal; bloquear slash commands autónomos y hooks | CLI, gateway de servicio, config/sesiones, proveedor local y runtime | Auditoría efectiva con proceso iniciado; evitar confiar solo en YAML. `/review` de Hermes y `/review` de PR son rutas distintas |
+| 2. Distribución | Omitir Desktop/Electron, `web/`, `website/`, `ui-tui/` y artefactos de CI/evals del paquete instalado | Paquete Python, ficheros de skills seleccionados, licencias y runtime | Medir imports dinámicos, assets y scripts; construcción funcional y regresiones ARM64/AMD64 |
+| 3. Herramientas | Mantener lectura de correo/documentos/calendario solo cuando se implementen; excluir shell, código, browser-vault, CUA, generación y writes generales | Registro de herramientas, parser/lectores usados, autorización server-side | Probar llamadas permitidas/denegadas, prompt injection, symlinks y límites de datos |
+| 4. Dependencias | Pasar de `[all]` a extras explícitos medidos | Bloqueo PM/uv y dependencias cerradas por cada herramienta admitida | El upstream `all` se usa hoy por compatibilidad. Quitar extras puede romper imports tardíos, startup, skills o reparación de dependencias |
+| 5. Extensiones/automatización | No instalar plugins/MCP/catálogos; conservar cron solo como scheduler de plantillas creadas por el usuario | Scheduling de Hermes, si la fase de resúmenes lo necesita | Verificar qué plugins bundled se auto-descubren y evitar scripts modelo-generados |
+| 6. GitHub de solo lectura | Sin credenciales de escritura, comentarios, revisiones de código, commits o merges; integrar solo estado/checks | Conector GitHub acotado a metadatos, fechas y estado de checks | Las skills están desactivadas por config; webhooks y rutas Git upstream siguen presentes. Validar denegaciones antes de habilitar canales |
+
+Cada poda debe cambiar un componente por vez, registrar el delta sobre el pin, conservar sus avisos aplicables y pasar pruebas negativas y regresiones antes de distribuir.

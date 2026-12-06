@@ -10,9 +10,9 @@ Ollama se fija en `v0.40.21`, release estable más reciente observada en esta re
 
 La release API de GitHub confirma que `v0.23.6` apunta al commit fijado; el objeto anotado del tag es `da946250c0b2007b2a0b04efe51815849fa63ed3`. GitHub marca el tag sin firma (`verified: false`, `unsigned`), así que la correspondencia se verificó contra metadatos oficiales, no mediante firma del mantenedor.
 
-La fuente local de Hermes no pudo descargarse: `git ls-remote` falla porque el shell no resuelve `github.com`, incluso tras la autorización del usuario para habilitar acceso. El conector de GitHub permite leer contenido textual y árboles Git, pero no entrega el archivo tar/zip al workspace. Se inspeccionaron archivos fuente y documentación oficiales de la revisión exacta, además de hacer un barrido remoto de rutas con nombres de licencias/notices. Esto no es una auditoría local exhaustiva del contenido, de los binarios ni de dependencias transitivas y no es una ejecución de Hermes. No hay código Hermes en `engine/` todavía.
+El usuario incorporó manualmente el código fuente local bajo `engine/`; esta página conserva la investigación previa, no sustituye la auditoría de ese árbol. La comparación criptográfica del SHA no está disponible porque la copia no conserva `.git` ni hash-manifest. La inspección local, submódulos, cinco archivos ignorados, dependencias, licencias y rutas de ejecución están en [Auditoría del código local](hermes-local-audit.md). Hermes no se ha instalado ni ejecutado.
 
-El inventario remoto completo del árbol, agregando los tamaños de blobs de GitHub, encontró **28.401 archivos y 277.621.099 bytes (264,76 MiB)**. Incluye binarios, gráficos, PDF y vídeo, no solo código; es tamaño total del árbol sin comprimir. El barrido detectó 19 rutas de documentos legales (raíz + 18 anidadas). No existe aún un conteo o tamaño obtenido del árbol incorporado localmente.
+El inventario remoto previo registró **28.401 blobs y 277.621.099 bytes** según metadatos de GitHub. Antes de consolidar CI, el árbol local tenía **28.400 archivos físicos / 28.395 rastreados** y **277.631.913 bytes**. Tras eliminar `engine/.github/` como delta deliberado de ZAUR, tiene **28.327 archivos físicos / 28.322 rastreados** y **276.904.974 bytes**. Los inventarios no demuestran coincidencia con el SHA. La línea base local está en [hermes-vendor-baseline.md](hermes-vendor-baseline.md). El inventario local identificó 20 documentos de licencia/atribución.
 
 ## Reutilizar, configurar y crear
 
@@ -25,7 +25,7 @@ El inventario remoto completo del árbol, agregando los tamaños de blobs de Git
 | Ollama | Proveedor OpenAI-compatible/custom disponible en el runtime | Único endpoint local, sin cadena de fallback | Estado local y selección de modelo mediante UI futura |
 | Canales | Adaptadores Hermes existentes cuando cumplan condiciones | Mantener todos los no configurados apagados y aplicar allowlists | Ningún canal personal en esta fase |
 | UI | Gateway, APIs y componentes presentacionales solo tras revisión | No habilitar Webapp de administración del host | Web ZAUR propia, backend fino solo para acciones que Hermes no autorice con granularidad |
-| Instalación | Instalador upstream del checkout fijado | Omitir Chromium y Computer Use; verificar tag/commit | Bootstrap y servicios del host de ZAUR |
+| Instalación | Etapa upstream `python-deps` y publicación de launchers sobre `engine/` local | Evitar `repository` (clone) y `products` (UI); pin declarado; update externo | Servicios/config del host de ZAUR; instalación aún no ejecutada |
 
 Hermes no equivale a conectores de correo personales: un adaptador de correo de mensajería no implica poder listar un buzón Gmail/Outlook. Calendario, documentos y conectores personales deben verificarse uno a uno por operación, scopes y licencia.
 
@@ -37,7 +37,7 @@ La configuración común está en [config/hermes.yaml](../../config/hermes.yaml)
 
 La referencia y el código exactos de `v0.23.6` discrepan sobre `coding`: la tabla de docs lo describe como composite, pero `tools/toolsets.py` lo resuelve como postura y desactivarlo no retira herramientas core en este pin. `debugging` y `safe` sí son composites normales; aquí son redundantes con los bloqueos atómicos y se excluyen para no depender de composites. La auditoría local comprueba los nombres exactos en YAML, pero `./zaur dev audit-tools` aún debe pedir a Hermes la selección runtime. **La lista efectiva no se ha contrastado ejecutando Hermes**, por lo que la configuración todavía no está aprobada para tratar datos personales. Un toolset desactivado solo se retira de la superficie del modelo; el proceso y los plugins cargados siguen teniendo los permisos del sistema operativo. Las herramientas `skills_list`, `skill_view` y `skill_manage` siguen disponibles: `skills.write_approval` prepara los cambios para aprobación, no oculta `skill_manage`; no es un sistema de aislamiento.
 
-La web oficial de documentación es una referencia viva y no está fijada a esta revisión. Cuando una página viva difiere del comportamiento de ZAUR, se debe comprobar el código y los tests de `a6d60eda2aa6d0bf59189a79647ca8e35600a141`; los detalles específicos de versión de este documento citan rutas de ese commit. La lectura por GitHub fue textual y remota: no sustituye una revisión local del árbol vendorizado ni una prueba de runtime.
+La web oficial de documentación es una referencia viva y no está fijada a esta revisión. Cuando una página viva difiere del comportamiento de ZAUR, comprueba el código local y pruebas de la revisión declarada; como el árbol local no conserva Git metadata, verifica primero su correspondencia con el SHA. La auditoría actual se basa en código local, pero no sustituye pruebas de runtime.
 
 ### Componentes que no deben eliminarse sin un análisis adicional
 
