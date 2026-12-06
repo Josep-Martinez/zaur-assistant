@@ -55,8 +55,8 @@ El repositorio contiene una infraestructura experimental de instalación, config
 ## Código fuente, Git y licencia de Hermes
 
 - Hermes se distribuirá como archivos normales bajo `engine/`, fijados en `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141`; no usar fork separado, submódulo, subtree ni repositorio Git anidado.
-- El árbol fuente está incorporado físicamente en `engine/`; los cinco archivos antes ignorados ya están rastreados. La verificación automatizada del SHA de contenido está pendiente de repetirse tras corregir la normalización CRLF; revisa `docs/research/hermes-local-audit.md` y no ejecutes el motor antes de pasar esa comprobación.
-- `scripts/install-hermes.sh` usa `engine/` y solo llama la etapa oficial `python-deps` junto a la publicación oficial de launchers; evita la etapa `repository` (clone) y `products` (construye UI). Esta adaptación no se ha ejecutado. La instalación sigue descargando dependencias/tools según los locks, así que no es offline. No actualices Hermes automáticamente; prepara revisión y rollback manual al cambiar el pin.
+- El árbol fuente está incorporado físicamente en `engine/`; los cinco archivos antes ignorados ya están rastreados. `python3 scripts/verify_hermes_vendor.py` pasa en macOS contra la línea base local: 28.327 archivos verificados, 44 finales CRLF normalizados y 0 diferencias de contenido o modo. Esto no verifica criptográficamente la autoría del commit.
+- `scripts/install-hermes.sh` usa `engine/` y solo llama la etapa oficial `python-deps` junto a la publicación oficial de launchers; evita la etapa `repository` (clone) y `products` (construye UI). Se ejecutó durante los builds Docker ARM64/AMD64 y, en un contenedor temporal AMD64, una segunda ejecución confirmó la salida idempotente para la misma fuente instalada. Falta validar una instalación limpia, launchers y rollback en macOS/Linux nativo. La instalación sigue descargando dependencias/tools según los locks, así que no es offline. No actualices Hermes automáticamente; prepara revisión y rollback manual al cambiar el pin.
 - Conserva `engine/LICENSE`, copyright, notices y avisos de cada componente redistribuido. El MIT de la raíz no demuestra la licencia de cada recurso o componente. Excluye marcas, gráficos y código cuya redistribución no esté permitida o no haya sido verificada.
 - ZAUR mantiene MIT para su código propio y debe dejar clara su independencia de Nous Research. No presentes ZAUR como producto oficial ni reutilices sus marcas o recursos sin permiso comprobado.
 - No inventes fuentes ni commits, no crees repositorios ni publiques cambios. No hagas commit, push o merge sin instrucción explícita.
@@ -82,7 +82,7 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Configura un endpoint local explícito y fallback vacío. Si Ollama no responde, la inferencia falla claramente.
 - Docker: Ubuntu 24.04 fijado, usuario no privilegiado, root filesystem de solo lectura, `cap_drop: ALL`, sin socket Docker, home del host ni puertos publicados; red interna y volúmenes explícitos.
 - En Compose de desarrollo, todo listener ZAUR enlaza solo a loopback o socket Unix: Hermes comparte el namespace privado del relay loopback y la utilidad de backup no tiene red. No añadir binds `0.0.0.0` ni interfaces externas; probar namespace, listeners y exposición en el smoke real.
-- No describas Compose como aislamiento validado sin ejecutar sus pruebas. La falta de Docker daemon impide construir, arrancar, probar healthchecks o conectividad.
+- Build y smoke Compose pasan en Docker Desktop para ARM64 y AMD64; AMD64 se ejecuta bajo emulación en el Mac Apple Silicon. Se comprobaron healthchecks, usuario 10001, rootfs de solo lectura, `cap_drop: ALL`, límites finitos, red interna, ausencia de puertos y persistencia sintética. Esto no valida Linux Mint/Ubuntu nativo, acceso desde otro dispositivo ni el confinamiento de producción.
 - Usa lógica determinista para sincronización, fechas, conflictos, consultas de estado y comparación de cambios. Reserva modelos para comprensión y lenguaje.
 - Evita microservicios, PostgreSQL, Redis o colas sin necesidad demostrada. SQLite es preferible para la persistencia propia.
 
@@ -92,7 +92,7 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - No ejecutes instalación privilegiada ni instales paquetes en el anfitrión macOS durante esta fase.
 - Los instaladores deben fijar fuentes/versions/hashes, validar plataforma antes de modificar y preservar archivos que no administran.
 - Linux update hace backup antes de actualizar. Restore valida el archivo y conserva copia cifrada de seguridad. Uninstall conserva datos por defecto; la purga pide una confirmación inequívoca.
-- El instalador de Ollama debe asegurar loopback. Si detecta configuración de bind no verificable, falla sin reemplazar el servicio.
+- El instalador de Ollama debe asegurar loopback y `OLLAMA_NO_CLOUD=1`. Si detecta configuración de bind no verificable o un servicio existente sin esa variable explícita, falla sin reemplazar el servicio.
 - La instalación debe usar el árbol Hermes vendorizado. No añadir inicialización de submódulos ni descargas/clones obligatorios del upstream Hermes. No borres componentes de `engine/` salvo petición explícita y poda justificada con dependencias, licencias y regresiones.
 
 ## Interfaz ZAUR

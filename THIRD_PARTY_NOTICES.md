@@ -8,7 +8,7 @@ El código propio de ZAUR se distribuye bajo MIT; véase [LICENSE](LICENSE). ZAU
 
 El código incorporado en `engine/` se atribuye al proyecto Nous Research y conserva [engine/LICENSE](engine/LICENSE), MIT, copyright © 2025 Nous Research. El pin declarado es Hermes Agent `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
 
-El árbol local no conserva `.git` upstream. El 6 de diciembre de 2026 se cotejaron las rutas y el contenido contra el árbol GitHub del commit fijado; GitHub no verificó la firma. Los cinco archivos antes ignorados ya están rastreados. La primera ejecución automatizada del usuario detectó 44 divergencias de contenido o modo; el verificador se corrigió para normalizar CRLF cuando los atributos efectivos de Git lo requieren y debe repetirse desde macOS con red. El [manifiesto y verificador](docs/research/hermes-vendor-baseline.md) documentan el método y el estado pendiente.
+El árbol local no conserva `.git` upstream. El 6 de diciembre de 2026 se cotejaron las rutas y el contenido contra el árbol GitHub del commit fijado; GitHub no verificó la firma. Los cinco archivos antes ignorados ya están rastreados. `python3 scripts/verify_hermes_vendor.py` pasa en macOS contra la línea base local: verifica 28.327 archivos, normaliza 44 finales CRLF según los atributos efectivos de Git y deja 0 diferencias de contenido o modo. Esta comparación no verifica criptográficamente la autoría. El [manifiesto y verificador](docs/research/hermes-vendor-baseline.md) documentan el método y sus límites.
 
 ### Licencias y avisos anidados detectados localmente
 

@@ -1,6 +1,6 @@
 # ADR 0007: Incorporar Hermes como fuente vendorizada
 
-- **Estado:** Decisión aceptada; contenido cotejado por API con upstream. El verificador automatizado pasa en macOS tras respetar los atributos EOL del checkout. La firma del commit no está verificada; los cinco archivos previamente ignorados ya están rastreados.
+- **Estado:** Decisión aceptada; contenido cotejado por API con upstream y verificador local pasa tras respetar los atributos EOL del checkout. El instalador se ejecutó durante builds Docker y pasó la ruta idempotente. La firma del commit no está verificada; los cinco archivos previamente ignorados ya están rastreados.
 - **Fecha:** 2026-12-06.
 
 ## Contexto
@@ -45,7 +45,7 @@ El instalador final consume el árbol `engine/` del checkout. No clona Hermes ni
 - El historial Git de Hermes no se incorpora al historial de ZAUR. La procedencia se registra con repo, tag, SHA, fecha de importación y avisos; las actualizaciones se revisan como diffs entre árboles.
 - El cotejo inicial de contenido está registrado. El usuario añadió con `git add -f` los cinco archivos ignorados. `python3 scripts/verify_hermes_vendor.py` pasa en macOS: las 44 diferencias observadas corresponden a finales CRLF normalizados según los atributos Git, sin diferencias restantes de contenido ni modo. Esto valida el árbol contra la línea base local; no verifica criptográficamente la firma del commit.
 - El delta anterior del usuario quitó `engine/.coderabbit.yaml`; el delta de esta fase retira `engine/.github/` por completo. Las pruebas upstream dedicadas a workflows/releases quedan en `engine/tests/` pero no se incluyen en la suite de regresión runtime ZAUR; no se borran pruebas útiles del motor. La suite elegida y los motivos están documentados en la auditoría de Actions.
-- `scripts/install-hermes.sh` está adaptado a la fuente local y llama las etapas de dependencia y publicación de launchers. El cambio no se ejecutó: aún no se ha probado que PM, launcher y stamp funcionen juntos con el árbol sin Git en ARM64/AMD64.
+- `scripts/install-hermes.sh` está adaptado a la fuente local y llama las etapas de dependencia y publicación de launchers. Se ejecutó durante build ARM64 y AMD64; una repetición en contenedor AMD64 reconoció la fuente ya instalada y terminó idempotentemente. Aún no se ha probado una instalación limpia ni que launcher y stamp funcionen en macOS/Linux nativo.
 - El instalador ya no descarga Hermes upstream, pero sigue dependiendo de descargas de paquetes fijados y del bootstrap uv/Python. No es una instalación completamente offline.
 - `THIRD_PARTY_NOTICES.md` enumera las 20 rutas locales. Se generaron inventarios SPDX desde los locks Python, PNPM y npm, pero las licencias Python/PNPM, algunos paquetes npm, recursos binarios y marcas siguen sin resolverse; el SBOM del producto distribuido queda pendiente.
-- No se ha instalado ni ejecutado Hermes, ni se ha conectado una cuenta o descargado un modelo. No se hicieron commits, push ni merge.
+- Hermes se instaló y ejecutó dentro de las imágenes/containers Docker; el modelo Ollama local existente se probó directamente, sin descargar modelos. No se conectó ninguna cuenta. No se hicieron commits, push ni merge.

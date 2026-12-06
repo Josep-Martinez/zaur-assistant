@@ -2,7 +2,7 @@
 
 **Fecha:** 6 de diciembre de 2026. **Revisión:** `v0.23.6`, `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
 
-Esta auditoría usa el árbol presente en `engine/`. La correspondencia de archivos con el árbol GitHub del commit fijado se cotejó mediante la API oficial; GitHub no verificó la firma del commit. No se instaló ni arrancó Hermes, no se conectaron cuentas y no se descargaron modelos. El usuario ejecutó el verificador desde macOS y obtuvo 44 avisos de contenido o modo; se ajustó el verificador para interpretar los finales CRLF de acuerdo con los atributos efectivos de Git y distinguir las dos clases de divergencia. Falta repetirlo desde macOS; esta sesión no tiene resolución DNS para `api.github.com`.
+Esta auditoría usa el árbol presente en `engine/`. La correspondencia de archivos con el árbol GitHub del commit fijado se cotejó mediante la API oficial; GitHub no verificó la firma del commit. `python3 scripts/verify_hermes_vendor.py` pasa desde macOS contra la línea base local: 28.327 archivos verificados, 44 finales CRLF normalizados según atributos Git y 0 diferencias de contenido o modo restantes. Hermes v0.23.6 se instaló en imágenes Docker ARM64/AMD64 y corrió en Compose; una conversación mock y persistencia de sesión pasaron. Una repetición del instalador en contenedor confirmó su salida idempotente. No se conectaron cuentas ni se descargaron modelos. Ollama local ya tenía `qwen3.5:4b` y `qwen2.5:3b`; el primero pasó inferencia directa, pero el relay Compose no alcanzó el Ollama ligado a loopback del Mac. Esto no sustituye verificación criptográfica de autoría ni instalación en host real.
 
 ## Integridad del árbol
 
@@ -13,9 +13,9 @@ Esta auditoría usa el árbol presente en `engine/`. La correspondencia de archi
 | `.git`, `.gitmodules`, gitlinks | No encontrados en `engine/`; no hay submódulos declarados ni inicializados |
 | Enlaces simbólicos / punteros Git LFS | No encontrados |
 | Revisión y árbol upstream | GitHub API: commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`, árbol `2ff79868c0292a25e97655bb836fc5d36c1839a8` |
-| Correspondencia local de contenido | La comparación por API previa confirmó las rutas conservadas salvo `.github/**` y `.coderabbit.yaml`; el verificador inicial reportó 44 diferencias. Una comparación completa con el índice ZAUR demuestra que las 44 son CRLF de los 44 archivos PowerShell: 44/44 coinciden tras normalizar, 0 diferencias de contenido restantes y 0 de modo. La consulta automatizada corregida a GitHub sigue pendiente |
+| Correspondencia local de contenido | La comparación por API previa confirmó las rutas conservadas salvo `.github/**` y `.coderabbit.yaml`; el verificador inicial reportó 44 diferencias. Una comparación completa con el índice ZAUR demuestra que las 44 son CRLF de los 44 archivos PowerShell: 44/44 coinciden tras normalizar, 0 diferencias de contenido restantes y 0 de modo. La ejecución corregida del verificador local pasa contra su línea base; no demuestra la firma del commit |
 | Firma del commit | GitHub `verification.verified=false`; no se presenta como firma válida ni attestation |
-| Verificador reproducible | Añadido; compara modos por separado y normaliza CRLF solo si lo indican los atributos EOL efectivos de Git. La ejecución corregida está pendiente por bloqueo de DNS en esta sesión |
+| Verificador reproducible | Añadido; compara modos por separado y normaliza CRLF solo si lo indican los atributos EOL efectivos de Git. La ejecución corregida pasa localmente; no depende de DNS al usar la línea base guardada |
 
 El índice de ZAUR contiene el commit de importación del árbol, no el historial de Hermes. La comparación de contenido demuestra que el árbol local conservado corresponde al commit consultado en GitHub. Como GitHub no verificó la firma de ese commit, la conclusión se limita a identidad de contenido respecto de la fuente consultada.
 
@@ -98,6 +98,8 @@ El código incorporado conserva `gateway/platforms/webhook.py` con entrega `gith
 
 Los bloqueos de `agent.disabled_toolsets` solo cambian la lista de herramientas presentada al agente. No bloquean RPC del gateway, slash commands, plugins, hooks, MCP ni acceso del proceso al host. En `gateway/slash_access.py`, la restricción de slash commands solo se activa cuando se define `allow_admin_from` para el canal; si no está definido, la puerta de administración queda desactivada. Como los canales están vacíos, no hay una ruta de usuario remota configurada ahora. Antes de activar cualquier canal se debe restringir la identidad y, para excluir un comando de todos los administradores, retirarlo/denegarlo server-side o no exponer esa entrada.
 
+La comprobación dinámica en Compose temporal añadió un inventario CLI: `hermes plugins list --plain --json` devolvió 56 plugins bundled, 53 con estado `enabled` y tres `not enabled` (`chronos`, `disk-cleanup`, `security-guidance`); `hermes skills list` mostró cero skills hub-installed, builtin o local y cero activas. El código fuente explica ese estado: `hermes_cli/plugins_cmd.py:_plugin_status` trata bundled `backend`, `platform` y `model-provider` como default-on; `plugins_discovery.py:gate_manifest` auto-carga backends, difiere plataformas y deja providers a su discovery específico. Por tanto, `plugins.enabled: []` no apaga todas las categorías bundled. El listado no prueba qué módulos se importaron durante la ejecución; hacen falta logs/trace de carga, schemas y handlers efectivos y pruebas negativas antes de habilitar canales.
+
 ## Aislamiento para un proceso continuo
 
 ### Linux nativo
@@ -120,7 +122,7 @@ LaunchAgent ejecuta con el usuario macOS y sus permisos. No constituye un sandbo
 
 `scripts/install-hermes.sh` copia el código desde `engine/`, invoca del instalador Hermes únicamente `--stage python-deps` con los flags upstream `--skip-browser` y `--skip-computer-use`, publica los launchers mediante `hermes_cli/_launchers.py` y genera `install-stamp.json` con `update-mechanism external`. Evita la etapa upstream `repository` (que clona) y la etapa `products` (que construye TUI/Dashboard/Webapp/Desktop). `versions.env`, Dockerfile, Compose y CI ya no pasan una URL de repositorio.
 
-Esto está preparado en código, no instalado ni ejecutado. La parte de dependencias aún puede bajar herramientas/paquetes; los builds también descargan Ubuntu/Python/paquetes según el lock. La ruta no ofrece instalación offline. Un directorio previo sin `.zaur-vendor.json` no se sobrescribe y requiere migración explícita. El instalador registra el pin declarado, no comprueba el SHA contra el árbol local.
+El instalador corrió en los builds Docker ARM64/AMD64. En un contenedor temporal AMD64, una segunda ejecución imprimió `Hermes v0.23.6 (...) is already installed from the recorded local source.` y terminó por la ruta idempotente. Esta repetición no prueba instalación limpia, `python-deps` completo ni launcher/stamp en un host. La parte de dependencias aún puede bajar herramientas/paquetes; los builds también descargan Ubuntu/Python/paquetes según el lock. La ruta no ofrece instalación offline. Un directorio previo sin `.zaur-vendor.json` no se sobrescribe y requiere migración explícita. El instalador registra el pin declarado, no comprueba el SHA contra el árbol local.
 
 ## Poda progresiva propuesta
 

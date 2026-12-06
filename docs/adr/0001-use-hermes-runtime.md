@@ -1,6 +1,6 @@
 # ADR 0001: Usar Hermes Agent como runtime
 
-- **Estado:** Aceptada; ejecución del pin no validada en este entorno.
+- **Estado:** Aceptada; runtime v0.23.6 validado parcialmente en Docker con modo mock. Inferencia directa Ollama local pasó en macOS; el relay Docker al host falló por bind loopback. La auditoría de rutas/plugins y el confinamiento efectivo siguen pendientes.
 - **Fecha:** 2026-12-06.
 
 ## Contexto
@@ -17,7 +17,7 @@ La modificación del núcleo está permitida cuando exista una necesidad técnic
 
 ## Consecuencias
 
-- La revisión está declarada y el árbol fuente ya está incorporado en `engine/`, pero no se ha verificado su SHA contra un objeto oficial ni se ha ejecutado Hermes.
+- El árbol fuente está incorporado bajo `engine/`; el verificador local pasa contra su línea base con CRLF normalizado. Hermes se ejecutó en Docker y respondió al relay mock; el pin upstream no tiene firma verificada.
 - Una configuración local puede ocultar herramientas al modelo, pero no restringe el proceso del SO.
 - Actualización exige revisión de código, configuración, dependencias, advisories, pruebas y rollback.
-- El instalador local usa el árbol incorporado y evita clonar Hermes; su flujo aún no se ha ejecutado y requiere descargar dependencias fijadas.
+- El instalador local usa el árbol incorporado y evita clonar Hermes; se ejecutó en build Docker y pasó la ruta idempotente, pero instalación limpia y ciclo de vida nativo siguen pendientes. Requiere descargar dependencias fijadas.

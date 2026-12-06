@@ -18,6 +18,18 @@ class LocalEndpointPolicyTests(unittest.TestCase):
         )
         self.assertIn("ZAUR_LLM_BASE_URL=http://127.0.0.1:11434/v1", installer)
 
+    def test_native_ollama_service_disables_cloud_features(self) -> None:
+        unit = (ROOT / "packaging" / "systemd" / "ollama.service").read_text(
+            encoding="utf-8"
+        )
+        installer = (ROOT / "scripts" / "native" / "install-ollama.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Environment=OLLAMA_HOST=127.0.0.1:11434", unit)
+        self.assertIn("Environment=OLLAMA_NO_CLOUD=1", unit)
+        self.assertIn('if [[ "$assignment" == OLLAMA_NO_CLOUD=1 ]]', installer)
+        self.assertIn("does not explicitly disable cloud features", installer)
+
     def test_compose_uses_only_the_private_relay(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         self.assertIn("ZAUR_LLM_BASE_URL: http://127.0.0.1:11434/v1", compose)
