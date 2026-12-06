@@ -10,23 +10,24 @@
 
 ## Fase 1 — Infraestructura inicial y motor Hermes
 
-**Estado:** árbol auditado estáticamente y flujo de instalación adaptado; no aceptar como entrega operativa. No conectar cuentas o datos reales.
+**Estado:** contenido del árbol cotejado con GitHub y controles estáticos ejecutados; no aceptar como entrega operativa. No conectar cuentas o datos reales.
 
 ### Preparado en el repositorio
 
-- Código Hermes presente bajo `engine/`, con pin declarado `v0.23.6` + SHA completo. Estructura, submódulos y licencias anidadas inspeccionados; la integridad del SHA sigue sin demostración porque el árbol no conserva Git metadata ni manifiesto de hashes. Cinco archivos ignorados no son reproducibles desde Git.
+- Código Hermes presente bajo `engine/`, fijado en `v0.23.6` + SHA completo. La comparación recursiva de rutas y blobs contra el árbol GitHub del commit pasó; GitHub no verificó la firma del commit. Se creó [`hermes-provenance.json`](research/hermes-provenance.json) y `scripts/verify_hermes_vendor.py`. Cinco archivos coinciden byte a byte, pero el sandbox no permitió añadirlos al índice; el comando `git add -f` está en `hermes-vendor-baseline.md`.
 - Instalador adaptado para consumir `engine/`, invocar la etapa oficial `python-deps`, omitir Chromium/CUA, publicar launchers desde el código upstream y entregar actualizaciones al instalador externo de ZAUR. No ejecutado.
 - Perfil local sin proveedor/fallback cloud; toolsets atómicos contrastados con el código del pin; sin MCP declarados; controles nativos de aprobación de memoria/skills.
 - Relay local mock/Ollama, Dockerfiles y Compose Ubuntu 24.04, límites y volúmenes.
 - Scripts para operación, backup/restore, instaladores Linux/macOS, systemd y LaunchAgent opcional.
-- CI centralizado en `.github/` raíz: policy/actionlint, ShellCheck, Ruff, tipado, unittest, regresiones de Hermes, dry-run de instaladores, OSV/licencias y build/smoke de Docker ARM64/AMD64. Los archivos están preparados; no se han ejecutado actionlint, Docker ni workflows en GitHub en esta sesión.
+- CI centralizado en `.github/` raíz: policy/actionlint, ShellCheck, Ruff, tipado, unittest, regresiones de Hermes, dry-run de instaladores, OSV/licencias y build/smoke de Docker ARM64/AMD64. El smoke usa un proyecto temporal con volúmenes aislados, comprueba límites finitos de CPU, RAM y PIDs en el modelo, y compara valores runtime con Docker inspect. El modelo estático y tests unitarios pasan; Docker, actionlint, ShellCheck, Ruff, ty y workflows de GitHub no se ejecutaron aquí.
+- Se generaron cinco inventarios SPDX 2.3 desde locks Python/PNPM/npm en `docs/research/sbom/`. No representan una instalación final; faltan declaraciones de licencia para 1.554 entradas Python/PNPM, cinco entradas npm y recursos binarios/assets, además de revisión del artefacto de distribución.
 - Se eliminó `engine/.github/` después de registrar su estado previo. `tests/test_github_layout.py` impide que vuelva a aparecer una carpeta de CI anidada.
 - Evaluación de Desktop/Webapp/Dashboard y rutas de ejecución; no se construyen ni exponen. Se retiró configuración CodeRabbit, `engine/.github/` y cinco skills upstream ligadas a revisión/desarrollo por PR están desactivadas en el perfil. Rutas webhook/Git de Hermes aún existen; la configuración estática no se ha validado en runtime.
 - La política permanente de ZAUR Web prohíbe acceso desde LAN/Internet, túneles, proxies inversos externos y Tailscale. Las conexiones salientes autorizadas siguen permitidas. La accesibilidad negativa del panel/Ollama desde un segundo dispositivo aún requiere una UI y un host Linux reales.
 
 ### Criterios pendientes
 
-1. Verificar el árbol `engine/` contra el commit oficial con una fuente/checksum comprobable y resolver los cinco archivos ignorados antes de afirmar clonación reproducible. Revisar binarios, licencias transitivas, fonts y marcas; producir SBOM.
+1. **Parcialmente completado:** el contenido del árbol retenido se cotejó con el commit oficial vía GitHub; la firma no está verificada y los cinco archivos exactos no se pudieron registrar en el índice por permisos. Revisar assets/licencias, completar el inventario de licencias Python/PNPM y generar SBOM del artefacto distribuido.
 2. Ejecutar el flujo adaptado en un entorno autorizado macOS/Linux ARM64/AMD64 y validar etapa `python-deps`, launcher, stamp `external`, idempotencia, actualización manual y rollback. La descarga de dependencias de paquetes permanece necesaria; solo la descarga de Hermes se eliminó.
 3. Construir imágenes desde cero y arrancar Hermes con logs/healthchecks reales en Docker ARM64 y AMD64.
 4. Confirmar toolsets, plugins y rutas RPC/slash efectivas contra el runtime, incluidos plugins bundled, `skill_manage`, defaults de catálogo y efectos de instalación/arranque. Bloquear server-side `/goal`, `/loop`, `/refine`, `/review`, `/yolo`, terminal/RPC y cualquier ruta no autorizada; `disabled_toolsets` no los controla a todos.

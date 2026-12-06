@@ -1,6 +1,6 @@
 # Arquitectura actual y objetivo de ZAUR
 
-**Revisión:** 6 de diciembre de 2026. **Estado:** auditoría estática del árbol Hermes local completada; la adaptación del instalador está escrita, no ejecutada. Las pruebas runtime y de host siguen pendientes.
+**Revisión:** 6 de diciembre de 2026. **Estado:** auditoría estática y comparación de blobs con el árbol oficial de Hermes completadas; la adaptación del instalador está escrita, no ejecutada. El commit upstream no tiene firma verificada y las pruebas runtime/host siguen pendientes.
 
 ## Objetivos
 
@@ -14,17 +14,18 @@
 
 | Componente | Ruta | Responsabilidad actual | Estado |
 | --- | --- | --- | --- |
-| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / SHA declarado | Árbol presente y estructuralmente inspeccionado; el SHA no puede comprobarse sin metadatos Git/hash oficial y cinco archivos ignorados no son reproducibles |
+| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Rutas y blobs cotejados con el árbol GitHub `2ff79868c0292a25e97655bb836fc5d36c1839a8`; firma no verificada; cinco blobs exactos siguen ignorados en el índice local |
 | Configuración Hermes | `config/hermes.yaml` | Proveedor principal `custom`, endpoint inyectado por entorno, fallback vacío, Webapp apagada, plugins/MCP declarados vacíos, aprobaciones y toolsets no admitidos desactivados | Auditoría estática pasa; falta confirmar ruta de proveedor auxiliar, herramientas runtime, plugins bundled y egress con Hermes ejecutado |
 | Instalador de Hermes | `scripts/install-hermes.sh` | Copia `engine/`, llama la etapa oficial `python-deps`, publica launchers oficiales y escribe stamp con actualización externa | No ejecutado; no clona Hermes ni construye TUI/Dashboard/Webapp/Desktop; la descarga de dependencias Python sigue siendo necesaria |
 | Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | Pruebas requieren sockets locales, bloqueados en la sesión |
-| Hermes Docker | `Dockerfile` / `compose.yaml` | Ubuntu 24.04 fijado, usuario `10001`, rootfs ro, capacidades descartadas, sin puertos; comparte namespace loopback del relay | Daemon Docker inaccesible |
+| Hermes Docker | `Dockerfile` / `compose.yaml` | Ubuntu 24.04 fijado, usuario `10001`, rootfs ro, capacidades descartadas, sin puertos; comparte namespace loopback del relay | Smoke usa proyecto/volúmenes temporales y compara límites Compose de memoria/CPU/PIDs con Docker inspect; daemon inaccesible, así que runtime no probado |
 | Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso separado, loopback-only en namespace privado | No construido |
 | Backups | `scripts/backup_tool.py`, `Dockerfile.backup` | Archivo `tar.gz` cifrado con age, validación de rutas/symlinks, staging y reemplazo | Validación de rutas probada; age/round-trip no ejecutados |
 | Operación Docker | `scripts/zaur` | `up`, `stop`, `status`, logs, rebuild, chat, smoke, auditoría tools, backup/restore/purge | No ejecutada |
 | Instalación Linux | `scripts/native/*`, `packaging/systemd/*` | Usuario de servicio, config/datos, Ollama en loopback, systemd y desinstalación | No ejecutada en Linux |
 | Instalación macOS | `scripts/macos/*` | Instalación de usuario, LaunchAgent opcional y comandos locales | Dry-run pasa; no instalado ni arrancado |
 | CI/CD | `.github/workflows/quality.yml`, `.github/dependabot.yml` | Política y actionlint, lint/tipado, unit/integration, regresiones Hermes, dry-run instaladores, OSV/licencias, Compose y build/smoke multiarch | Centralizado en raíz; preparado, sin ejecución en GitHub |
+| Inventario de dependencias | `docs/research/sbom/` | Cinco SBOM SPDX basados en locks Python, PNPM y npm | Generados localmente; lock Python/PNPM carece de licencias por paquete y falta SBOM del artefacto exacto |
 
 ## Flujo de inferencia
 

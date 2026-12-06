@@ -1,8 +1,8 @@
 # Auditoría del código local de Hermes
 
-**Fecha:** 6 de diciembre de 2026. **Revisión declarada:** `v0.23.6`, `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
+**Fecha:** 6 de diciembre de 2026. **Revisión:** `v0.23.6`, `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
 
-Esta auditoría usa el árbol presente en `engine/`. Es una inspección estática: no se instaló ni arrancó Hermes, no se conectaron cuentas y no se descargaron modelos. La revisión declarada por el usuario no se puede demostrar criptográficamente desde este árbol porque no conserva `.git`, un manifiesto de hashes ni el historial upstream.
+Esta auditoría usa el árbol presente en `engine/`. La correspondencia de archivos con el árbol GitHub del commit fijado se verificó recursivamente mediante la API oficial; el commit no tiene una firma verificada por GitHub. No se instaló ni arrancó Hermes, no se conectaron cuentas y no se descargaron modelos. Para repetir la comprobación de forma automatizada se añadió [`scripts/verify_hermes_vendor.py`](../../scripts/verify_hermes_vendor.py) y su [`manifiesto de procedencia`](hermes-provenance.json); la sesión no pudo ejecutar el script por bloqueo de DNS hacia `api.github.com`.
 
 ## Integridad del árbol
 
@@ -12,22 +12,24 @@ Esta auditoría usa el árbol presente en `engine/`. Es una inspección estátic
 | Tamaño lógico medido después de la poda GitHub | 276.904.974 bytes |
 | `.git`, `.gitmodules`, gitlinks | No encontrados en `engine/`; no hay submódulos declarados ni inicializados |
 | Enlaces simbólicos / punteros Git LFS | No encontrados |
-| Revisión comprobable localmente | No: el árbol no contiene metadatos Git ni manifiesto de hashes |
-| Revisión anotada en ZAUR | `v0.23.6` / SHA completo indicado arriba; es procedencia declarada, no una prueba del contenido |
+| Revisión y árbol upstream | GitHub API: commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`, árbol `2ff79868c0292a25e97655bb836fc5d36c1839a8` |
+| Correspondencia local de contenido | Todas las rutas conservadas coinciden por Git blob SHA-1; solo se omiten `.github/**` y `.coderabbit.yaml` por decisión ZAUR |
+| Firma del commit | GitHub `verification.verified=false`; no se presenta como firma válida ni attestation |
+| Verificador reproducible | Añadido, pero no ejecutado desde esta sesión por bloqueo de DNS; comprueba además modos de archivo y divergencias |
 
-El índice de ZAUR contiene un único commit de importación (`a7cdf83a`); no conserva el commit ni el tag de Hermes. El recuento de archivos es coherente con el inventario previo, pero ni el recuento ni el tamaño sustituyen la comparación con el objeto Git fijado. Para poder afirmar integridad exacta hace falta cotejar un archivo oficial verificado o un manifiesto/hash firmado que cubra todos los archivos.
+El índice de ZAUR contiene el commit de importación del árbol, no el historial de Hermes. La comparación de contenido demuestra que el árbol local conservado corresponde al commit consultado en GitHub. Como GitHub no verificó la firma de ese commit, la conclusión se limita a identidad de contenido respecto de la fuente consultada.
 
-Cinco archivos que existen en este checkout están ignorados por `engine/.gitignore` y no llegarían a un clon Git reproducible:
+Cinco archivos que existen en este checkout están ignorados por `engine/.gitignore`. Sus Git blob SHA-1 coinciden con los del árbol upstream, pero no están en el índice de ZAUR y no llegarán a una clonación basada en el estado versionado hasta añadirlos con `git add -f`:
 
 | Ruta | Motivo de ignorado | Efecto observado |
 | --- | --- | --- |
-| `engine/apps/desktop/electron/get-windows.d.ts` | Declaración generada | Solo afecta la construcción de Desktop |
-| `engine/apps/desktop/src/plugins/hello-runtime/plugin.runtime.js` | Artefacto JavaScript ignorado | Ejemplo de desarrollo de plugins |
-| `engine/skills/creative/p5js/references/export-pipeline.md` | Prefijo `export*` | Referenciado por la skill p5.js |
-| `engine/skills/creative/p5js/scripts/export-frames.js` | Prefijo `export*` | Referenciado por `render.sh` de esa skill |
-| `engine/website/src/data/userStories.json` | Directorio `data/` ignorado | Importado por la web del sitio |
+| `engine/apps/desktop/electron/get-windows.d.ts` | SHA-1 `5e6449c717a69317091f166142b5d4eeced5db60`; declaración generada | Solo afecta la construcción de Desktop |
+| `engine/apps/desktop/src/plugins/hello-runtime/plugin.runtime.js` | SHA-1 `4d9792551d2bd7fc972bc4f66c3896cc2f045f28`; artefacto JavaScript ignorado | Ejemplo de desarrollo de plugins |
+| `engine/skills/creative/p5js/references/export-pipeline.md` | SHA-1 `27f0b4cd54966a7983027a28b9f965f6156d9486`; prefijo `export*` | Referenciado por la skill p5.js |
+| `engine/skills/creative/p5js/scripts/export-frames.js` | SHA-1 `b02c0a24b79c11ff0af2602da1140094e27a3848`; prefijo `export*` | Referenciado por `render.sh` de esa skill |
+| `engine/website/src/data/userStories.json` | SHA-1 `7c8a8580f5da2150e1de8ae294cbef99d43e3260`; directorio `data/` ignorado | Importado por la web del sitio |
 
-Los dos archivos p5.js usados por la skill no son reproducibles desde el repositorio tal como está. No se forzaron al índice: antes hay que decidir si son fuentes deliberadas o artefactos generados. El instalador local comprueba los archivos necesarios para el runtime, pero eso no certifica el árbol completo.
+Los dos archivos p5.js están presentes en esta copia y coinciden con los blobs upstream; no se pudieron forzar al índice porque `.git/index` es de solo lectura en esta sesión. El [comando de incorporación](hermes-vendor-baseline.md) está anotado para ejecutarlo en una sesión con permiso sobre `.git`. El instalador comprueba solo archivos necesarios para el runtime; no certifica por sí mismo el árbol completo.
 
 ## Mapa del código y dependencias internas
 
@@ -50,6 +52,12 @@ La dependencia Python declara `>=3.11,<3.15`; el comentario del lock indica que 
 El extra `all` incluye nueve extras del mismo paquete: `cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web` y `youtube`. El instalador upstream ofrece omitir Chromium y Computer Use, pero esos flags no reducen `all`. ZAUR mantiene esa selección para no inventar una instalación mínima sin regresiones; es un riesgo de tamaño y superficie que queda pendiente.
 
 `uv.lock` fija el grafo Python. La instalación nativa también necesita obtener el bootstrap `uv`/Python y paquetes según el flujo de Hermes; por ello, el instalador no necesita el repositorio de Hermes en Internet, pero la instalación de dependencias no es offline. Los manifiestos de Node/PNPM están en la raíz de `engine/`, `web/`, `ui-tui/`, `apps/desktop/`, `apps/shared/`, `website/` y otras áreas. El código de interfaz usa Node `>=26` y PNPM fijado en `pm/lock.json`; no se instala con el nuevo flujo de ZAUR.
+
+## Inventario SPDX y cobertura de licencias
+
+Se generaron cinco inventarios SPDX 2.3 a partir de los locks existentes, disponibles en [`docs/research/sbom/`](sbom/README.md): 338 entradas del lock Python del motor, 5 del lock Python del gestor de paquetes, 1.211 de PNPM, 1.271 del package-lock del sitio y 164 del package-lock del bridge. Cada SBOM incluye además su paquete raíz. Los recuentos se solapan y cubren código/proyectos upstream que ZAUR no instala o construye.
+
+Las dependencias Python y PNPM no llevan declaración de licencia en sus locks: esos 1.554 registros quedan en `NOASSERTION`. Los dos package-lock npm sí tienen declaraciones de licencia para 1.430 de 1.435 dependencias; cinco siguen sin declaración. Estos archivos sirven como base de inventario, no verifican compatibilidad legal ni sustituyen el SBOM de la instalación final. El escaneo de OSV/licencias configurado en CI aún no se ha ejecutado. Los assets y dependencias de sistema se revisan aparte en [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 ## Componentes de interfaz: no reutilizar como aplicación ZAUR
 

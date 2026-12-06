@@ -8,7 +8,7 @@ El código propio de ZAUR se distribuye bajo MIT; véase [LICENSE](LICENSE). ZAU
 
 El código incorporado en `engine/` se atribuye al proyecto Nous Research y conserva [engine/LICENSE](engine/LICENSE), MIT, copyright © 2025 Nous Research. El pin declarado es Hermes Agent `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
 
-El árbol local no conserva `.git`, un archivo oficial de distribución ni un manifiesto de hashes que demuestre que todo su contenido coincide con ese commit. Además, cinco archivos físicos están ignorados por el `.gitignore` de Hermes y no están versionados. Consulta el [inventario local y sus límites](docs/research/hermes-local-audit.md). La atribución del pin es declarativa hasta cotejar los archivos completos con una fuente verificable.
+El árbol local no conserva `.git` ni una distribución upstream; el 6 de diciembre de 2026 se compararon sus rutas y Git blob SHA-1 contra el árbol que GitHub publica para ese commit. El commit no tiene firma verificada por GitHub. Cinco archivos físicos coinciden con upstream pero siguen fuera del índice por reglas de `.gitignore`; la sesión no pudo escribir en `.git/index`. El [manifiesto y verificador](docs/research/hermes-vendor-baseline.md) documentan el método, el resultado y el comando pendiente para hacerlos reproducibles desde Git.
 
 ### Licencias y avisos anidados detectados localmente
 
@@ -44,7 +44,7 @@ Los siguientes 20 documentos de licencia/atribución están presentes en `engine
 - `engine/web/public/fonts-terminal/` y `engine/apps/desktop/src/fonts/` incluyen seis archivos WOFF2 JetBrains Mono. El CSS upstream los etiqueta como Apache-2.0. El [repositorio oficial actual de JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) declara OFL-1.1 y sus [release notes](https://github.com/JetBrains/JetBrainsMono/releases) documentan un cambio desde Apache 2.0 a SIL OFL 1.1 en v2.002. El árbol no contiene un aviso OFL ni una versión/hash que permita identificar la licencia aplicable a estos binarios concretos; la inspección local tampoco obtuvo metadata legible con `fc-scan`. No incorporarlos al branding o UI de ZAUR ni redistribuirlos hasta resolver la versión/licencia exacta y conservar su aviso.
 - Hay logos, iconos y gráficos de Nous/Hermes en Desktop, instalador y sitio web. No se halló autorización local de marca para usarlos como identidad ZAUR. No reutilizarlos como branding.
 - Las skills y los archivos descargables pueden incluir recursos con licencia o atribución que no queda cubierta por `engine/LICENSE`. El inventario de documentos legales no examina semánticamente cada imagen, fuente, dataset o archivo binario.
-- No se ha generado SBOM ni se ha clasificado licencia de todas las 338 entradas del lock Python, los workspaces PNPM u otros paquetes del sistema. Los locks fijan versiones, no demuestran licencias compatibles.
+- Hay cinco inventarios SPDX 2.3 basados en `engine/uv.lock`, `engine/pm/uv.lock`, `engine/pnpm-lock.yaml` y los dos `package-lock.json`; véanse los [SBOM y su alcance](docs/research/sbom/README.md). No son el SBOM de la instalación final. Las licencias de 1.554 entradas Python/PNPM están como `NOASSERTION`; cinco paquetes de los package-lock npm también carecen de declaración. Los locks fijan versiones, no demuestran licencias compatibles.
 
 ## Componentes externos preparados por ZAUR
 
@@ -64,4 +64,4 @@ Los siguientes 20 documentos de licencia/atribución están presentes en `engine
 
 Las acciones externas se pinnean con el SHA completo correspondiente al release anotado. La prueba `scripts/validate_github_policy.py` requiere aprobación explícita para cambiar esa lista. OSV-Scanner consulta OSV.dev y deps.dev; transmite metadatos de dependencias como nombre, versión y ecosistema, no el código fuente. No se envían credenciales ni datos de usuario. La imagen se ejecuta en runner hospedado de GitHub y solo monta el checkout como lectura.
 
-Revisar el contenido exacto de avisos y generar SBOM del producto distribuido antes de la primera release pública. El instalador local de Hermes utiliza el código de `engine/` y los locks upstream; puede descargar dependencias de Python y del sistema, pero no clona Hermes desde GitHub.
+Revisar el contenido exacto de avisos y generar un SBOM del artefacto de distribución una vez que su contenido esté definido. La revisión de fonts, marcas, imágenes y demás assets sigue abierta. El instalador local de Hermes utiliza el código de `engine/` y los locks upstream; puede descargar dependencias de Python y del sistema, pero no clona Hermes desde GitHub. El escaneo OSV/licencias de CI está configurado, pero no se ejecutó en esta sesión.

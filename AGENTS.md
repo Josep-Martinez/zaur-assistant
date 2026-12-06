@@ -14,6 +14,14 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Actualiza ADR, arquitectura, registro de riesgos y roadmap cuando cambie una decisión estable o una prueba cambie su estado.
 - Distingue claramente entre código preparado, pruebas realizadas, pruebas simuladas y validaciones pendientes.
 
+## Autonomía de desarrollo
+
+- Cuando el usuario autorice una fase concreta, realiza por tu cuenta la implementación, ejecución, pruebas, correcciones y comprobaciones que permita el entorno de desarrollo; no sustituyas trabajo ejecutable por documentación únicamente por comodidad.
+- Dentro del alcance autorizado, puedes trabajar sobre archivos del proyecto, consultar fuentes públicas, usar Git localmente, instalar herramientas fijadas en entornos aislados y construir o ejecutar contenedores desechables con datos sintéticos.
+- No uses `sudo`, no instales dependencias globales, no cambies servicios permanentes del anfitrión ni accedas a documentos, credenciales, correos, calendarios o sesiones personales ajenos al proyecto. No conectes cuentas reales ni descargues modelos sin autorización específica.
+- Los permisos de desarrollo nunca se trasladan al runtime de ZAUR; el runtime debe mantener mínimo privilegio y confinamiento independiente.
+- Si una operación necesaria queda bloqueada, solicita el permiso adicional mediante el mecanismo oficial de Codex si está disponible y continúa cuando se conceda. Mientras tanto, completa las tareas independientes. Si el entorno no permite solicitarlo, informa el comando exacto, el directorio, el bloqueo y el resultado esperado para pedir al usuario solo la intervención imprescindible.
+
 ## Restricciones del producto
 
 - La inferencia debe ejecutarse únicamente en Ollama local. No configurar proveedor remoto, fallback cloud ni servicios comerciales de IA.

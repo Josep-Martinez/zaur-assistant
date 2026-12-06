@@ -2,21 +2,38 @@
 set -Eeuo pipefail
 
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-COMPOSE=(docker compose --project-name zaur --project-directory "$PROJECT_ROOT" \
-    --env-file "$PROJECT_ROOT/versions.env" -f "$PROJECT_ROOT/compose.yaml")
 COMPOSE_PLATFORM="${ZAUR_COMPOSE_PLATFORM:-}"
 START_FOR_CI="${ZAUR_COMPOSE_START:-false}"
+PROJECT_NAME="${ZAUR_COMPOSE_PROJECT:-zaur}"
+TEMP_DIR=""
 OVERRIDE_FILE=""
+COMPOSE_MODEL=""
 
 case "$START_FOR_CI" in true|false) ;; *) printf 'ZAUR_COMPOSE_START must be true or false.\n' >&2; exit 2 ;; esac
+if [[ "$START_FOR_CI" == false ]]; then
+    case "$PROJECT_NAME" in
+        ''|*[!a-z0-9_-]*|[!a-z0-9]*) printf 'Invalid ZAUR_COMPOSE_PROJECT.\n' >&2; exit 2 ;;
+    esac
+fi
 if [[ -n "$COMPOSE_PLATFORM" ]]; then
     case "$COMPOSE_PLATFORM" in
         linux/amd64|linux/arm64) ;;
         *) printf 'Unsupported Compose smoke platform: %s\n' "$COMPOSE_PLATFORM" >&2; exit 2 ;;
     esac
-    OVERRIDE_FILE="$(mktemp "${TMPDIR:-/tmp}/zaur-compose-platform.XXXXXX")"
-    printf 'services:\n  llm-gateway:\n    platform: %s\n  hermes:\n    platform: %s\n  backup:\n    platform: %s\n' \
-        "$COMPOSE_PLATFORM" "$COMPOSE_PLATFORM" "$COMPOSE_PLATFORM" > "$OVERRIDE_FILE"
+fi
+
+TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zaur-compose-smoke.XXXXXX")"
+if [[ "$START_FOR_CI" == true ]]; then
+    SMOKE_TOKEN="${TEMP_DIR##*/}"
+    SMOKE_TOKEN="${SMOKE_TOKEN##*.}"
+    SMOKE_TOKEN="$(printf '%s' "$SMOKE_TOKEN" | tr '[:upper:]' '[:lower:]')"
+    PROJECT_NAME="zaur-smoke-${SMOKE_TOKEN}"
+fi
+COMPOSE=(docker compose --project-name "$PROJECT_NAME" --project-directory "$PROJECT_ROOT" \
+    --env-file "$PROJECT_ROOT/versions.env" -f "$PROJECT_ROOT/compose.yaml")
+COMPOSE_MODEL="$TEMP_DIR/config.json"
+if [[ -n "$COMPOSE_PLATFORM" ]]; then
+    OVERRIDE_FILE="$TEMP_DIR/platform.yaml"
     COMPOSE+=(-f "$OVERRIDE_FILE")
 fi
 
@@ -28,10 +45,17 @@ cleanup() {
         fi
         "${COMPOSE[@]}" down --volumes --remove-orphans || true
     fi
-    [[ -z "$OVERRIDE_FILE" ]] || rm -f -- "$OVERRIDE_FILE"
+    [[ -z "$TEMP_DIR" ]] || rm -rf -- "$TEMP_DIR"
     exit "$status"
 }
 trap cleanup EXIT
+
+if [[ -n "$OVERRIDE_FILE" ]]; then
+    printf 'services:\n  llm-gateway:\n    platform: %s\n  hermes:\n    platform: %s\n  backup:\n    platform: %s\n' \
+        "$COMPOSE_PLATFORM" "$COMPOSE_PLATFORM" "$COMPOSE_PLATFORM" > "$OVERRIDE_FILE"
+fi
+"${COMPOSE[@]}" --profile tools config --format json > "$COMPOSE_MODEL"
+python3 "$PROJECT_ROOT/scripts/check_compose_resources.py" --config "$COMPOSE_MODEL"
 
 if [[ "$START_FOR_CI" == true ]]; then
     "${COMPOSE[@]}" up --detach --no-build
@@ -73,6 +97,10 @@ wait_healthy() {
 for service in llm-gateway hermes; do
     wait_healthy "$service"
     id="$("${COMPOSE[@]}" ps -q "$service")"
+    docker inspect --format '{{json .HostConfig}}' "$id" | \
+        python3 "$PROJECT_ROOT/scripts/check_compose_resources.py" \
+            --config "$COMPOSE_MODEL" --service "$service" --runtime-host-config || \
+        failure "$service does not enforce its configured memory, CPU, and PID limits"
     user="$(docker inspect --format '{{.Config.User}}' "$id")"
     [[ "$user" == "10001:10001" ]] || failure "$service runs as $user"
     readonly="$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$id")"
@@ -93,7 +121,7 @@ network_parent="${hermes_network_mode#container:}"
 [[ "$hermes_network_mode" == container:* && "${network_parent:0:12}" == "${gateway_id:0:12}" ]] || \
     failure "Hermes does not share the relay's isolated network namespace"
 
-network="$(docker network inspect zaur_agent_internal --format '{{.Internal}}')"
+network="$(docker network inspect "${PROJECT_NAME}_agent_internal" --format '{{.Internal}}')"
 [[ "$network" == true ]] || failure "agent_internal is not an internal Docker network"
 
 uid="$("${COMPOSE[@]}" exec -T hermes id -u)"
@@ -121,4 +149,4 @@ wait_healthy hermes
     'test "$(cat "$HERMES_HOME/zaur-ci-persistence-check")" = synthetic-persistence-check; rm -f "$HERMES_HOME/zaur-ci-persistence-check"' || \
     failure "Hermes state did not persist across container replacement"
 
-printf 'Docker smoke checks passed: health, non-root, read-only rootfs, no capabilities/ports, internal network, denied host paths, mock inference, and volume persistence.\n'
+printf 'Docker smoke checks passed: health, non-root, read-only rootfs, no capabilities/ports, finite memory/CPU/PID limits, internal network, denied host paths, mock inference, and volume persistence.\n'

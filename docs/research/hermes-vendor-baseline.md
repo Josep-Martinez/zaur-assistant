@@ -28,6 +28,21 @@ Los manifiestos ordenan por ruta relativa POSIX. Para cada archivo incorporan la
 
 En esta fase se elimina íntegramente `engine/.github/`: 73 archivos versionados en el objeto previo y 726.939 bytes físicos. La eliminación comprende los 48 workflows, 11 acciones compuestas y configuraciones auxiliares de GitHub inventariadas en [github-actions-audit.md](github-actions-audit.md). No se elimina código de runtime de Hermes por esta operación. `engine/.coderabbit.yaml` era un delta previo del usuario y no forma parte de las 73 eliminaciones de esta fase.
 
-## Límite de integridad
+## Verificación posterior contra upstream
 
-La copia incorporada no conserva `.git`, `.gitmodules`, gitlinks ni un manifiesto de hashes entregado por upstream. Los digests anteriores permiten comparar el estado local antes y después de la poda, pero no cotejarlo con Hermes `v0.23.6`, commit declarado `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. No se afirma que la integridad upstream esté verificada. La revisión textual de release/tag y la auditoría local se documentan separadamente en [ADR 0007](../adr/0007-vendor-hermes-source.md) y [hermes-local-audit.md](hermes-local-audit.md).
+El 6 de diciembre de 2026 se consultó la API oficial de GitHub para el commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. El objeto apunta al árbol `2ff79868c0292a25e97655bb836fc5d36c1839a8`; la release `v0.23.6` apunta al mismo commit corto `a6d60ed`. Se compararon recursivamente las rutas y los Git blob SHA-1 de los archivos locales con el árbol oficial. Todos los archivos restantes coinciden salvo la poda deliberada de `.github/**` y `.coderabbit.yaml`. La comparación local de modos de archivo queda automatizada por el verificador reproducible y aún no se ha ejecutado.
+
+El commit es un objeto válido en GitHub, pero la respuesta de GitHub indicó `verification.verified=false`; no está firmada/verificada por esa fuente. Esta comprobación establece correspondencia de bytes con el árbol que GitHub publica para el SHA fijado, no acredita quién lo creó ni constituye una attestation firmada.
+
+Los cinco archivos ignorados de la tabla de [auditoría local](hermes-local-audit.md) también coinciden con los blobs upstream; sus hashes se guardan en [`hermes-provenance.json`](hermes-provenance.json). El índice local no permite escribir `.git/index`, así que no se pudieron añadir a Git durante esta sesión. Para hacerlos reproducibles en una futura clonación hay que ejecutar desde la raíz:
+
+```bash
+git add -f -- \
+  engine/apps/desktop/electron/get-windows.d.ts \
+  engine/apps/desktop/src/plugins/hello-runtime/plugin.runtime.js \
+  engine/skills/creative/p5js/references/export-pipeline.md \
+  engine/skills/creative/p5js/scripts/export-frames.js \
+  engine/website/src/data/userStories.json
+```
+
+[`scripts/verify_hermes_vendor.py`](../../scripts/verify_hermes_vendor.py) repite en otra sesión con acceso de red la comprobación completa de commit, árbol, rutas, modos y blobs. El script no pudo consultar `api.github.com` desde esta sesión porque el entorno bloquea la resolución DNS. El manifiesto de procedencia registra la fuente, SHA de commit/árbol, exclusiones deliberadas, hashes y estado de firma; esta sección conserva el resultado de la comparación ya realizada mediante el conector de GitHub.

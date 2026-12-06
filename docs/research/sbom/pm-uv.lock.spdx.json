@@ -1,0 +1,182 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "annotations": [
+    {
+      "annotationDate": "2026-12-06T20:43:01Z",
+      "annotationType": "OTHER",
+      "annotator": "Tool: ZAUR generate_python_lock_sbom.py",
+      "comment": "The lockfile contains package identities and artifact SHA-256 values, but no license declarations. Dependency license fields are therefore NOASSERTION; this inventory is not a legal approval or an installed-runtime SBOM."
+    }
+  ],
+  "creationInfo": {
+    "comment": "Input lockfile SHA-256: 7cd886aebd40548efa8285f88e97394b74afca9df94cda6f12513219c8d6d03c",
+    "created": "2026-12-06T20:43:01Z",
+    "creators": [
+      "Tool: ZAUR generate_python_lock_sbom.py"
+    ]
+  },
+  "dataLicense": "CC0-1.0",
+  "documentDescribes": [
+    "SPDXRef-RootPackage"
+  ],
+  "documentNamespace": "https://spdx.org/spdxdocs/zaur-d07b4bbf-792c-5161-bdd6-7dfbcd227db6",
+  "name": "Hermes package manager Python lock inventory",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-RootPackage",
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:github/NousResearch/hermes-agent@a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "name": "Hermes Agent",
+      "primaryPackagePurpose": "LIBRARY",
+      "versionInfo": "v0.23.6"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-524f6ba1bc18bf15717d584b",
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:generic/hermes-pm-runtime@0.0.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "name": "hermes-pm-runtime",
+      "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/pm/uv.lock; source metadata: {\"virtual\": \".\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
+      "versionInfo": "0.0.0"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-823403dfa0ae966f20a22e1e",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "https://files.pythonhosted.org/packages/7d/fa/3944b40b07da9ce895c0e6303a5ab7d53da063554f534556b134a54d6093/packaging-26.3.tar.gz",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:pypi/packaging@26.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "name": "packaging",
+      "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/pm/uv.lock; source metadata: {\"registry\": \"https://pypi.org/simple\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
+      "versionInfo": "26.3"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-afc12dd8d379f995918ae595",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "048f26d64245bae57a4f9ef6feb5b552a386830ef7a826f235ffb804c59efbba"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a6e587512f3c998b2225d68aa1f35111c29fad14aed561a26e73fab729ec5e5a"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "https://files.pythonhosted.org/packages/9f/c7/ee630b29e04a672ecfc9b63227c87fd7a37eb67c1bf30fe95376437f897c/ruamel.yaml-0.18.16.tar.gz",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:pypi/ruamel-yaml@0.18.16",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "name": "ruamel-yaml",
+      "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/pm/uv.lock; source metadata: {\"registry\": \"https://pypi.org/simple\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
+      "versionInfo": "0.18.16"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-2990a7a4d92b790d73bccaee",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2dd14fac5a47c27be9cd4c976af5a12d87fb1f0b4512f81d69cce3b35ae25021"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "https://files.pythonhosted.org/packages/19/75/241269d1da26b624c0d5e110e8149093c759b7a286138f4efd61a60e75fe/tomli_w-1.2.0.tar.gz",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:pypi/tomli-w@1.2.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "name": "tomli-w",
+      "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/pm/uv.lock; source metadata: {\"registry\": \"https://pypi.org/simple\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
+      "versionInfo": "1.2.0"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-a07ebd86b5e1da5ae15b8cef",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "downloadLocation": "https://files.pythonhosted.org/packages/ee/9f/c5201d42a484c061e528825fc8e2d565f5abd50a4ced6fb7d29c4ec99b2b/truststore-0.10.5.tar.gz",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:pypi/truststore@0.10.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "name": "truststore",
+      "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/pm/uv.lock; source metadata: {\"registry\": \"https://pypi.org/simple\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
+      "versionInfo": "0.10.5"
+    }
+  ],
+  "relationships": [
+    {
+      "relatedSpdxElement": "SPDXRef-RootPackage",
+      "relationshipType": "DESCRIBES",
+      "spdxElementId": "SPDXRef-DOCUMENT"
+    }
+  ],
+  "spdxVersion": "SPDX-2.3"
+}
