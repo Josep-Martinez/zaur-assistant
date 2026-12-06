@@ -24,13 +24,14 @@
 
 ### Criterios pendientes
 
-1. Añadir Hermes como fuente versionada en espejo privado/submódulo y validar instalación reproducible desde ese código; URL/autenticación faltan.
-2. Construir imágenes desde cero y arrancar Hermes con logs/healthchecks reales en Docker ARM64 y AMD64.
-3. Confirmar toolsets y plugins efectivos contra runtime exacto, incluidos plugins bundled y `skill_manage`; comprobar las denegaciones, no solo el YAML.
-4. Probar respuesta del mock a través de Hermes, acceso Ollama por el endpoint local y ausencia de fallback; inferencia real solo con un modelo que ya exista.
-5. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.
-6. Ejecutar smoke en macOS nativo y en Ubuntu/Mint nativo, con launchd/systemd según corresponda.
-7. Ejecutar workflow CI real; no hay resultado porque no se publicó ni se abrió PR.
+1. Incorporar el árbol completo de Hermes `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` como archivos normales en `engine/`; verificar integridad, licencias, atribuciones, conteo/tamaño y ausencia de `.git`. El shell de este entorno no resuelve `github.com`, por lo que la importación sigue pendiente.
+2. Adaptar el instalador para usar `engine/` sin clonar upstream ni actualizar Hermes automáticamente; validar instalación offline respecto al motor y documentar actualización/rollback manual.
+3. Construir imágenes desde cero y arrancar Hermes con logs/healthchecks reales en Docker ARM64 y AMD64.
+4. Confirmar toolsets y plugins efectivos contra runtime exacto, incluidos plugins bundled, `skill_manage`, defaults de catálogo y efectos de instalación/arranque; comprobar las denegaciones, no solo el YAML. Desactivar y probar `/goal`, `/loop`, `/refine`, `/review` y cualquier ruta de ejecución arbitraria, que no se controla con `disabled_toolsets`.
+5. Probar respuesta del mock a través de Hermes, acceso Ollama por el endpoint local y ausencia de fallback en rutas principales y auxiliares; inferencia real solo con un modelo que ya exista.
+6. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.
+7. Ejecutar smoke en macOS nativo y en Ubuntu/Mint nativo, con launchd/systemd según corresponda.
+8. Ejecutar workflow CI real; no hay resultado porque no se publicó ni se abrió PR.
 
 **Bloqueo de dependencias:** la instalación completa del SHA sincroniza `[all]` (`cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web`, `youtube`); los flags `--skip-browser`/`--skip-computer-use` solo excluyen Chromium/CUA. PM ofrece `--extra`, pero usarlo en lugar de la etapa completa del instalador no se ha validado. No se instaló Hermes ni se midió el tamaño; probar una selección explícita antes de aceptar el footprint.
 
@@ -42,7 +43,7 @@ Aceptación:
 
 - VM/dispositivo Ubuntu 24.04 y Linux Mint 22.3 limpios en AMD64; instalar, actualizar, rollback, backup/restore y desinstalar conservando datos.
 - Probar en proceso real reglas systemd, usuario, capacidades, sockets, permisos de Hermes/Ollama, IPv4/IPv6, logs y persistencia.
-- Probar CI de construcción y runtime para ARM64 y AMD64; configurar acceso privado de CI a Hermes si ya existe el submódulo.
+- Probar CI de construcción y runtime para ARM64 y AMD64; no se necesitan credenciales ni acceso CI a un repositorio Hermes separado.
 - Revisar toolsets con Hermes; intentar llamadas prohibidas y confirmar denegación efectiva.
 - Determinar si systemd nativo basta frente a prompt injection; hasta entonces no usar fuentes personales hostiles.
 
@@ -58,7 +59,7 @@ Aceptación:
 
 ## Fase 4 — Canales y notificaciones
 
-Evaluar Telegram y Slack primero por allowlist, permiso mínimo y control de operador. Habilitar canal solo con pruebas de identidad/no autorización. Teams depende de requisitos de organización y webhooks; WhatsApp solo con API oficial/condiciones/coste compatible; iMessage depende de un Mac puente continuo. No Siri.
+Evaluar Telegram y Slack primero por allowlist, permiso mínimo y control de operador. Habilitar canal solo con pruebas de identidad/no autorización y tras bloquear los comandos de autonomía del gateway. Teams depende de requisitos de organización; WhatsApp solo con API oficial/condiciones/coste compatible; iMessage depende de un Mac puente continuo. No Siri.
 
 ## Fase 5 — Correo de solo lectura y adjuntos
 
@@ -66,7 +67,7 @@ Gmail/Outlook lectura, scopes OAuth mínimos, búsqueda y resúmenes. Adjuntos P
 
 ## Fase 6 — Calendarios, tareas y resúmenes
 
-Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/tiempo libre. Crear o modificar eventos Apple tras confirmación concreta. Scheduler cron Hermes para jobs operador-configurados y plantillas limitadas. Añadir N resúmenes configurables por hora, zona, días, frecuencia, canal, fuentes y detalle; no programar scripts arbitrarios desde el modelo.
+Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/tiempo libre. Crear o modificar eventos Apple tras confirmación concreta. Reutilizar el scheduler cron de Hermes solo para jobs configurados por el operador mediante operaciones y plantillas limitadas. Añadir resúmenes configurables por hora, zona, días, frecuencia, canal, fuentes y detalle; el modelo no puede crear jobs ni scripts arbitrarios.
 
 ## Fase 7 — Investigación, documentos, archivos y seguimiento
 

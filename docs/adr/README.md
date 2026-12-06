@@ -8,7 +8,8 @@ Los ADR registran decisiones estables. Una decisión aceptada no prueba que la i
 | [0002](0002-local-inference-only.md) | Inferencia exclusivamente local en Ollama | Aceptada; endpoint de esta sesión inaccesible |
 | [0003](0003-native-linux-production.md) | Producción nativa Linux, Docker solo dev/test | Aceptada; confinamiento sin validar |
 | [0004](0004-least-privilege.md) | Permisos mínimos y efectos autorizados | Aceptada |
-| [0005](0005-hermes-source-management.md) | Espejo Hermes privado y Git submodule | Propuesta condicionada; no aplicada |
+| [0005](0005-hermes-source-management.md) | Propuesta histórica de espejo Hermes y submódulo | Supersedida por ADR 0007 |
 | [0006](0006-zaur-webapp-boundary.md) | UI propia y frontera del Webapp Hermes | Aceptada; UI no implementada |
+| [0007](0007-vendor-hermes-source.md) | Incorporar Hermes como fuente vendorizada en `engine/` | Decisión aceptada; importación pendiente |
 
 Crear ADR cuando cambie runtime, fuente/actualización, frontera de seguridad, persistencia, método de instalación, permisos externos o arquitectura de interfaz.

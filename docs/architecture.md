@@ -14,8 +14,8 @@
 
 | Componente | Ruta | Responsabilidad actual | Estado |
 | --- | --- | --- | --- |
-| Configuración Hermes | `config/hermes.yaml` | Endpoint local, fallback vacío, Webapp apagada, allowlist de plugins y MCP declarados vacíos, writes de memoria/skills con aprobación y toolsets no admitidos desactivados | Auditoría estática pasa; la superficie runtime y plugins bundled no se han auditado ejecutando Hermes |
-| Instalador de Hermes | `scripts/install-hermes.sh` | Clona release exacta, verifica commit, ejecuta instalador upstream con browser/Computer Use omitidos | No ejecutado; GitHub no resuelve en este entorno |
+| Configuración Hermes | `config/hermes.yaml` | Proveedor principal `custom`, endpoint inyectado por entorno, fallback vacío, Webapp apagada, plugins/MCP declarados vacíos, aprobaciones y toolsets no admitidos desactivados | Auditoría estática pasa; falta confirmar ruta de proveedor auxiliar, herramientas runtime, plugins bundled y egress con Hermes ejecutado |
+| Instalador de Hermes | `scripts/install-hermes.sh` | Actualmente clona/verifica upstream y ejecuta el instalador fijado | No ejecutado; no cumple la estrategia vendorizada y debe adaptarse para usar `engine/` |
 | Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | Pruebas requieren sockets locales, bloqueados en la sesión |
 | Hermes Docker | `Dockerfile` / `compose.yaml` | Ubuntu 24.04 fijado, usuario `10001`, rootfs ro, capacidades descartadas, sin puertos y volúmenes de estado/config | Daemon Docker inaccesible |
 | Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso en un contenedor separado | No construido |
@@ -42,9 +42,13 @@ El relay mock confirma que Hermes puede emitir/consumir el contrato de inferenci
 
 El preset inicial conserva gateway, sesiones, memoria, cron y la carga de skills. Desactiva los toolsets de terminal, filesystem, código, delegación, cronjob gestionado por el agente, browser/web, Computer Use, generación, conexiones/catálogo y administración del escritorio. `messaging` no existe como toolset en `v0.23.6`; los adaptadores del gateway se mantienen apagados por no configurarlos ni aportar credenciales. ZAUR no declara MCP servers. El allowlist `plugins.enabled: []` bloquea plugins que requieren habilitación explícita, pero el código upstream puede cargar plugins bundled de backend; esto debe inspeccionarse desde el runtime. Webapp está desactivada. Las escrituras del modelo a memoria o skills requieren aprobación nativa y el escáner de contenido de skills está activado. El instalador no incorpora plugins de usuario ni se permite la instalación lazy.
 
-La referencia de Hermes `v0.23.6` y su código no coinciden en cómo se resuelve `coding`: la documentación lo describe como composite, mientras el código lo implementa como postura que no retira herramientas core. `debugging` y `safe` sí son composites y resultan redundantes con los bloqueos atómicos. ZAUR usa nombres atómicos contrastados contra el registro del SHA exacto y una auditoría local que rechaza nombres no revisados. Aún hay que ejecutar `hermes tools list` y pruebas negativas con Hermes arrancado.
+La referencia de Hermes `v0.23.6` y su código no coinciden en cómo se resuelve `coding`: la documentación lo describe como composite, mientras el código lo implementa como postura que no retira herramientas core. `debugging` y `safe` sí son composites y resultan redundantes con los bloqueos atómicos. ZAUR declara nombres atómicos contrastados contra el registro del SHA exacto y una auditoría local que rechaza nombres no revisados. El default upstream es más permisivo (`hermes-cli` con `agent.disabled_toolsets: []`); no depender de ese default. Aún hay que ejecutar `hermes tools list` y pruebas negativas con Hermes arrancado.
 
-Esto retira herramientas de la petición del agente; **no** impide que el proceso acceda a recursos accesibles por su identidad. Plugins, skills ejecutables, hooks y servidores MCP in-process heredan esa identidad. El perfil aislado no declara servidores MCP ni plugins de usuario, pero plugins bundled aún pueden cargarse. `scripts/config_audit.py` solo valida la intención declarativa. Antes de datos reales se necesita un listado Hermes efectivo y pruebas negativas del SO.
+Esto retira herramientas de la petición del agente; **no** impide que el proceso acceda a recursos accesibles por su identidad. El código de seguridad upstream declara que el aislamiento del SO es el límite contra un modelo adversarial; el backend de shell no confina por sí solo `execute_code`, MCP ni plugins/hooks/skills in-process. Plugins bundled y perfiles de proveedores pueden descubrirse aparte de `plugins.enabled: []`. `scripts/config_audit.py` solo valida la intención declarativa. Antes de datos reales se necesita un listado Hermes efectivo, revisar efectos de arranque/instalación y probar denegaciones del SO.
+
+El código auxiliar de Hermes conserva una cadena comercial de descubrimiento, pero en `v0.23.6` solo se permite cuando el proveedor principal está vacío o es `auto`. La configuración ZAUR establece `provider: custom` y `fallback_providers: []`, por lo que bloquea esa cadena para tareas auxiliares `auto`. Sigue pendiente comprobar que `ZAUR_LLM_BASE_URL` resuelva únicamente al endpoint Ollama local y verificar ausencia de egress en runtime.
+
+Los filtros `disabled_toolsets` tampoco controlan slash commands del gateway. El pin registra `/goal`, `/loop`, `/refine` y `/review` por una ruta separada; `/goal gate add` llega a `hermes_cli/goals.py` y ejecuta el texto del gate con `shell=True`, con controles de actor/admin. Como ZAUR prohíbe programación autónoma y comandos arbitrarios, esas rutas deben quedar desactivadas y probarse desde el gateway real antes de exponer canales o una interfaz. Los canales se mantienen sin configurar.
 
 La programación por el usuario final sigue pendiente. El runtime cron no se elimina, pero `cronjob` no se expone al modelo; la administración mediante UI tendrá que validar propietario, zona horaria, horario y plantillas permitidas. No se habilitarán scripts enviados por el modelo.
 
@@ -64,9 +68,9 @@ macOS no cuenta con confinamiento de aplicación implementado. LaunchAgent ejecu
 
 ## Estrategia de fuente Hermes
 
-Objetivo recomendado: un espejo privado independiente con un submódulo `upstream/hermes-agent`, conservando historial y upstream. Todavía no hay URL/autenticación; GitHub no permite hacer privado un fork de repositorio público, y el entorno de trabajo no permite escribir `.git` ni contactar GitHub mediante Git.
+La decisión aceptada en [ADR 0007](adr/0007-vendor-hermes-source.md) es distribuir la revisión oficial `v0.23.6` (`a6d60eda2aa6d0bf59189a79647ca8e35600a141`) como archivos normales bajo `engine/`, sin submódulo, subtree ni repositorio separado. El árbol no se incorporó en esta sesión: `git ls-remote` falla porque el entorno no resuelve `github.com`, y la conexión a GitHub disponible solo devuelve texto, no un archivo fuente binario. El tag anotado apunta al SHA indicado, pero GitHub marca su verificación como `unsigned`.
 
-El estado actual no incluye submódulo y no permite modificar Hermes de forma versionada. `scripts/install-hermes.sh` descarga el upstream oficial, verifica versión y SHA, y lo instala fuera del árbol de ZAUR. Esto fija runtime, pero no satisface todavía el requisito de fork editable dentro del repo. ADR 0005 contiene procedimiento y comparación subtree/submodule.
+El instalador actual todavía obtiene Hermes de upstream; debe modificarse para consumir `engine/` y no requerir esa red. No hay conteo local, auditoría completa de licencias/recursos ni código Hermes modificado en el checkout actual. Los cambios al pin serán manuales, revisados y con rollback; no se actualizará Hermes automáticamente. ADR 0005 conserva la evaluación histórica de alternativas y está supersedida.
 
 ## Interfaz
 
@@ -83,13 +87,14 @@ ZAUR Web futura: aplicación propia para administrar modelo, integraciones, perm
 - Desinstalación Linux conserva estado/secretos por defecto; `--purge-data` exige confirmación adicional.
 - Los procedimientos macOS de backup/restore/uninstall todavía no están completos.
 
-## Estructura existente
+## Estructura existente y propuesta mínima
 
 ```text
 .
 ├── .agents/skills/             # skills movidas por el usuario; preservar
+├── engine/                     # fuente Hermes vendorizada; incorporación pendiente
 ├── config/hermes.yaml
-├── docs/adr/                   # decisiones y estrategia pendiente
+├── docs/                       # arquitectura, investigación, roadmap, riesgos, pruebas y ADR
 ├── scripts/                    # relay, instalación, operación y backup
 ├── packaging/systemd/          # servicios Linux
 ├── tests/                      # pruebas stdlib y fixtures sintéticas
@@ -97,4 +102,4 @@ ZAUR Web futura: aplicación propia para administrar modelo, integraciones, perm
 └── versions.env                # pins de base, Hermes, Ollama y age
 ```
 
-No se añaden `src/`, app web, FastAPI, SQLite de ZAUR o microservicios hasta que exista código que los necesite.
+La estructura recoge las responsabilidades que ya existen y los documentos que gobiernan la fase. `engine/` sigue pendiente de importación. No se añaden `src/`, app web, FastAPI, SQLite de ZAUR o microservicios hasta que exista código que los necesite. El mapa funcional futuro está en [docs/research/feature-map.md](research/feature-map.md).

@@ -37,15 +37,18 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Los filtros y `agent.disabled_toolsets` ocultan herramientas del modelo; no aíslan el proceso ni a plugins, skills, hooks o MCP in-process. Verifica la lista efectiva con Hermes y no solo el YAML.
 - El código fijado resuelve `coding` como postura, aunque la tabla de referencia lo llame composite; `debugging` y `safe` son composites normales. No uses ninguno como sustituto de denegaciones atómicas; contrasta siempre el registro de herramientas efectivo.
 - `messaging` no es un toolset de Hermes v0.23.6 y `agent.disabled_toolsets` no apaga adaptadores del gateway. Mantén canales sin configurar y sin credenciales; ejecuta la auditoría runtime antes de habilitarlos.
+- En Hermes `v0.23.6`, `model.provider: custom` explícito junto con `fallback_providers: []` impide la cadena built-in de auto-descubrimiento para rutas auxiliares `auto`. Asegura que la URL resuelta de `custom` apunte solo al endpoint local previsto y repite la auditoría al cambiar de SHA. `disabled_toolsets` tampoco desactiva slash commands del gateway. El pin registra `/goal`, `/loop`, `/refine` y `/review`; `/goal gate add` ejecuta un comando por `shell=True`. ZAUR prohíbe programación autónoma y comandos arbitrarios: desactiva y prueba esas rutas desde su entrada real antes de exponer cualquier canal o interfaz.
 - Mantén una sola implementación de cada responsabilidad. Modifica Hermes solo ante una brecha probada y añade regresiones y un registro del delta upstream.
 
 ## Código fuente, Git y licencia de Hermes
 
-- El objetivo es alojar un espejo privado ZAUR del repositorio Hermes e incluirlo en `upstream/hermes-agent` mediante Git submodule, una vez que exista URL, acceso y CI de solo lectura.
-- Los forks GitHub de proyectos públicos no se pueden hacer privados. No expongas en un fork público futuras modificaciones o diferencias de ZAUR.
-- Actualmente no existe `.gitmodules` ni repo espejo. El instalador clona el upstream oficial, fija tag y verifica commit; por tanto, el código Hermes aún no forma parte del historial versionado de ZAUR y no contiene modificaciones ZAUR.
-- No inventes una URL, no crees repositorios, no publiques código ni cambies visibilidad. No hagas push/merge sin instrucción explícita.
-- Antes de incorporar o modificar código Hermes, conserva MIT y avisos. Revisa licencias de cada frontend, plugin, skill y dependencia.
+- Hermes se distribuirá como archivos normales bajo `engine/`, fijados en `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141`; no usar fork separado, submódulo, subtree ni repositorio Git anidado.
+- La decisión de vendorización está aceptada, pero el código aún no se ha incorporado: el shell de este entorno no resuelve `github.com`. No afirmes que existe `engine/` ni que ZAUR instala desde él hasta importar y verificar el árbol completo.
+- El instalador final no debe necesitar acceso a Hermes upstream ni actualizarlo automáticamente. Las actualizaciones del motor serán manuales, revisadas y fijadas a una nueva revisión; prepara rollback al pin anterior.
+- Conserva `engine/LICENSE`, copyright, notices y avisos de cada componente redistribuido. El MIT de la raíz no demuestra la licencia de cada recurso o componente. Excluye marcas, gráficos y código cuya redistribución no esté permitida o no haya sido verificada.
+- ZAUR mantiene MIT para su código propio y debe dejar clara su independencia de Nous Research. No presentes ZAUR como producto oficial ni reutilices sus marcas o recursos sin permiso comprobado.
+- No inventes fuentes ni commits, no crees repositorios ni publiques cambios. No hagas commit, push o merge sin instrucción explícita.
+- Antes de modificar el motor incorporado, conserva pruebas relevantes, registra el delta respecto al pin de origen y evalúa cada componente y dependencia compartida.
 
 ## Seguridad y privacidad
 
@@ -75,7 +78,7 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Los instaladores deben fijar fuentes/versions/hashes, validar plataforma antes de modificar y preservar archivos que no administran.
 - Linux update hace backup antes de actualizar. Restore valida el archivo y conserva copia cifrada de seguridad. Uninstall conserva datos por defecto; la purga pide una confirmación inequívoca.
 - El instalador de Ollama debe asegurar loopback. Si detecta configuración de bind no verificable, falla sin reemplazar el servicio.
-- La inicialización de submódulos será automática cuando `.gitmodules` exista; no añadirlo hasta resolver el espejo privado y su autenticación.
+- La instalación debe usar el árbol Hermes vendorizado. No añadir inicialización de submódulos ni descargas/clones obligatorios del upstream.
 
 ## Interfaz ZAUR
 

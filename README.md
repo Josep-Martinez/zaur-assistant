@@ -17,7 +17,7 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 - Docker Compose ofrece una ruta simulada para probar el protocolo, sin modelo, y otra ruta opcional al Ollama local.
 - El Webapp de Hermes está desactivado: su espacio de trabajo permite ejecutar comandos y acceder a archivos del usuario del proceso. ZAUR necesita una UI propia respaldada por permisos de servidor.
 - El runtime macOS de usuario está preparado, pero no se ha instalado ni arrancado en este equipo.
-- El origen de Hermes aún no es un fork ZAUR ni un submódulo: falta crear y autorizar un espejo privado; la instalación actual obtiene y verifica el commit upstream fijado.
+- La estrategia aceptada es incluir Hermes como archivos normales en `engine/`, fijados al commit anterior. El código aún no se ha descargado: el shell de esta sesión no resuelve `github.com`; el instalador actual todavía depende del upstream y debe cambiarse antes de considerar la instalación autocontenida.
 
 ## Requisitos
 
@@ -61,7 +61,7 @@ En macOS, primero se puede validar la detección sin modificar el sistema:
 ./install.sh --dry-run
 ```
 
-La instalación experimental normal guarda el código y los datos en `~/Library/Application Support/ZAUR`, utiliza el instalador upstream fijado y no usa `sudo`, instala paquetes globales, descarga modelos ni conecta cuentas. Requiere red y no se ha ejecutado en esta fase:
+La instalación experimental actual guarda el código y los datos en `~/Library/Application Support/ZAUR` y todavía utiliza el instalador upstream fijado. El diseño final consumirá el código vendorizado en `engine/` y no necesitará descargar Hermes. No usa `sudo`, instala paquetes globales, descarga modelos ni conecta cuentas. No se ha ejecutado en esta fase:
 
 ```bash
 ./install.sh
@@ -106,6 +106,8 @@ La restauración reemplaza estado/configuración/credenciales tras crear antes u
 
 - [Arquitectura actual y límites](docs/architecture.md)
 - [Evaluación de Hermes y fuentes oficiales](docs/research/hermes.md)
+- [Mapa funcional y brechas de ZAUR](docs/research/feature-map.md)
+- [Proyectos externos candidatos](docs/research/candidate-projects.md)
 - [Decisiones de arquitectura](docs/adr/README.md)
 - [Riesgos y bloqueos](docs/risk-register.md)
 - [Roadmap y aceptación](docs/roadmap.md)
@@ -117,4 +119,4 @@ La restauración reemplaza estado/configuración/credenciales tras crear antes u
 
 ## Licencia
 
-ZAUR conserva su licencia MIT. Los avisos y enlaces de dependencias externas se recogen en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Hermes todavía no está copiado ni incorporado como submódulo en este repositorio.
+ZAUR conserva su licencia MIT para el código propio. Hermes se incorporará en `engine/` bajo su licencia y avisos originales; la importación y la revisión de licencias de cada componente siguen pendientes. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y el [ADR 0007](docs/adr/0007-vendor-hermes-source.md). ZAUR es independiente y no es un producto oficial de Nous Research.
