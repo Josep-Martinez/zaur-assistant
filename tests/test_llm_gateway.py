@@ -33,7 +33,7 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.paths.append(self.path)
-        self.request_body = self.rfile.read(
+        type(self).request_body = self.rfile.read(
             int(self.headers.get("Content-Length", "0"))
         )
         self.send_response(200)
@@ -125,6 +125,7 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
+        error.exception.close()
 
         connection = http.client.HTTPConnection(
             "127.0.0.1", self.server.server_port, timeout=3

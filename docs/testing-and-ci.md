@@ -35,28 +35,30 @@ Estos nombres son los checks previstos para protección futura de `main`. No se 
 | `python3 scripts/validate_github_policy.py` | Pasa | Validador ZAUR; no equivale a actionlint ni configuración remota |
 | `python3 scripts/check_secrets.py` | Pasa | Detector propio con patrones limitados; no escanea historial Git |
 | `python3 scripts/config_audit.py config/hermes.yaml` | Pasa | Valida configuración declarativa, no herramientas runtime |
-| `python3 -m unittest discover -s tests -v` | 39 tests: 34 pasan y 5 dan `PermissionError` antes de ejecutarse | Las cinco pruebas de `test_llm_gateway` intentan enlazar loopback; el sandbox prohíbe `socket.bind` |
+| `python3 -m unittest discover -s tests -v` | Pasa: 41 pruebas en 2,663 s en el Mac del usuario (Python 3.15.2) | No sustituye la ejecución en Python 3.13 fijada por CI |
 | Ruby `YAML.parse_file` para workflow, Dependabot y Compose | Pasa para `.github/workflows/quality.yml` y `.github/dependabot.yml` | Validación de sintaxis; actionlint no está instalado localmente |
 | `black --check scripts tests` | Pasa tras formatear el código ZAUR | Black 24.8.0 es una comprobación compatible de estilo, no el Ruff Formatter usado por CI |
-| `docker compose … config --quiet` base y overlay Ollama | Pasa | Render estático, incluida configuración loopback/namespace; el daemon no responde a esta sesión |
+| `docker compose … config --quiet` base y overlay Ollama | Pasa | Render estático, incluida configuración loopback/namespace; `docker info` falla al abrir `~/.docker/run/docker.sock` |
 | `docker compose … --profile tools config --format json` + `check_compose_resources.py` | Pasa | Comprueba límites finitos de CPU, RAM y PIDs en los tres servicios; el smoke compara límites de ejecución mediante Docker inspect |
-| Tests de `test_compose_resource_check.py` y `test_hermes_provenance_inventory.py` | 8 pasan | Fixtures locales para límites, cálculo Git blob SHA-1, exclusiones y lock SBOM; no sustituyen Docker ni una consulta en red |
+| Tests de `test_compose_resource_check.py` y `test_hermes_provenance_inventory.py` | 5 pruebas de provenance pasan después del cambio; los tests de Compose pasaron en la ejecución previa | Fixtures para límites, Git blob SHA-1, atributos EOL, exclusiones y lock SBOM; no sustituyen Docker ni una consulta en red |
 | SBOM SPDX Python, PNPM y npm | Generados | Inventarios de locks, no SBOM de instalación; licencias `NOASSERTION` según [`research/sbom/README.md`](research/sbom/README.md) |
-| `python3 scripts/verify_hermes_vendor.py` | No pudo completar | La comparación inicial de blobs se hizo con la API de GitHub; la ejecución reproducible falla porque DNS de `api.github.com` está bloqueado |
+| `python3 scripts/verify_hermes_vendor.py` | Pasa en macOS contra la línea base local: 28.327 archivos verificados, 44 finales CRLF normalizados, 0 diferencias restantes de contenido o modo | No verifica criptográficamente la firma del commit; la API upstream había confirmado el árbol por separado |
+| `ZAUR_COMPOSE_START=true ZAUR_COMPOSE_PLATFORM=linux/arm64 scripts/compose-smoke.sh` | Pasa en Docker Desktop ARM64 | Smoke de desarrollo sobre macOS Apple Silicon; no valida Linux nativo de producción |
+| `ZAUR_COMPOSE_START=true ZAUR_COMPOSE_PLATFORM=linux/amd64 scripts/compose-smoke.sh` | Pasa en Docker Desktop AMD64 bajo emulación | Smoke de desarrollo; no sustituye un runner AMD64 nativo ni CI hosted |
 | `bash -n` sobre scripts ZAUR mantenidos | Pasa | Solo sintaxis; ShellCheck no está instalado localmente |
 | `./install.sh --dry-run` | Pasa en macOS 27.2.1 ARM64 | No instala paquetes, Hermes ni servicios |
 | `git diff --check` | Pasa | Revisión de whitespace; no implica que el código compile |
 
-En esta máquina corren Python 3.15.2, Black 24.8.0, Docker 29.10.1 y Ollama CLI 0.40.21. `actionlint`, ShellCheck, Ruff y `ty` no están disponibles. `black --check scripts tests` pasa, pero no sustituye Ruff. `docker info` falla porque el sandbox no puede acceder al daemon (`~/.docker/run/docker.sock`); Ollama no responde en `127.0.0.1:11434`. El intérprete disponible no es Python 3.13, versión fijada en CI.
+En el Mac del usuario corren Python 3.15.2, Black 24.8.0, Docker CLI 29.10.1, Compose 5.8.1, Ollama CLI 0.40.21 y uv 0.13.9. `actionlint`, ShellCheck, Ruff y `ty` no están disponibles. `black --check scripts tests` pasa, pero no sustituye Ruff. Docker Desktop responde desde la terminal integrada de Antigravity; ambos smokes de arquitectura pasaron. El entorno de ejecución aislado de Codex no puede acceder al socket Docker, lo que no refleja el resultado medido en el Mac. Ollama real y los modelos no se consultaron ni descargaron. El intérprete disponible no es Python 3.13, versión fijada en CI.
 
-La copia física de Hermes tras la poda GitHub tiene 28.327 archivos (276.904.974 bytes); 28.322 están rastreados y cinco coinciden con upstream pero siguen ignorados en el índice. La comparación de blobs contra el árbol GitHub ya se hizo; la firma del commit no está verificada y el verificador automatizado requiere acceso de red. El detalle está en [hermes-vendor-baseline.md](research/hermes-vendor-baseline.md).
+La copia física de Hermes tras la poda GitHub tiene 28.327 archivos (276.904.974 bytes); los 28.327 están rastreados. La comparación recursiva por API se hizo previamente; el verificador automatizado se actualizó tras la ejecución del usuario y necesita repetirse con acceso de red. La firma del commit no está verificada. El detalle está en [hermes-vendor-baseline.md](research/hermes-vendor-baseline.md).
 
 ## Validación pendiente
 
 - Ejecutar el workflow en GitHub hosted y corregir incompatibilidades reales de Actions, toolchain, runners y permisos. Hasta entonces no declarar ningún check operativo ni obligatorio.
 - Instalar/ejecutar `actionlint`, ShellCheck, Ruff y `ty` en los runners; probar la suite completa en Python 3.13 nativo macOS ARM64 y Linux AMD64.
 - Ejecutar el subset Hermes que llama el workflow con sus dependencias ya disponibles, sin saltarse regresiones por fallos.
-- Construir y arrancar Compose en Docker para AMD64 y ARM64, con QEMU en CI y ARM64 nativo cuando haya hardware; probar usuario, health, filesystem, capacidades, puertos, límites de recursos efectivos, red, host paths, mock y persistencia.
+- Ejecutar la matrix de contenedores en GitHub CI (AMD64 hosted y ARM64 bajo QEMU). Los smokes locales en Docker Desktop para ARM64 y AMD64 ya pasan; repetirlos en Linux real para validar el entorno de producción y la conectividad al Ollama del host.
 - Ejecutar OSV-Scanner/licencias y generar el SBOM del artefacto exacto de distribución, incluidos dependencias de sistema y assets licenciados.
 - Validar Linux Mint 22.3 XFCE real, systemd/AppArmor, actualización/rollback, backup/restauración cifrada, IPv4/IPv6 y conectividad Ollama de loopback.
 - Cuando ZAUR Web exista, añadir pruebas de binding IPv4/IPv6, authn/authz, CSRF, XSS, SSRF, DNS rebinding, Host/Origin, procesos/páginas locales y accesibilidad negativa desde un segundo dispositivo. Los canales de mensajería requieren identidad y permisos independientes.

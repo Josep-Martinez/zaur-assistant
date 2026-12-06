@@ -14,12 +14,12 @@
 
 ### Preparado en el repositorio
 
-- Código Hermes presente bajo `engine/`, fijado en `v0.23.6` + SHA completo. La comparación recursiva de rutas y blobs contra el árbol GitHub del commit pasó; GitHub no verificó la firma del commit. Se creó [`hermes-provenance.json`](research/hermes-provenance.json) y `scripts/verify_hermes_vendor.py`. Cinco archivos coinciden byte a byte, pero el sandbox no permitió añadirlos al índice; el comando `git add -f` está en `hermes-vendor-baseline.md`.
+- Código Hermes presente bajo `engine/`, fijado en `v0.23.6` + SHA completo. La comparación por API con el árbol GitHub se realizó y GitHub no verificó la firma del commit. `python3 scripts/verify_hermes_vendor.py` pasa en macOS: las 44 diferencias iniciales son CRLF de archivos PowerShell y no hay diferencias normalizadas de contenido o modo. Los cinco archivos previamente ignorados ya están rastreados.
 - Instalador adaptado para consumir `engine/`, invocar la etapa oficial `python-deps`, omitir Chromium/CUA, publicar launchers desde el código upstream y entregar actualizaciones al instalador externo de ZAUR. No ejecutado.
 - Perfil local sin proveedor/fallback cloud; toolsets atómicos contrastados con el código del pin; sin MCP declarados; controles nativos de aprobación de memoria/skills.
 - Relay local mock/Ollama, Dockerfiles y Compose Ubuntu 24.04, límites y volúmenes.
 - Scripts para operación, backup/restore, instaladores Linux/macOS, systemd y LaunchAgent opcional.
-- CI centralizado en `.github/` raíz: policy/actionlint, ShellCheck, Ruff, tipado, unittest, regresiones de Hermes, dry-run de instaladores, OSV/licencias y build/smoke de Docker ARM64/AMD64. El smoke usa un proyecto temporal con volúmenes aislados, comprueba límites finitos de CPU, RAM y PIDs en el modelo, y compara valores runtime con Docker inspect. El modelo estático y tests unitarios pasan; Docker, actionlint, ShellCheck, Ruff, ty y workflows de GitHub no se ejecutaron aquí.
+- CI centralizado en `.github/` raíz: policy/actionlint, ShellCheck, Ruff, tipado, unittest, regresiones de Hermes, dry-run de instaladores, OSV/licencias y build/smoke de Docker ARM64/AMD64. El smoke usa un proyecto temporal con volúmenes aislados, comprueba límites finitos de CPU, RAM y PIDs en el modelo, y compara valores runtime con Docker inspect. En el Mac Apple Silicon, la suite local de 41 pruebas pasa y Docker Desktop pasa los smokes `linux/arm64` y `linux/amd64` (este último bajo emulación). actionlint, ShellCheck, Ruff, ty y el workflow GitHub siguen sin ejecutarse.
 - Se generaron cinco inventarios SPDX 2.3 desde locks Python/PNPM/npm en `docs/research/sbom/`. No representan una instalación final; faltan declaraciones de licencia para 1.554 entradas Python/PNPM, cinco entradas npm y recursos binarios/assets, además de revisión del artefacto de distribución.
 - Se eliminó `engine/.github/` después de registrar su estado previo. `tests/test_github_layout.py` impide que vuelva a aparecer una carpeta de CI anidada.
 - Evaluación de Desktop/Webapp/Dashboard y rutas de ejecución; no se construyen ni exponen. Se retiró configuración CodeRabbit, `engine/.github/` y cinco skills upstream ligadas a revisión/desarrollo por PR están desactivadas en el perfil. Rutas webhook/Git de Hermes aún existen; la configuración estática no se ha validado en runtime.
@@ -27,9 +27,9 @@
 
 ### Criterios pendientes
 
-1. **Parcialmente completado:** el contenido del árbol retenido se cotejó con el commit oficial vía GitHub; la firma no está verificada y los cinco archivos exactos no se pudieron registrar en el índice por permisos. Revisar assets/licencias, completar el inventario de licencias Python/PNPM y generar SBOM del artefacto distribuido.
+1. **Parcialmente completado:** el árbol retenido se cotejó con el commit oficial vía GitHub y el verificador automatizado pasa tras normalizar CRLF. La firma no está verificada. Revisar assets/licencias, completar el inventario de licencias Python/PNPM y generar SBOM del artefacto distribuido.
 2. Ejecutar el flujo adaptado en un entorno autorizado macOS/Linux ARM64/AMD64 y validar etapa `python-deps`, launcher, stamp `external`, idempotencia, actualización manual y rollback. La descarga de dependencias de paquetes permanece necesaria; solo la descarga de Hermes se eliminó.
-3. Construir imágenes desde cero y arrancar Hermes con logs/healthchecks reales en Docker ARM64 y AMD64.
+3. **Completado en Docker Desktop de macOS:** imágenes ARM64 y AMD64 construidas; smoke pasa en ambas arquitecturas, con AMD64 bajo emulación. Sigue pendiente repetirlo en Linux real y validar el host de producción.
 4. Confirmar toolsets, plugins y rutas RPC/slash efectivas contra el runtime, incluidos plugins bundled, `skill_manage`, defaults de catálogo y efectos de instalación/arranque. Bloquear server-side `/goal`, `/loop`, `/refine`, `/review`, `/yolo`, terminal/RPC y cualquier ruta no autorizada; `disabled_toolsets` no los controla a todos.
 5. Probar respuesta del mock a través de Hermes, acceso Ollama por el endpoint local y ausencia de fallback en rutas principales y auxiliares; inferencia real solo con un modelo que ya exista.
 6. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.

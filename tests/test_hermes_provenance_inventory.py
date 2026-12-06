@@ -6,7 +6,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from generate_python_lock_sbom import build_sbom
-from verify_hermes_vendor import _git_blob_sha1, _is_excluded
+from verify_hermes_vendor import (
+    _git_blob_sha1,
+    _is_excluded,
+    _checkout_eol_attributes,
+    _normalize_checkout_eol,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +22,19 @@ class HermesProvenanceInventoryTests(unittest.TestCase):
         self.assertEqual(
             _git_blob_sha1(b"hello\n"),
             "ce013625030ba8dba906f756967f9e9ca394464a",
+        )
+
+    def test_checkout_eol_normalization_uses_effective_git_attribute(self) -> None:
+        self.assertEqual(
+            _normalize_checkout_eol(b"first\r\nsecond\r\n", "crlf"), b"first\nsecond\n"
+        )
+        self.assertEqual(_normalize_checkout_eol(b"first\r\n", "lf"), b"first\n")
+        self.assertEqual(_normalize_checkout_eol(b"first\r\n", None), b"first\r\n")
+
+    def test_reads_effective_checkout_eol_from_git_attributes(self) -> None:
+        self.assertEqual(
+            _checkout_eol_attributes(["activate.ps1"]),
+            {"activate.ps1": "crlf"},
         )
 
     def test_only_declared_vendor_exclusions_match(self) -> None:

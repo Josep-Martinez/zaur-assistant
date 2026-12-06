@@ -20,9 +20,9 @@ Esta ficha registra el estado local previo a la poda solicitada. Los identificad
 
 ## Estado físico después de la poda
 
-Después de eliminar `engine/.github/`, `engine/` contiene 28.327 archivos físicos, 28.322 rastreados presentes y 276.904.974 bytes. El manifiesto SHA-256 calculado con el mismo método sobre los archivos físicos actuales es `f547ed307bb5f5b29dd5602967cc92b102e92302b99fcd53da6fde600f86d91f`. Estos datos registran el delta local comprobable; no certifican el origen upstream.
+Después de eliminar `engine/.github/`, `engine/` contiene 28.327 archivos físicos, 28.327 rastreados presentes y 276.904.974 bytes. El manifiesto SHA-256 calculado con el mismo método sobre los archivos físicos actuales es `f547ed307bb5f5b29dd5602967cc92b102e92302b99fcd53da6fde600f86d91f`. Los cinco archivos que entonces seguían ignorados se añadieron con `git add -f` y actualmente están en el índice y en `HEAD`. Estos datos registran el delta local comprobable; no certifican el origen upstream.
 
-Los manifiestos ordenan por ruta relativa POSIX. Para cada archivo incorporan la ruta, un byte NUL y el digest binario SHA-256 del contenido; luego calculan SHA-256 sobre el flujo concatenado. No incluyen permisos, propietarios, fechas ni directorios vacíos. Los 28.400 archivos físicos del manifiesto previo incluyen cinco archivos locales ignorados por el `.gitignore` de Hermes; no todos son reproducibles desde Git. Además, `engine/.coderabbit.yaml` ya estaba eliminado del working tree al tomar esta línea base, pero sigue en el objeto `HEAD`.
+Los manifiestos ordenan por ruta relativa POSIX. Para cada archivo incorporan la ruta, un byte NUL y el digest binario SHA-256 del contenido; luego calculan SHA-256 sobre el flujo concatenado. No incluyen permisos, propietarios, fechas ni directorios vacíos. Los 28.400 archivos físicos del manifiesto previo incluyen cinco archivos que en ese momento estaban ignorados por el `.gitignore` de Hermes; posteriormente se añadieron al estado versionado. Además, `engine/.coderabbit.yaml` ya estaba eliminado del working tree al tomar esta línea base, pero seguía en el objeto `HEAD`.
 
 ## Delta deliberado de ZAUR
 
@@ -30,19 +30,10 @@ En esta fase se elimina íntegramente `engine/.github/`: 73 archivos versionados
 
 ## Verificación posterior contra upstream
 
-El 6 de diciembre de 2026 se consultó la API oficial de GitHub para el commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. El objeto apunta al árbol `2ff79868c0292a25e97655bb836fc5d36c1839a8`; la release `v0.23.6` apunta al mismo commit corto `a6d60ed`. Se compararon recursivamente las rutas y los Git blob SHA-1 de los archivos locales con el árbol oficial. Todos los archivos restantes coinciden salvo la poda deliberada de `.github/**` y `.coderabbit.yaml`. La comparación local de modos de archivo queda automatizada por el verificador reproducible y aún no se ha ejecutado.
+El 6 de diciembre de 2026 se consultó la API oficial de GitHub para el commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. El objeto apunta al árbol `2ff79868c0292a25e97655bb836fc5d36c1839a8`; la release `v0.23.6` apunta al mismo commit corto `a6d60ed`. El usuario ejecutó desde macOS el verificador contra el árbol oficial; la primera ejecución reportó 44 divergencias de contenido o modo, con scripts PowerShell entre las rutas mostradas. `engine/.gitattributes` fija exactamente 44 archivos `*.ps1` como `eol=crlf`, mientras que el índice almacena LF. Se compararon los 28.327 archivos físicos con el índice de ZAUR: hay 44 diferencias de bytes CRLF, las 44 coinciden al normalizar EOL, no queda ninguna diferencia de contenido y no hay diferencias de modo. El verificador se actualizó para consultar los atributos efectivos de Git, normalizar solo cuando EOL lo prescribe y separar contenido de modo. La repetición automatizada contra la API de GitHub sigue pendiente por falta de red en esta sesión.
 
 El commit es un objeto válido en GitHub, pero la respuesta de GitHub indicó `verification.verified=false`; no está firmada/verificada por esa fuente. Esta comprobación establece correspondencia de bytes con el árbol que GitHub publica para el SHA fijado, no acredita quién lo creó ni constituye una attestation firmada.
 
-Los cinco archivos ignorados de la tabla de [auditoría local](hermes-local-audit.md) también coinciden con los blobs upstream; sus hashes se guardan en [`hermes-provenance.json`](hermes-provenance.json). El índice local no permite escribir `.git/index`, así que no se pudieron añadir a Git durante esta sesión. Para hacerlos reproducibles en una futura clonación hay que ejecutar desde la raíz:
+Los cinco archivos ignorados de la tabla de [auditoría local](hermes-local-audit.md) también coinciden con los blobs upstream; sus hashes se guardan en [`hermes-provenance.json`](hermes-provenance.json). El usuario ya ejecutó `git add -f` y las cinco rutas aparecen actualmente en el índice y en `HEAD`.
 
-```bash
-git add -f -- \
-  engine/apps/desktop/electron/get-windows.d.ts \
-  engine/apps/desktop/src/plugins/hello-runtime/plugin.runtime.js \
-  engine/skills/creative/p5js/references/export-pipeline.md \
-  engine/skills/creative/p5js/scripts/export-frames.js \
-  engine/website/src/data/userStories.json
-```
-
-[`scripts/verify_hermes_vendor.py`](../../scripts/verify_hermes_vendor.py) repite en otra sesión con acceso de red la comprobación completa de commit, árbol, rutas, modos y blobs. El script no pudo consultar `api.github.com` desde esta sesión porque el entorno bloquea la resolución DNS. El manifiesto de procedencia registra la fuente, SHA de commit/árbol, exclusiones deliberadas, hashes y estado de firma; esta sección conserva el resultado de la comparación ya realizada mediante el conector de GitHub.
+[`scripts/verify_hermes_vendor.py`](../../scripts/verify_hermes_vendor.py) repite la comprobación de commit, árbol, rutas, modos y blobs. La sesión actual no puede consultar `api.github.com` porque el entorno bloquea la resolución DNS; repetir desde macOS el comando `python3 scripts/verify_hermes_vendor.py` y revisar cualquier discrepancia que persista. El manifiesto registra la fuente, SHA de commit/árbol, exclusiones deliberadas, hashes de los cinco archivos y estado de firma.

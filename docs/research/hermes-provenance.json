@@ -37,5 +37,5 @@
     }
   ],
   "verified_on": "2026-12-06",
-  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit, using Git blob SHA-1 IDs; allow only the listed ZAUR exclusions. GitHub reported that the commit signature was not verified. This verifies byte correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
+  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
 }

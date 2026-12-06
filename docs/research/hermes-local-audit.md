@@ -2,24 +2,24 @@
 
 **Fecha:** 6 de diciembre de 2026. **Revisión:** `v0.23.6`, `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
 
-Esta auditoría usa el árbol presente en `engine/`. La correspondencia de archivos con el árbol GitHub del commit fijado se verificó recursivamente mediante la API oficial; el commit no tiene una firma verificada por GitHub. No se instaló ni arrancó Hermes, no se conectaron cuentas y no se descargaron modelos. Para repetir la comprobación de forma automatizada se añadió [`scripts/verify_hermes_vendor.py`](../../scripts/verify_hermes_vendor.py) y su [`manifiesto de procedencia`](hermes-provenance.json); la sesión no pudo ejecutar el script por bloqueo de DNS hacia `api.github.com`.
+Esta auditoría usa el árbol presente en `engine/`. La correspondencia de archivos con el árbol GitHub del commit fijado se cotejó mediante la API oficial; GitHub no verificó la firma del commit. No se instaló ni arrancó Hermes, no se conectaron cuentas y no se descargaron modelos. El usuario ejecutó el verificador desde macOS y obtuvo 44 avisos de contenido o modo; se ajustó el verificador para interpretar los finales CRLF de acuerdo con los atributos efectivos de Git y distinguir las dos clases de divergencia. Falta repetirlo desde macOS; esta sesión no tiene resolución DNS para `api.github.com`.
 
 ## Integridad del árbol
 
 | Comprobación | Resultado local |
 | --- | --- |
-| Archivos físicos / archivos rastreados presentes después de la poda GitHub | 28.327 / 28.322 |
+| Archivos físicos / archivos rastreados presentes después de la poda GitHub y de añadir los cinco archivos ignorados | 28.327 / 28.327 |
 | Tamaño lógico medido después de la poda GitHub | 276.904.974 bytes |
 | `.git`, `.gitmodules`, gitlinks | No encontrados en `engine/`; no hay submódulos declarados ni inicializados |
 | Enlaces simbólicos / punteros Git LFS | No encontrados |
 | Revisión y árbol upstream | GitHub API: commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`, árbol `2ff79868c0292a25e97655bb836fc5d36c1839a8` |
-| Correspondencia local de contenido | Todas las rutas conservadas coinciden por Git blob SHA-1; solo se omiten `.github/**` y `.coderabbit.yaml` por decisión ZAUR |
+| Correspondencia local de contenido | La comparación por API previa confirmó las rutas conservadas salvo `.github/**` y `.coderabbit.yaml`; el verificador inicial reportó 44 diferencias. Una comparación completa con el índice ZAUR demuestra que las 44 son CRLF de los 44 archivos PowerShell: 44/44 coinciden tras normalizar, 0 diferencias de contenido restantes y 0 de modo. La consulta automatizada corregida a GitHub sigue pendiente |
 | Firma del commit | GitHub `verification.verified=false`; no se presenta como firma válida ni attestation |
-| Verificador reproducible | Añadido, pero no ejecutado desde esta sesión por bloqueo de DNS; comprueba además modos de archivo y divergencias |
+| Verificador reproducible | Añadido; compara modos por separado y normaliza CRLF solo si lo indican los atributos EOL efectivos de Git. La ejecución corregida está pendiente por bloqueo de DNS en esta sesión |
 
 El índice de ZAUR contiene el commit de importación del árbol, no el historial de Hermes. La comparación de contenido demuestra que el árbol local conservado corresponde al commit consultado en GitHub. Como GitHub no verificó la firma de ese commit, la conclusión se limita a identidad de contenido respecto de la fuente consultada.
 
-Cinco archivos que existen en este checkout están ignorados por `engine/.gitignore`. Sus Git blob SHA-1 coinciden con los del árbol upstream, pero no están en el índice de ZAUR y no llegarán a una clonación basada en el estado versionado hasta añadirlos con `git add -f`:
+Cinco archivos que existen en este checkout están ignorados por `engine/.gitignore`. Sus Git blob SHA-1 coinciden con los del árbol upstream y ya se añadieron con `git add -f`; están rastreados en el índice y en `HEAD`:
 
 | Ruta | Motivo de ignorado | Efecto observado |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Cinco archivos que existen en este checkout están ignorados por `engine/.gitign
 | `engine/skills/creative/p5js/scripts/export-frames.js` | SHA-1 `b02c0a24b79c11ff0af2602da1140094e27a3848`; prefijo `export*` | Referenciado por `render.sh` de esa skill |
 | `engine/website/src/data/userStories.json` | SHA-1 `7c8a8580f5da2150e1de8ae294cbef99d43e3260`; directorio `data/` ignorado | Importado por la web del sitio |
 
-Los dos archivos p5.js están presentes en esta copia y coinciden con los blobs upstream; no se pudieron forzar al índice porque `.git/index` es de solo lectura en esta sesión. El [comando de incorporación](hermes-vendor-baseline.md) está anotado para ejecutarlo en una sesión con permiso sobre `.git`. El instalador comprueba solo archivos necesarios para el runtime; no certifica por sí mismo el árbol completo.
+Los dos archivos p5.js están presentes y rastreados junto con los otros tres archivos de la tabla. El instalador comprueba solo archivos necesarios para el runtime; no certifica por sí mismo el árbol completo.
 
 ## Mapa del código y dependencias internas
 

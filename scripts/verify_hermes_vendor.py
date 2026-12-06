@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -44,6 +45,48 @@ def _read_json(url: str) -> dict[str, Any]:
 def _git_blob_sha1(data: bytes) -> str:
     header = f"blob {len(data)}\0".encode("ascii")
     return hashlib.sha1(header + data).hexdigest()
+
+
+def _checkout_eol_attributes(paths: list[str]) -> dict[str, str]:
+    """Read Git's effective EOL attribute for vendored paths in one call."""
+    if not paths:
+        return {}
+    path_input = b"".join(os.fsencode(f"engine/{path}") + b"\0" for path in paths)
+    try:
+        result = subprocess.run(
+            ["git", "check-attr", "-z", "--stdin", "eol"],
+            cwd=ROOT,
+            input=path_input,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise VerificationError(f"cannot read Git EOL attributes: {exc}") from exc
+
+    fields = result.stdout.split(b"\0")
+    if fields and fields[-1] == b"":
+        fields.pop()
+    if len(fields) % 3:
+        raise VerificationError("Git returned malformed EOL attributes")
+
+    attributes: dict[str, str] = {}
+    for path, attribute, value in zip(fields[0::3], fields[1::3], fields[2::3]):
+        if attribute != b"eol":
+            raise VerificationError("Git returned an unexpected attribute")
+        decoded_path = os.fsdecode(path)
+        if not decoded_path.startswith("engine/"):
+            raise VerificationError("Git returned an unexpected path for EOL lookup")
+        attributes[decoded_path.removeprefix("engine/")] = value.decode("ascii")
+    return attributes
+
+
+def _normalize_checkout_eol(content: bytes, eol: str | None) -> bytes:
+    """Convert checkout CRLF to Git's canonical LF only when attributes require it."""
+    if eol in {"crlf", "lf"}:
+        return content.replace(b"\r\n", b"\n")
+    return content
 
 
 def _is_excluded(path: str, exclusions: list[str]) -> bool:
@@ -147,11 +190,16 @@ def verify() -> dict[str, int | str]:
     actual_paths = set(local)
     missing = sorted(expected_paths - actual_paths)
     extra = sorted(actual_paths - expected_paths)
-    mismatched: list[str] = []
+    comparable_paths = sorted(expected_paths & actual_paths)
+    eol_attributes = _checkout_eol_attributes(comparable_paths)
+    content_mismatches: list[str] = []
+    mode_mismatches: list[str] = []
+    checkout_eol_normalized_files = 0
     checked_bytes = 0
-    for path in sorted(expected_paths & actual_paths):
+    for path in comparable_paths:
         local_path = local[path]
-        if local_path.is_symlink():
+        is_symlink = local_path.is_symlink()
+        if is_symlink:
             content = os.readlink(local_path).encode("utf-8")
             mode = "120000"
         else:
@@ -159,20 +207,31 @@ def verify() -> dict[str, int | str]:
             mode = "100755" if local_path.stat().st_mode & 0o111 else "100644"
         checked_bytes += len(content)
         upstream_entry = upstream[path]
-        if _git_blob_sha1(content) != upstream_entry.get(
-            "sha"
-        ) or mode != upstream_entry.get("mode"):
-            mismatched.append(path)
+        if _git_blob_sha1(content) != upstream_entry.get("sha"):
+            eol = None if is_symlink else eol_attributes.get(path)
+            normalized = _normalize_checkout_eol(content, eol)
+            if normalized != content and _git_blob_sha1(
+                normalized
+            ) == upstream_entry.get("sha"):
+                checkout_eol_normalized_files += 1
+            else:
+                content_mismatches.append(path)
+        if mode != upstream_entry.get("mode"):
+            mode_mismatches.append(path)
 
-    if missing or extra or mismatched:
+    if missing or extra or content_mismatches or mode_mismatches:
         problems = []
         if missing:
             problems.append(f"missing ({len(missing)}): {', '.join(missing[:10])}")
         if extra:
             problems.append(f"extra ({len(extra)}): {', '.join(extra[:10])}")
-        if mismatched:
+        if content_mismatches:
             problems.append(
-                f"content or mode mismatch ({len(mismatched)}): {', '.join(mismatched[:10])}"
+                f"content mismatch ({len(content_mismatches)}): {', '.join(content_mismatches[:10])}"
+            )
+        if mode_mismatches:
+            problems.append(
+                f"mode mismatch ({len(mode_mismatches)}): {', '.join(mode_mismatches[:10])}"
             )
         raise VerificationError("; ".join(problems))
 
@@ -189,6 +248,7 @@ def verify() -> dict[str, int | str]:
         "tree": manifest["tree"],
         "verified_files": len(expected_paths),
         "verified_bytes": checked_bytes,
+        "checkout_eol_normalized_files": checkout_eol_normalized_files,
         "excluded_upstream_files": len(upstream) - len(expected_paths),
         "result": "PASS",
     }
