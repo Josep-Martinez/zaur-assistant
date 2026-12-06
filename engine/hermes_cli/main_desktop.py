@@ -1696,6 +1696,10 @@ def _run_desktop_one_shot(args: argparse.Namespace, desktop_dir: Path, *, bundle
 
 def cmd_gui(args: argparse.Namespace):
     """Build and launch the native Electron desktop GUI."""
+    from hermes_cli.zaur_policy import refuse_locked_launcher
+
+    refuse_locked_launcher("hermes desktop")
+
     from hermes_cli.main import PROJECT_ROOT
     from hermes_cli.source_build import prepare_source_dependencies, source_build_env
     desktop_dir = PROJECT_ROOT / "apps" / "desktop"

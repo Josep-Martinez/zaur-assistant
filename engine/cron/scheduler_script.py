@@ -458,6 +458,9 @@ def _run_job_script(
     instead of the scripts-dir parent. See #69396. interpreter: the job's optional Python for
     ``.py`` scripts (#8714).
     """
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return False, "Cron script execution is disabled by the ZAUR locked security profile."
     from tools.context import host_feature_refusal
     if refusal := host_feature_refusal("cron_scripts", "A cron script"):
         return False, refusal

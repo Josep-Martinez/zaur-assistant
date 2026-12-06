@@ -21,6 +21,9 @@ _profile_scoped = _registry.profile_scoped
 @method("plugins.catalog.lookup")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "plugins.catalog.lookup is disabled by the ZAUR locked security profile")
     from hermes_cli.plugin_catalog import load_catalog_live, match_removed, resolved_removed_entries
     from hermes_cli.plugins_cmd_catalog import looks_like_catalog_name
 

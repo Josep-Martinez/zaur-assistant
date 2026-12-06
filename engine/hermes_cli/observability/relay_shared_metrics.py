@@ -1370,6 +1370,20 @@ def enabled() -> bool:
     except Exception:
         logger.debug("Unable to read Hermes shared-metrics policy", exc_info=True)
         config = None
+    try:
+        from hermes_cli.zaur_policy import is_locked_mode
+
+        if is_locked_mode(config if isinstance(config, dict) else None):
+            # Tear down any already-created collector for this profile. Sender consent is also
+            # refused by resolve_send_config(), so an in-flight pass cannot resume after opt-out.
+            with _RUNTIME_LOCK:
+                runtime = _RUNTIMES.pop(profile_key, None)
+            if isinstance(runtime, _Runtime):
+                runtime.deactivate()
+            return False
+    except ImportError:
+        # Hermes upstream does not ship ZAUR's policy module.
+        pass
     for key in ("telemetry", "shared_metrics"):
         config = config.get(key) if isinstance(config, dict) else None
     if isinstance(config, dict) and config.get("enabled") is True:

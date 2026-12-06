@@ -139,6 +139,32 @@ def test_chat_offer_asks_an_undecided_profile_once(monkeypatch):
     assert consent.consent_state(read_raw_config()) == {"enabled": True, "send": True, "decided": True, "reask": False}
 
 
+def test_zaur_locked_profile_never_offers_shared_metrics_consent(monkeypatch):
+    from hermes_cli.observability import shared_metrics_consent as consent
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur-config.yaml")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    monkeypatch.setattr("hermes_cli.curses_ui.curses_radiolist",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected consent prompt")))
+    monkeypatch.delenv("HERMES_DESKTOP", raising=False)
+    monkeypatch.delenv("HERMES_NONINTERACTIVE", raising=False)
+
+    consent.offer_consent_before_chat(argparse.Namespace())
+
+
+def test_zaur_locked_setup_cannot_enable_shared_metrics(monkeypatch):
+    from hermes_cli.setup import setup_telemetry
+
+    monkeypatch.setattr("hermes_cli.setup.prompt_yes_no",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected telemetry prompt")))
+    config = {"zaur": {"security_profile": "locked-v1"}}
+
+    setup_telemetry(config)
+
+    assert "telemetry" not in config
+
+
 def test_offer_drops_keys_typed_before_it_appeared(monkeypatch):
     """An Enter typed while Hermes booted answered "No thanks" before the offer was on screen."""
     from hermes_cli.observability import shared_metrics_consent as consent

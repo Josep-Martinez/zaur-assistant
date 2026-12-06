@@ -626,6 +626,42 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         if manifests:
             logger.info("Plugin discovery complete: %d found, %d enabled", len(self._plugins),
                         sum(1 for p in self._plugins.values() if p.enabled))
+            from hermes_cli.zaur_policy import is_locked_mode
+            if is_locked_mode():
+                # Names, paths, hook bodies and tool schemas can contain operator data. Emit only
+                # stage counts grouped by source/kind. module_refs covers manager-held module objects,
+                # initialized means register() completed successfully, and active counts records with
+                # registered tools/hooks/middleware/commands. This is not a full import trace or OS sandbox.
+                groups: dict[tuple[str, str], list[LoadedPlugin]] = {}
+                for plugin in self._plugins.values():
+                    key = (plugin.manifest.source, plugin.manifest.kind)
+                    groups.setdefault(key, []).append(plugin)
+                for (source, kind), plugins in sorted(groups.items()):
+                    from hermes_cli.plugins_discovery import zaur_locked_manifest_allowed
+
+                    active = lambda plugin: bool(
+                        plugin.tools_registered or plugin.hooks_registered
+                        or plugin.middleware_registered or plugin.commands_registered
+                    )
+                    logger.info(
+                        "ZAUR plugin runtime audit source=%s kind=%s records=%d policy_allowed=%d "
+                        "module_refs=%d initialized=%d deferred=%d active_registration_plugins=%d "
+                        "registered_tools=%d registered_hooks=%d registered_middleware=%d "
+                        "registered_commands=%d load_failures=%d",
+                        source,
+                        kind,
+                        len(plugins),
+                        sum(zaur_locked_manifest_allowed(plugin.manifest) for plugin in plugins),
+                        sum(plugin.module is not None for plugin in plugins),
+                        sum(plugin.enabled and not plugin.deferred and not plugin.load_failed for plugin in plugins),
+                        sum(plugin.deferred for plugin in plugins),
+                        sum(active(plugin) for plugin in plugins),
+                        sum(len(plugin.tools_registered) for plugin in plugins),
+                        sum(len(plugin.hooks_registered) for plugin in plugins),
+                        sum(len(plugin.middleware_registered) for plugin in plugins),
+                        sum(len(plugin.commands_registered) for plugin in plugins),
+                        sum(plugin.load_failed for plugin in plugins),
+                    )
 
     def _gate_manifest(
         self, manifest: PluginManifest, disabled: set[str], enabled: Optional[set[str]],

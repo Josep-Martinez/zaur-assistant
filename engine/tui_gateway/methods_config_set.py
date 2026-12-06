@@ -589,6 +589,9 @@ _SESSION_SCOPED_KEYS = frozenset({"model", "fast", "yolo", "reasoning"})
 @method("config.set")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "config.set is disabled by the ZAUR locked security profile")
     key, value = params.get("key", ""), params.get("value", "")
     session = _sessions.get(params.get("session_id", ""))
     if session is None and params.get("session_id") and key in _SESSION_SCOPED_KEYS \

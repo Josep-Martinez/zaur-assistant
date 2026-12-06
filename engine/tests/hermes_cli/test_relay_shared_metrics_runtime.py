@@ -3038,3 +3038,13 @@ def test_finite_cli_runs_report_their_own_entrypoint(direct_runtime, tmp_path, m
         ("background", "cli", "1"), ("interactive", "cli", "1"), ("interactive", "desktop", "1"),
         ("one_shot", "cli", "1"),
     ]
+
+
+def test_zaur_locked_profile_disables_collection_after_a_migrated_opt_in(monkeypatch):
+    monkeypatch.setattr(relay_runtime, "current_profile_key", lambda: "zaur-telemetry-lock-test")
+    monkeypatch.setattr(relay_shared_metrics, "_raw_config", lambda: {
+        "zaur": {"security_profile": "locked-v1"},
+        "telemetry": {"shared_metrics": {"enabled": True, "send": True}},
+    })
+
+    assert relay_shared_metrics.enabled() is False

@@ -101,6 +101,58 @@ async def test_creation_preserves_advertised_cwd_model_and_toolsets(monkeypatch,
 
 
 @pytest.mark.asyncio
+async def test_locked_chat_sends_only_a_fresh_source_and_request_id(monkeypatch, tmp_path):
+    from contextlib import asynccontextmanager
+    from hermes_cli import gateway_chat
+    from hermes_cli.gateway_chat_view import GatewayChatView
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    for name in gateway_chat._ENV_LAUNCH_FLAGS:
+        monkeypatch.delenv(name[1], raising=False)
+    calls = []
+
+    class Peer:
+        async def rpc(self, method, **params):
+            calls.append((method, params))
+            if method == "runtime.describe":
+                return {"session_create": {"sources": ["cli", "oneshot"], "parameters": [
+                    "cwd", "model", "provider", "base_url", "toolsets", "skills", "client_env",
+                    "request_id", "source"]}}
+            return {"stored_session_id": "stored"}
+
+    @asynccontextmanager
+    async def connected():
+        yield Peer()
+
+    async def rendered(self, query, *, oneshot):
+        return 0
+
+    monkeypatch.setattr(gateway_chat, "connect_gateway", connected)
+    monkeypatch.setattr(GatewayChatView, "run", rendered)
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(query="synthetic prompt", quiet=True)
+    assert await gateway_chat.run_gateway_chat(args) == 0
+    create = calls[1][1]
+    assert set(create) == {"source", "request_id"}
+    assert create["source"] == "oneshot"
+
+
+@pytest.mark.asyncio
+async def test_locked_chat_rejects_route_overrides_and_inherited_bypass_before_connect(monkeypatch):
+    from hermes_cli import gateway_chat
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    connected = []
+    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda: connected.append(True))
+    with pytest.raises(gateway_chat.GatewayClientError, match="model"):
+        await gateway_chat.run_gateway_chat(argparse.Namespace(query="q", quiet=True, model="remote"))
+    monkeypatch.setenv("HERMES_YOLO_MODE", "1")
+    with pytest.raises(gateway_chat.GatewayClientError, match="yolo"):
+        await gateway_chat.run_gateway_chat(argparse.Namespace(query="q", quiet=True))
+    assert connected == []
+
+
+@pytest.mark.asyncio
 async def test_finite_runs_create_oneshot_sessions_and_explicit_source_wins(monkeypatch, tmp_path):
     """Finite ``-q``/``-z`` runs are stored as ``oneshot`` (kept out of human pickers); ``--source``
     always wins, and a gateway that does not advertise ``oneshot`` still gets a plain ``cli`` run."""

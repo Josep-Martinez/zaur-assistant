@@ -36,6 +36,7 @@
       "git_blob_sha1": "7c8a8580f5da2150e1de8ae294cbef99d43e3260"
     }
   ],
+  "local_deltas": [],
   "verified_on": "2026-12-06",
-  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
+  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. Intentional local modifications and additions must appear in local_deltas with the pinned upstream blob ID when applicable, the exact local SHA-256 and Git mode, and a reason. The verifier rejects unlisted changes, stale hashes or modes, and deletions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
 }

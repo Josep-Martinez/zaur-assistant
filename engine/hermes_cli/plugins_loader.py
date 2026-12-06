@@ -24,7 +24,11 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, 
 
 from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
 from registration_lifecycle import replacement_coordinator
-from hermes_cli.plugins_discovery import ENTRY_POINTS_GROUP, _select_entry_point_group
+from hermes_cli.plugins_discovery import (
+    ENTRY_POINTS_GROUP,
+    _select_entry_point_group,
+    zaur_locked_manifest_allowed,
+)
 from hermes_cli.plugins_manifest import PluginManifest, manifest_key, portable_mcp_server_name, validate_config_schema
 from hermes_cli.plugins_state import _plugin_settings_entry
 
@@ -386,6 +390,13 @@ class PluginLoaderMixin:
         ``hermes plugins list`` until then."""
         from hermes_cli.plugins import LoadedPlugin
         lookup_key = manifest_key(manifest)
+        if not zaur_locked_manifest_allowed(manifest):
+            self._plugins[lookup_key] = LoadedPlugin(
+                manifest=manifest,
+                enabled=False,
+                error="blocked by ZAUR locked policy — identity is not explicitly allowed",
+            )
+            return
         loaded = LoadedPlugin(manifest=manifest, enabled=True, deferred=True)
         self._plugins[lookup_key] = loaded
         if not self._lease_deferred_platform(manifest, lookup_key):
@@ -478,6 +489,10 @@ class PluginLoaderMixin:
         the field is untouched and stays fully deferred.
         """
         from hermes_cli.plugins import PluginContext, _PLUGINS_DEBUG
+        if not zaur_locked_manifest_allowed(manifest):
+            loaded.enabled = False
+            loaded.error = "blocked by ZAUR locked policy — identity is not explicitly allowed"
+            return
         if not manifest.provides_tools:
             return
         lookup_key = manifest_key(manifest)
@@ -610,6 +625,12 @@ class PluginLoaderMixin:
         from hermes_cli.plugins import LoadedPlugin, PluginContext, _PLUGINS_DEBUG
         loaded = LoadedPlugin(manifest=manifest)
         plugin_key = manifest_key(manifest)
+        if not zaur_locked_manifest_allowed(manifest):
+            loaded.enabled = False
+            loaded.error = "blocked by ZAUR locked policy — identity is not explicitly allowed"
+            self._plugins[plugin_key] = loaded
+            logger.debug("Refusing plugin import under ZAUR locked policy: %s", plugin_key)
+            return
         logger.debug(
             "Loading plugin '%s' (source=%s, kind=%s, path=%s)",
             plugin_key, manifest.source, manifest.kind, manifest.path,

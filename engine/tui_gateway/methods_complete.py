@@ -321,6 +321,9 @@ def _model_skew_err(rid) -> dict | None:
 @_profile_scoped
 @_catch(5033)
 def _(rid, params: dict) -> dict:
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "model.options is disabled by the ZAUR locked security profile")
     skew = _model_skew_err(rid)
     if skew is not None:
         return skew
@@ -337,6 +340,9 @@ def _(rid, params: dict) -> dict:
 @_catch(5034)
 def _(rid, params: dict) -> dict:
     """Save an API key for ``slug``; return its refreshed provider row (model.options shape + ``authenticated``)."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "model.save_key is disabled by the ZAUR locked security profile")
     skew = _model_skew_err(rid)
     if skew is not None:
         return skew
@@ -386,6 +392,9 @@ def _(rid, params: dict) -> dict:
 @_catch(5035)
 def _(rid, params: dict) -> dict:
     """Remove all credentials (env keys AND OAuth/pool state) for provider ``slug``."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "model.disconnect is disabled by the ZAUR locked security profile")
     from hermes_cli import managed_scope
     from hermes_cli.auth import PROVIDER_REGISTRY, clear_provider_auth
     from hermes_cli.config import env_write_refusal, load_env

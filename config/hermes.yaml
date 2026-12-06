@@ -1,5 +1,9 @@
 # Configuration shared by Docker development and native Linux.
 # Values that change by environment arrive through the service environment.
+zaur:
+  # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.
+  security_profile: locked-v1
+
 model:
   provider: custom
   default: "${ZAUR_MODEL_NAME}"
@@ -35,6 +39,10 @@ agent:
     - discord
     - discord_admin
 
+# The v1 chat transport is text only; all model toolsets stay unavailable.
+platform_toolsets:
+  cli: []
+
 security:
   allow_lazy_installs: false
 
@@ -64,3 +72,12 @@ skills:
 
 memory:
   write_approval: true
+
+# A migrated profile cannot silently turn approvals off; the runtime enforces this too.
+approvals:
+  mode: manual
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false

@@ -1,0 +1,241 @@
+"""Small, fail-closed policy switches used by the ZAUR integration.
+
+The upstream Hermes runtime remains unchanged when no ZAUR locked profile is active. Importing
+this module is cheap; the configuration loader is imported only when a policy check runs.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from collections.abc import Mapping
+from ipaddress import ip_address
+from typing import Any
+from urllib.parse import urlsplit
+
+
+LOCKED_PROFILE = "locked-v1"
+
+# These are informational or stop controls with no tool, connector, configuration, or host-write
+# effect. ZAUR surfaces use this exact allowlist in addition to hiding unsupported commands.
+LOCKED_SLASH_COMMANDS = frozenset({"help", "status", "context", "version", "whoami", "stop"})
+
+# The only remote turn entry under locked-v1 is a fresh, local CLI/one-shot session. Creation
+# options come from the server's config, never from a renderer, shell environment, or RPC caller.
+_LOCKED_CREATE_FIELDS = frozenset({"request_id", "source"})
+_LOCKED_INTERNAL_CREATE_FIELDS = frozenset({"ignore_rules", "toolsets"})
+_LOCKED_CREATE_SOURCES = frozenset({"cli", "oneshot"})
+
+_LOCKED_RPC_METHODS = frozenset({
+    # Chat and transport lifecycle.
+    "ping", "gateway.capabilities", "client.capabilities", "client.activity",
+    "prompt.submit", "prompt.receipt", "prompt.cancel", "prompt.resolve_unknown",
+    "approval.pending", "approval.respond", "clarify.respond", "clarify.lock",
+    # Session read, navigation and preservation.
+    "runtime.describe", "session.create", "session.branch_stored", "session.list", "session.most_recent",
+    "session.active_list", "session.info", "session.title",
+    "session.archive", "session.set_hidden", "session.events.since", "session.events.stats",
+    "session.usage", "session.context_breakdown", "session.stats", "session.account_usage",
+    "session.history", "session.status", "session.export", "session.close", "session.detach",
+    "session.interrupt", "session.steer", "session.redirect", "session.undo", "message.react",
+    "session.foreign.list", "session.foreign.preview", "session.control.read",
+    # Read-only capabilities that do not enumerate disabled commands or host paths.
+    "plugins.list", "tools.show", "i18n.languages",
+    "i18n.catalog", "setup.status",
+})
+
+_LOCKED_RPC_DENY = frozenset({
+    "session.delete", "session.prune", "session.workspace.move", "session.cwd.set",
+    "session.automation", "session.control", "session.foreign.import", "shell.exec",
+    "complete.path", "llm.oneshot", "cron.submit", "cron.recover", "cron.cancel",
+    "a2a.forward", "kanban.run",
+})
+
+_LOCKED_SESSION_MUTATIONS = frozenset({
+    "rename", "archive", "sidebar", "branch", "rewind", "reset", "compress",
+})
+
+
+def refuse_locked_launcher(operation: str) -> None:
+    """Stop a launcher that exposes an interactive host or administrative surface in locked mode."""
+    if is_locked_mode():
+        print(
+            f"ZAUR locked security profile: {operation} is disabled.",
+            file=sys.stderr,
+        )
+        raise SystemExit(78)
+
+
+def _runtime_identifies_zaur() -> bool:
+    """Whether an installed/runtime launcher has explicitly identified itself as ZAUR."""
+    return any(os.environ.get(key, "").strip() for key in (
+        "ZAUR_CONFIG_FILE",
+        "ZAUR_DEFAULT_CONFIG_FILE",
+    ))
+
+
+def _read_config(config: dict[str, Any] | None) -> tuple[Mapping[str, Any] | None, bool]:
+    """Return ``(config, failed)``; import/load lazily so plain Hermes does not pay for this module."""
+    if config is not None:
+        return (config, False) if isinstance(config, Mapping) else (None, True)
+    try:
+        from hermes_cli.config import load_config
+
+        loaded = load_config()
+    except (Exception, SystemExit):
+        return None, True
+    return (loaded, False) if isinstance(loaded, Mapping) else (None, True)
+
+
+def is_locked_mode(config: dict | None = None) -> bool:
+    """Return whether the active profile or ZAUR launcher identifies the locked policy.
+
+    Configuration is loaded only on demand. The exact profile key opts an ordinary Hermes runtime
+    into locked mode. ZAUR launchers identify themselves with ``ZAUR_CONFIG_FILE`` or
+    ``ZAUR_DEFAULT_CONFIG_FILE`` and stay locked even if their profile key is missing or malformed.
+    A normal Hermes install with a broken/missing config keeps its upstream behavior.
+    """
+    # Launcher identity is authoritative: removing or corrupting the profile key must not turn a
+    # ZAUR runtime back into the more permissive upstream mode. The managed config audit separately
+    # requires the explicit key as a deployment invariant.
+    if _runtime_identifies_zaur():
+        return True
+    resolved, failed = _read_config(config)
+    if failed or resolved is None:
+        return False
+    zaur = resolved.get("zaur")
+    return isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE
+
+
+def plugin_is_allowed(name: str, config: dict | None = None) -> bool:
+    """Apply ZAUR's exact plugin allowlist while leaving upstream plugin policy untouched otherwise.
+
+    In locked mode, ``plugins.enabled`` must contain the exact plugin identity. An exact identity in
+    ``plugins.disabled`` always wins. A broken config on a ZAUR-identified runtime denies loading.
+    """
+    runtime_zaur = _runtime_identifies_zaur()
+    resolved, failed = _read_config(config)
+    if failed or resolved is None:
+        return not runtime_zaur
+    zaur = resolved.get("zaur")
+    locked = runtime_zaur or (isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE)
+    if not locked:
+        return True
+    if not isinstance(name, str) or not name:
+        return False
+    plugins = resolved.get("plugins")
+    if not isinstance(plugins, Mapping):
+        return False
+    enabled = plugins.get("enabled")
+    disabled = plugins.get("disabled", [])
+    if (not isinstance(enabled, list) or not all(isinstance(item, str) for item in enabled)
+            or not isinstance(disabled, list) or not all(isinstance(item, str) for item in disabled)):
+        return False
+    return name not in disabled and name in enabled
+
+
+def is_slash_command_allowed(name: str, config: dict | None = None) -> bool:
+    """Return whether a slash command can execute under the locked ZAUR profile."""
+    if not is_locked_mode(config):
+        return True
+    return isinstance(name, str) and name.strip().lstrip("/").lower() in LOCKED_SLASH_COMMANDS
+
+
+def locked_session_create_problem(params: Any, *, internal: bool = False) -> str | None:
+    """Explain why a session.create request is outside the locked-v1 chat contract.
+
+    ``internal`` is only for the gateway's deterministic policy builder, which adds the safe
+    ``ignore_rules`` and empty ``toolsets`` values after validating the wire request.
+    """
+    if not isinstance(params, Mapping):
+        return "creation parameters must be an object"
+    allowed = _LOCKED_CREATE_FIELDS | (_LOCKED_INTERNAL_CREATE_FIELDS if internal else frozenset())
+    unknown = sorted(set(params) - allowed)
+    if unknown:
+        return f"creation field {unknown[0]!r} is disabled"
+    source = params.get("source", "cli")
+    if not isinstance(source, str) or source not in _LOCKED_CREATE_SOURCES:
+        return "only local cli/oneshot sessions are enabled"
+    request_id = params.get("request_id")
+    if request_id is not None and (not isinstance(request_id, str) or not request_id or len(request_id) > 256):
+        return "request_id must be a non-empty string of at most 256 characters"
+    if internal:
+        if "ignore_rules" in params and params["ignore_rules"] is not True:
+            return "ignore_rules is fixed on for locked sessions"
+        if "toolsets" in params and params["toolsets"] != []:
+            return "locked sessions cannot enable toolsets"
+    return None
+
+
+def locked_local_model_config_problem(config: Any) -> str | None:
+    """Require the live ZAUR route to remain explicit, credential-free, and loopback-only."""
+    if not isinstance(config, Mapping):
+        return "configuration is not an object"
+    model = config.get("model")
+    if not isinstance(model, Mapping):
+        return "model configuration is missing"
+    if str(model.get("provider") or "").strip().lower() != "custom":
+        return "model.provider must be custom"
+    if not isinstance(model.get("default"), str) or not model["default"].strip():
+        return "model.default must name a local model"
+    for key in ("api_key", "api_key_from", "key_env", "api_key_env"):
+        if model.get(key):
+            return f"model.{key} is not permitted"
+    raw_url = model.get("base_url")
+    if not isinstance(raw_url, str) or not raw_url.strip():
+        return "model.base_url is missing"
+    parsed = None
+    try:
+        parsed = urlsplit(raw_url.strip())
+        address = ip_address(parsed.hostname or "")
+        local = address.is_loopback
+        port = parsed.port
+    except (ValueError, TypeError):
+        local, port = False, None
+    if (parsed is None or parsed.scheme != "http" or not local or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or port != 11434):
+        return "model.base_url must use the loopback Ollama endpoint on port 11434"
+    if config.get("fallback_providers") != []:
+        return "fallback_providers must be explicitly empty"
+    plugins = config.get("plugins")
+    if not isinstance(plugins, Mapping) or plugins.get("enabled") != []:
+        return "plugins.enabled must be explicitly empty"
+    if config.get("mcp_servers") != {}:
+        return "mcp_servers must be explicitly empty"
+    return None
+
+
+def is_rpc_method_allowed(name: str, params: dict | None = None, config: dict | None = None) -> bool:
+    """Apply a deny-by-default method policy to both JSON-RPC transports in locked mode.
+
+    Session persistence/navigation and the primary chat admission path stay usable. Host access,
+    extension/provider setup, external catalogs/connectors, scheduling, and autonomous control are
+    absent from the allowlist so a renderer cannot reach them by calling a hidden RPC directly.
+    """
+    if not is_locked_mode(config):
+        return True
+    if not isinstance(name, str) or name in _LOCKED_RPC_DENY:
+        return False
+    if not isinstance(params, dict):
+        if name == "session.create":
+            return False
+        params = {}
+    if name == "session.create":
+        return locked_session_create_problem(params) is None
+    if name == "session.resume":
+        return (set(params) <= {"session_id", "omit_messages", "display_projection"}
+                and isinstance(params.get("session_id"), str) and bool(params["session_id"]))
+    if name == "session.branch_stored":
+        return False
+    if name in {"command.dispatch", "slash.exec"}:
+        command = params.get("name") or params.get("command") or ""
+        return is_slash_command_allowed(str(command), config)
+    if name == "session.mutate":
+        return str(params.get("operation") or "") in _LOCKED_SESSION_MUTATIONS
+    if name in {"cron.manage", "plugins.manage", "skills.manage"}:
+        return str(params.get("action") or "list").strip().lower() == "list"
+    if name.startswith("mcp.servers."):
+        return name.rsplit(".", 1)[-1] in {"list", "status"}
+    # No general permission for session-prefixed methods: new methods must be reviewed before they
+    # are exposed in locked mode. Exact session operations above remain available.
+    return name in _LOCKED_RPC_METHODS

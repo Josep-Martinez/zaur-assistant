@@ -38,6 +38,32 @@
 
 **Bloqueo de dependencias:** la etapa upstream `python-deps` conserva `[all]` (`cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web`, `youtube`); `--skip-browser`/`--skip-computer-use` solo excluyen Chromium/CUA. Hermes se instaló dentro de las imágenes Docker, pero no se midieron tamaño/footprint de paquetes. No sustituir por extras reducidos hasta mapear imports dinámicos y pasar regresiones.
 
+## Fase 1B — Simplificación del motor y puertas de ejecución
+
+**Estado:** activa, con cambios de código en curso. El modelo elegido para la siguiente prueba es `qwen3.5:4b`; el id se suministra por configuración/entorno, no se descarga. `config/hermes.yaml` declara el perfil `zaur.security_profile: locked-v1` y el verificador de configuración lo exige.
+
+### Cambios de esta fase
+
+- Auditar y cerrar en backend comandos slash y RPC de ejecución, instalación de extensiones, cron con scripts y hooks ejecutables; preservar conversación, sesiones, aprobaciones y memoria local.
+- Hacer que `plugins.enabled: []` deniegue realmente carga e importación de plugins bundled y providers no autorizados. Se permite solo el provider `custom` requerido por el endpoint local configurado; no se añade a la lista de plugins.
+- Resolver el papel de cada interfaz: la Webapp de navegador de `apps/desktop` es la mejor referencia y fuente de componentes presentacionales; `engine/web` es un Dashboard distinto, con chat PTY y administración amplia. No activar ninguna como aplicación ZAUR. La Webapp actual necesita una nueva API con allowlist server-side; Electron queda fuera de ejecución/build de ZAUR.
+- Inventariar tamaño, dependencias, licencias y rutas dinámicas antes de podar. Los locks contienen 338 dependencias Python, 1.211 entradas PNPM y 1.435 entradas npm; hay licencias sin declarar y fonts/assets por resolver. No se han retirado dependencias todavía porque Hermes instala el extra `[all]` y el descubrimiento dinámico requiere regresiones.
+
+### Criterios de salida
+
+1. Las pruebas negativas llaman a los puntos reales de despacho/carga y confirman que no hay efecto, proceso, import o registro no autorizado.
+2. Se distingue en una ejecución real qué plugins se descubren, importan, inicializan y registran; `hermes plugins list` por sí solo no cuenta como traza.
+3. Las pruebas de regresión existentes pasan y el informe anota qué pruebas no pueden ejecutarse en el sandbox y por qué.
+4. Se documenta qué fuente visual de Desktop/Webapp puede reaprovecharse y qué API nueva hará falta; no se expone el Webapp ni el Dashboard actuales.
+5. Se compara el footprint antes/después. Si la poda de dependencias o interfaces no puede justificarse con dependencias dinámicas y pruebas, se registra como pendiente con el riesgo concreto.
+6. El inventario de licencias separa código Hermes, dependencias instaladas, lockfiles, fuentes, marcas y assets; el SBOM de locks no se presenta como SBOM de distribución.
+
+**Pendiente bloqueante para dar 1B por completada:** ejecutar las nuevas regresiones en la terminal nativa o CI, inspeccionar import/registro efectivo con el perfil locked, y decidir/validar una poda segura del payload instalado. Los análisis estáticos y los mocks no prueban confinamiento del proceso.
+
+## Fase 1C — Prueba integrada con Ollama local
+
+Solo se declara completada cuando Hermes genera una respuesta por el endpoint local de Ollama usando `qwen3.5:4b` ya instalado, sin fallback ni otro proveedor. La inferencia directa con Ollama ya pasó, pero Hermes→relay→Ollama no: el relay Docker no llega al listener de macOS en loopback. Resolverlo no permite ampliar el bind a LAN, `0.0.0.0` ni añadir túneles; se debe usar una ruta de desarrollo local que conserve el límite loopback o dejarlo pendiente.
+
 ## Fase 2 — Confinamiento Linux y operación reproducible
 
 **Objetivo:** validar usuario de servicio, sistema de archivos y red en una instalación nativa Linux aislada.

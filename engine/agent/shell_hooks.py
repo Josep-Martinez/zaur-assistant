@@ -489,6 +489,10 @@ def _spawn(spec: ShellHookSpec, stdin_json: str) -> dict[str, Any]:
         result["error"] = error
         return result
 
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return failed("Shell hook execution is disabled by the ZAUR locked security profile.")
+
     try:
         argv = split_command_line(os.path.expanduser(spec.command))
     except ValueError as exc:

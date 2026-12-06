@@ -101,6 +101,44 @@ def _is_bundled(provider_dir: Path) -> bool:
     return _loader.is_direct_child(provider_dir, _MEMORY_PLUGINS_DIR)
 
 
+def _zaur_memory_provider_allowed(name: str, provider_dir: Optional[Path] = None) -> bool:
+    """Require every external memory-provider plugin to be named in ZAUR's plugin allowlist.
+
+    The memory-provider loader is intentionally separate from ``PluginManager``: ``memory.provider``
+    selects one provider, but in locked ZAUR that selection alone must not authorize plugin code.
+    Core memory uses the builtin store and never reaches this gate.
+    """
+    from hermes_cli.zaur_policy import is_locked_mode, plugin_is_allowed
+
+    try:
+        from hermes_cli.config import load_config
+
+        config = load_config()
+    except Exception:
+        config = None
+    if not is_locked_mode(config):
+        return True
+    if not isinstance(config, dict):
+        return False
+    plugins = config.get("plugins")
+    if not isinstance(plugins, dict):
+        return False
+    enabled = plugins.get("enabled")
+    disabled = plugins.get("disabled", [])
+    if (not isinstance(enabled, list) or not all(isinstance(item, str) for item in enabled)
+            or not isinstance(disabled, list) or not all(isinstance(item, str) for item in disabled)):
+        return False
+
+    identities = {name}
+    if provider_dir is not None:
+        from pm.plugins_state import plugin_spellings
+
+        identities.update(plugin_spellings(provider_dir, name))
+    if identities & set(disabled):
+        return False
+    return any(plugin_is_allowed(identity, config) for identity in identities if identity in enabled)
+
+
 def _module_name(provider_dir: Path, name: str) -> str:
     """``plugins.memory.<name>`` for bundled providers, else under the synthetic user namespace."""
     if _is_bundled(provider_dir):
@@ -262,6 +300,9 @@ def import_memory_provider_module(name: Optional[str] = None) -> bool:
     name = name or _get_active_memory_provider()
     if not name:
         return False
+    provider_dir = find_provider_dir(name)
+    if not _zaur_memory_provider_allowed(name, provider_dir):
+        return False
     from hermes_cli.plugin_isolation import ISOLATION_HOST, isolation_mode
     if isolation_mode() == ISOLATION_HOST and not _is_bundled(find_provider_dir(name) or Path("/")):
         return False  # third-party code runs in the plugin host; nothing to warm in this process
@@ -290,6 +331,8 @@ def _load_package(provider_dir: Path, name: str):
     """Import the provider package at *provider_dir* under the module name the loader owns
     (``plugins.memory.<name>`` bundled, synthetic user namespace otherwise); None when refused,
     the package's own exception when it fails to import."""
+    if not _zaur_memory_provider_allowed(name, provider_dir):
+        return None
     return _loader.load_plugin_module(
         _module_name(provider_dir, name), provider_dir,
         parents=(__package__.rpartition(".")[0], __package__),
@@ -338,6 +381,8 @@ def _load_provider_from_entry_point(entry_point, *, register_skills: bool = True
     """Import a provider entry point and extract the MemoryProvider instance: an
     instance, a subclass, a module with ``register(ctx)``, a factory / ``register``
     callable, or a namespace holding a subclass — in that order."""
+    if not _zaur_memory_provider_allowed(entry_point.name):
+        return None
     from agent.memory_provider import MemoryProvider
 
     loaded = entry_point.load()
@@ -377,6 +422,8 @@ def _load_provider_from_dir(provider_dir: Path, *, register_skills: bool = True,
                             manager=None) -> Optional[MemoryProvider]:
     """Import a provider module; ``register(ctx)`` first, else a top-level subclass."""
     name = provider_dir.name
+    if not _zaur_memory_provider_allowed(name, provider_dir):
+        return None
     from hermes_cli.plugin_isolation import user_plugin_host
     host = None if _is_bundled(provider_dir) else (
         manager._plugin_host() if manager is not None else user_plugin_host())

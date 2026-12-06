@@ -1,5 +1,6 @@
 """Authenticated WS projection of the gateway authority; no TUI execution fallback."""
 import asyncio
+import json
 import logging
 import re
 from dataclasses import asdict
@@ -331,6 +332,11 @@ class AuthorityConnection:
     async def dispatch(self, request):
         from gateway.session_server_requests import is_response_frame
         if is_response_frame(request):
+            from hermes_cli.zaur_policy import is_locked_mode
+            if is_locked_mode():
+                # The locked runtime has no Hermes UI client. Never settle a pending
+                # server→client request (including sudo, secret, vault and preview) by id.
+                return None
             # A viewer answering one of the owner's server→client requests (the sudo prompt): a
             # response gets no reply (JSON-RPC), and only a viewer entitled to respond on that
             # session settles it.
@@ -343,6 +349,12 @@ class AuthorityConnection:
             # Every handler indexes params as a mapping; refuse the frame before ``.get``.
             return {'jsonrpc': '2.0', 'id': rid, 'error': {
                 'code': 4001, 'message': 'invalid_params', 'data': {'reason': 'invalid_params'}}}
+        from hermes_cli.zaur_policy import is_rpc_method_allowed
+        if not is_rpc_method_allowed(method, params):
+            exc = AuthorityRefusal('permission_denied', detail='disabled by the ZAUR locked security profile')
+            _log_refusal(getattr(self.actor, 'profile_id', None), method, exc)
+            return {'jsonrpc': '2.0', 'id': rid, 'error': {
+                'code': 4001, 'message': exc.reason, 'data': _refusal_data(exc)}}
         from gateway.drain_control import ws_method_refused_while_draining
         if self._operator is True and ws_method_refused_while_draining(getattr(self.authority, 'runner', None), method):
             # An interactive socket reaches a draining owner only in a restart's after-turn wait:
@@ -544,6 +556,12 @@ class AuthorityConnection:
         from gateway.session_local_title import resolve_titled_session, title_new_session
         from gateway.session_policy import BYPASS_FIELDS
         from gateway.session_runtime_workers import tracked_write
+        from hermes_cli.zaur_policy import is_locked_mode, locked_session_create_problem
+        if is_locked_mode():
+            if problem := locked_session_create_problem(params):
+                raise AuthorityRefusal('permission_denied', detail=problem)
+            if title is not None:
+                raise AuthorityRefusal('permission_denied', detail='session titles are disabled')
         store = authority_persistence(self.authority)
         # Bot Mode's forever-chat mint: born hidden from the sidebar. `follow_profile_config` stays in
         # the frozen request: the policy re-reads the profile's current route every turn.
@@ -845,6 +863,7 @@ class AuthorityConnection:
         return {**replay, 'open_requests': open_requests(stream, ref.session_id)}
 
     async def submit(self, ref, params):
+        self._require_locked_chat_session(ref)
         if self._voice_stop_replay(ref, params) or await self._typed_voice_stop(ref, params):
             self._record_voice_stop(ref, params)
             return {'voice_stopped': True}
@@ -912,6 +931,7 @@ class AuthorityConnection:
         """The admission a ``prompt.submit``-shaped request asks for (``prompt.replace_queued`` too)."""
         if ref.session_id not in self.subscriptions:
             raise AuthorityRefusal('permission_denied')
+        self._require_locked_chat_session(ref)
         forbidden = set(params) - {'session_id', 'text', 'submission_id', 'input_id', 'queued', 'attachments', 'finite', 'unattended',
                                    'surface', 'voice_context', 'interrupted', 'voice_turn', 'display_kind', 'title_preview',
                                    'turn_author', 'api_text', 'model_override', 'clarify_batch'}
@@ -932,6 +952,29 @@ class AuthorityConnection:
             # The owner stamps the turn with the connection's announced label; the wire cannot.
             payload['client'] = self.client
         return Submission(request_id, ref, payload, 'queue')
+
+    def _require_locked_chat_session(self, ref):
+        """Refuse legacy or migrated session receipts under ZAUR's local-only profile."""
+        from hermes_cli.zaur_policy import (
+            LOCKED_PROFILE, is_locked_mode, locked_local_model_config_problem,
+        )
+        if not is_locked_mode():
+            return
+        try:
+            receipt = authority_persistence(self.authority).bindings.receipt(ref.session_id)
+            from gateway.session_policy import restore_policy
+            policy = restore_policy(receipt.policy)
+            config = json.loads(policy.config_json)
+            request = json.loads(policy.request_json)
+        except Exception as exc:
+            raise AuthorityRefusal('permission_denied', detail='session policy is unavailable') from exc
+        if (policy.security_profile != LOCKED_PROFILE or policy.toolsets or not policy.ignore_rules
+                or policy.safe_mode or policy.ignore_user_config or policy.client_env_json is not None
+                or policy.skills_prompt is not None or request.get('yolo') is True
+                or request.get('accept_hooks') is True or request.get('editor') is not None
+                or request.get('source') not in {'cli', 'oneshot'}
+                or locked_local_model_config_problem(config) is not None):
+            raise AuthorityRefusal('permission_denied', detail='session was not created under locked-v1 policy')
 
     async def mutate(self, ref, params):
         from gateway.session_mutations import mutate_session

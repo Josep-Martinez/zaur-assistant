@@ -645,6 +645,10 @@ class GatewayInboundMixin(
         from hermes_cli.commands import resolve_command as _resolve_cmd_inner, retired_command_notice
         _evt_cmd = event.get_command()
         _cmd_def_inner = _resolve_cmd_inner(_evt_cmd) if _evt_cmd else None
+        from hermes_cli.zaur_policy import is_slash_command_allowed
+        _canonical = _cmd_def_inner.name if _cmd_def_inner else _evt_cmd
+        if _evt_cmd and not is_slash_command_allowed(_canonical or _evt_cmd):
+            return True, "Slash command disabled by the ZAUR locked security profile."
         if _cmd_def_inner is None and (retired := retired_command_notice(_evt_cmd)):
             return True, retired  # renamed: answered mid-run, never queued as the next turn
         if _cmd_def_inner:
@@ -923,6 +927,9 @@ class GatewayInboundMixin(
                     command = new_command
                     _cmd_def, canonical = _canon(command)
                     retired = None if _cmd_def else retired_command_notice(command)  # retired alias target
+        from hermes_cli.zaur_policy import is_slash_command_allowed
+        if command and not is_slash_command_allowed(canonical or command):
+            return True, "Slash command disabled by the ZAUR locked security profile.", command, canonical
         if retired:
             return True, retired, command, canonical
         if not (command and canonical and is_gateway_known_command(canonical)):

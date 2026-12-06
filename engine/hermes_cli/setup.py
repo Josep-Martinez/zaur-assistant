@@ -530,6 +530,11 @@ _SEND_CONSENT_EXPLAINER = (
 
 def setup_telemetry(config: dict):
     """Turn shared metrics on (collect and send to Nous) or off: one answer sets both keys."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode(config):
+        print_header("Shared Metrics")
+        print_info("Shared metrics are disabled by the ZAUR locked security profile.")
+        return
     print_header("Shared Metrics")
     _info("Shared metrics contain only bounded counters: activity, session length,",
           "outcomes, error classes (with a fixed-list reason when a memory write or",

@@ -38,6 +38,7 @@ def audit_config(path: Path) -> list[str]:
     text = path.read_text(encoding="utf-8")
     errors: list[str] = []
     for required in (
+        "security_profile: locked-v1",
         "provider: custom",
         'default: "${ZAUR_MODEL_NAME}"',
         'base_url: "${ZAUR_LLM_BASE_URL}"',
@@ -49,6 +50,12 @@ def audit_config(path: Path) -> list[str]:
     ):
         if required not in text:
             errors.append(f"required config entry is missing: {required}")
+
+    if re.search(
+        r"(?ms)^zaur:\n(?:  #[^\n]*\n)*  security_profile: locked-v1\s*$",
+        text,
+    ) is None:
+        errors.append("ZAUR security profile must be locked-v1")
 
     match = re.search(r"(?ms)^  disabled_toolsets:\n((?:^    - [a-z0-9_]+\n)+)", text)
     if not match:
@@ -93,10 +100,19 @@ def audit_config(path: Path) -> list[str]:
         errors.append("memory writes must require approval")
     if re.search(r"(?ms)^plugins:\n  enabled: \[\]\s*$", text) is None:
         errors.append("plugins must start disabled")
+    if re.search(r"(?ms)^platform_toolsets:\n  cli: \[\]\s*$", text) is None:
+        errors.append("the initial local CLI must have an explicit empty toolset")
+    if re.search(r"(?ms)^approvals:\n  mode: manual\s*$", text) is None:
+        errors.append("approvals must default to manual")
     if re.search(r"(?m)^mcp_servers: \{\}\s*$", text) is None:
         errors.append("ZAUR must not declare MCP servers in its initial profile")
     if re.search(r"(?ms)^webapp:\n  enabled: false\s*$", text) is None:
         errors.append("Hermes Webapp must be explicitly disabled")
+    if re.search(
+        r"(?ms)^telemetry:\n  shared_metrics:\n    enabled: false\n    send: false\s*$",
+        text,
+    ) is None:
+        errors.append("ZAUR shared metrics collection and sending must be explicitly disabled")
 
     if re.search(r"https?://(?!127\.0\.0\.1:11434/)", text):
         errors.append("unexpected network endpoint in Hermes config")

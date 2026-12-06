@@ -361,6 +361,10 @@ def _explain_refused_launch(target: Path, response: dict) -> int:
 
 
 def cmd_webapp(args) -> int:
+    from hermes_cli.zaur_policy import refuse_locked_launcher
+
+    refuse_locked_launcher("hermes webapp")
+
     from gateway.webapp_listener import webapp_settings
     from hermes_cli.webapp import WebappBuildError, packaged_webapp_dist
     from hermes_constants import get_hermes_home
