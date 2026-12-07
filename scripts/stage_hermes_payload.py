@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build and verify ZAUR's filtered, source-pinned Hermes runtime payload.
 
-The vendored tree under engine/ remains untouched. This script omits only the separately reviewed
-frontend trees and Node package manifests from the installation copy; it retains all Python and
-plugin/runtime source, including plugins/web/.
+The vendored tree under engine/ remains untouched. This script omits the separately reviewed
+frontend trees, source test suites, and Node package manifests from the installation copy; it
+retains all Python and plugin/runtime source, including plugins/web/.
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ MARKER_NAME = ".zaur-vendor.json"
 EXCLUDED_DIRECTORIES = (
     "apps/desktop",
     "apps/shared",
+    "tests",
+    "tests-js",
     "ui-tui",
     "web",
     "website",

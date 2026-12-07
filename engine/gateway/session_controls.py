@@ -330,6 +330,9 @@ class AuthorityConnection:
         return handlers
 
     async def dispatch(self, request):
+        if not isinstance(request, dict):
+            return {'jsonrpc': '2.0', 'id': None, 'error': {
+                'code': -32600, 'message': 'Invalid Request'}}
         from gateway.session_server_requests import is_response_frame
         if is_response_frame(request):
             from hermes_cli.zaur_policy import is_locked_mode
@@ -344,7 +347,12 @@ class AuthorityConnection:
             return None
         rid = request.get('id')
         method = request.get('method')
-        params = request.get('params') or {}
+        if not isinstance(method, str):
+            # JSON-RPC method names are strings. Reject malformed frames before policy checks,
+            # presence tracking, contract-map lookups, or handler dispatch can hash the value.
+            return {'jsonrpc': '2.0', 'id': rid, 'error': {
+                'code': -32600, 'message': 'Invalid Request'}}
+        params = request.get('params', {})
         if not isinstance(params, dict):
             # Every handler indexes params as a mapping; refuse the frame before ``.get``.
             return {'jsonrpc': '2.0', 'id': rid, 'error': {

@@ -41,6 +41,8 @@ class HermesRuntimePayloadTests(unittest.TestCase):
         self._write_source("hermes_cli/main.py", "print('runtime')\n", mode=0o751)
         self._write_source("plugins/web/ddgs/provider.py", "def register(): pass\n")
         self._write_source("plugins/example/plugin.py", "def register(): pass\n")
+        self._write_source("tests/test_example.py", "def test_fixture(): pass\n")
+        self._write_source("tests-js/example.test.ts", "test('fixture', () => {})\n")
         self._write_source("pm/__pycache__/stale.cpython-312.pyc", "stale cache\n")
         self._write_source(".pytest_cache/v/cache/nodeids", "[]\n")
 
@@ -51,6 +53,8 @@ class HermesRuntimePayloadTests(unittest.TestCase):
             "apps/desktop/package.json",
             "apps/desktop/electron/native-fixture/package.json",
             "apps/shared/package.json",
+            "tests/package.json",
+            "tests-js/package.json",
             "ui-tui/package.json",
             "web/package.json",
             "website/package.json",
@@ -111,7 +115,7 @@ class HermesRuntimePayloadTests(unittest.TestCase):
         before = self._source_snapshot()
         manifest = self._create_and_mark()
 
-        for excluded in ("apps/desktop", "apps/shared", "ui-tui", "web", "website"):
+        for excluded in ("apps/desktop", "apps/shared", "tests", "tests-js", "ui-tui", "web", "website"):
             self.assertFalse((self.destination / excluded).exists(), excluded)
         for relative in self.node_manifests:
             self.assertFalse((self.destination / relative).exists(), relative)
@@ -131,7 +135,7 @@ class HermesRuntimePayloadTests(unittest.TestCase):
         self.assertEqual((self.destination / "hermes_cli/main.py").stat().st_mode & 0o777, 0o751)
         self.assertEqual(
             manifest["policy"]["excludedDirectories"],
-            ["apps/desktop", "apps/shared", "ui-tui", "web", "website"],
+            ["apps/desktop", "apps/shared", "tests", "tests-js", "ui-tui", "web", "website"],
         )
         self.assertEqual(manifest["policy"]["excludedNodeManifestPaths"], sorted(self.node_manifests))
         self.assertEqual(

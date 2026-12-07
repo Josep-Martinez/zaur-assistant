@@ -138,6 +138,58 @@ async def test_dispatch_refuses_legacy_session_before_adoption_or_handler(monkey
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("method", [None, [], {}])
+async def test_dispatch_rejects_non_string_json_rpc_method_before_policy_or_handlers(monkeypatch, method):
+    from gateway import session_controls
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    monkeypatch.setattr("gateway.session_presence.touch",
+                        lambda *args, **kwargs: pytest.fail("malformed method reached presence tracking"))
+    connection = object.__new__(session_controls.AuthorityConnection)
+    connection.handlers = lambda: pytest.fail("malformed method reached handler lookup")
+
+    response = await connection.dispatch({
+        "jsonrpc": "2.0", "id": "bad-method", "method": method, "params": {},
+    })
+
+    assert response == {
+        "jsonrpc": "2.0", "id": "bad-method",
+        "error": {"code": -32600, "message": "Invalid Request"},
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("frame", [None, []])
+async def test_dispatch_rejects_non_object_frame(frame):
+    from gateway.session_controls import AuthorityConnection
+
+    connection = object.__new__(AuthorityConnection)
+    response = await connection.dispatch(frame)
+
+    assert response == {
+        "jsonrpc": "2.0", "id": frame.get("id") if isinstance(frame, dict) else None,
+        "error": {"code": -32600, "message": "Invalid Request"},
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params", [None, [], "", False, 0])
+async def test_dispatch_rejects_falsy_non_object_params_instead_of_defaulting_them(monkeypatch, params):
+    from gateway import session_controls
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    connection = object.__new__(session_controls.AuthorityConnection)
+    connection.handlers = lambda: pytest.fail("invalid params reached handler lookup")
+
+    response = await connection.dispatch({
+        "jsonrpc": "2.0", "id": "bad-params", "method": "session.create", "params": params,
+    })
+
+    assert response["error"]["message"] == "invalid_params"
+    assert response["error"]["data"]["reason"] == "invalid_params"
+
+
+@pytest.mark.asyncio
 async def test_resume_checks_receipt_before_consuming_replay_state(monkeypatch):
     from gateway import session_controls
     from gateway.session_contract import SessionRef

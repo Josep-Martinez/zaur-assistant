@@ -120,3 +120,12 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Nombres de rama: `<tipo>/<alcance>-<resumen>`; commits Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `security:`, `build:`).
 - Revisa `git status` antes de cambiar. No reviertas trabajo del usuario.
 - Sin push, merge, PR, cambio de visibilidad ni publicación sin instrucción explícita.
+
+## Autonomía y delegación autorizadas por el usuario
+
+- El usuario autoriza a Codex a utilizar acceso amplio al entorno de desarrollo de su Mac dentro del alcance del proyecto ZAUR. Aprovecha las operaciones, pruebas, builds y comprobaciones disponibles sin pedir confirmación repetida; respeta las barreras del entorno y solicita permisos adicionales por el mecanismo oficial cuando estén disponibles.
+- Delega en subagentes especializados las tareas independientes de arquitectura, implementación, seguridad, frontend/backend, rendimiento, dependencias, licencias y pruebas. Coordina sus áreas para evitar ediciones incompatibles, inspecciona personalmente los cambios y valida sus resultados antes de integrarlos.
+- Ejecuta las pruebas y builds solicitados, corrige fallos y vuelve a comprobarlos. No declares una comprobación aprobada por un análisis estático, un mock o un informe de agente cuando el criterio requiera ejecución real.
+- Persiste en el trabajo autorizado aunque aparezcan bloqueos que puedan resolverse con permisos del entorno. Si la política o las herramientas impiden solicitar esos permisos, explica el comando, el directorio, el bloqueo y el resultado esperado; pide al usuario que ejecute comandos solo cuando no exista otra alternativa.
+- No accedas a datos personales ajenos al proyecto ni uses cuentas o contenido real en pruebas. La autorización del entorno de desarrollo no se transfiere al runtime de ZAUR; conserva para producción el mínimo privilegio y el confinamiento independiente.
+- No hagas commit, push ni merge sin autorización explícita.

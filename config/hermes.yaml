@@ -14,7 +14,7 @@ fallback_providers: []
 
 agent:
   # Apply across CLI sessions and every gateway platform preset.
-  # Cron scheduling remains available to the gateway; agent-managed jobs do not.
+  # In locked-v1, the gateway scheduler, cron routes, and agent-managed jobs are all disabled.
   disabled_toolsets:
     - terminal
     - file
@@ -52,9 +52,8 @@ webapp:
 plugins:
   enabled: []
 
-# No MCP servers are configured in the ZAUR profile. This does not disable
-# MCP servers supplied by a bundled Hermes plugin; inspect the effective
-# runtime tool list before enabling any connector or using personal data.
+# No MCP servers are configured in the ZAUR profile. locked-v1 also disables
+# MCP discovery, registration, and reconciliation, including bundled servers.
 mcp_servers: {}
 
 skills:

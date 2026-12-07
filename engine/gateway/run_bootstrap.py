@@ -458,10 +458,24 @@ def _start_gateway_start_cron_and_housekeeping(runner):
     """Start the cron scheduler thread + gateway housekeeping thread; returns
     ``(cron_stop, cron_provider, cron_thread, housekeeping_thread)``."""
     from gateway.run import (Dict, Platform, _cron_profile_gate, _cron_tick_profile_homes, _start_gateway_housekeeping, asyncio, logger, threading)
+    cron_stop = threading.Event()
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        # locked-v1 has no scheduler entry point. Keep gateway housekeeping alive for runtime
+        # ownership/health chores, but never resolve a provider or start a ticker.
+        runner._cron_provider = None
+        from gateway.runtime_ownership import process_ownership
+        housekeeping_thread = threading.Thread(
+            target=_start_gateway_housekeeping, args=(cron_stop,),
+            kwargs={"adapters": runner.adapters, "loop": asyncio.get_running_loop(),
+                    "cron_provider": None, "runner": runner, "cron_thread": None},
+            daemon=True, name="gateway-housekeeping")
+        process_ownership.start_writer(housekeeping_thread)
+        logger.info("Cron scheduler disabled by the ZAUR locked security profile")
+        return cron_stop, None, None, housekeeping_thread
     # The event loop is passed so cron delivery can use live adapters (E2EE support).
     from cron.scheduler_provider import (
         InProcessCronScheduler, resolve_cron_scheduler, scheduler_for_profile_mode)
-    cron_stop = threading.Event()
     # ONE gateway process per host multiplexes every profile, so its cron ticker owns EVERY
     # profile's store — `gateway.multiplex_profiles` gates adapters, not cron. Gating the tick set
     # on that flag left every non-launch profile's jobs in a store no ticker visited: they

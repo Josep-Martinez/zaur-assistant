@@ -10,6 +10,6 @@ Los ADR registran decisiones estables. Una decisión aceptada no prueba que la i
 | [0004](0004-least-privilege.md) | Permisos mínimos y efectos autorizados | Aceptada |
 | [0005](0005-hermes-source-management.md) | Propuesta histórica de espejo Hermes y submódulo | Supersedida por ADR 0007 |
 | [0006](0006-zaur-webapp-boundary.md) | UI propia y frontera local-only con Hermes Webapp | Aceptada; UI no implementada, validación de red pendiente |
-| [0007](0007-vendor-hermes-source.md) | Incorporar Hermes como fuente vendorizada en `engine/` | CI upstream eliminado; revalidación del SHA tras corregir CRLF y runtime pendientes |
+| [0007](0007-vendor-hermes-source.md) | Incorporar Hermes como fuente vendorizada en `engine/` | Fuente verificada en copia limpia con 57 deltas; build Docker e instalación/runtime pendientes |
 
 Crear ADR cuando cambie runtime, fuente/actualización, frontera de seguridad, persistencia, método de instalación, permisos externos o arquitectura de interfaz.

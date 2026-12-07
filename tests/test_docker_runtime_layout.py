@@ -18,13 +18,54 @@ CHECKER_MODULE = module_from_spec(CHECKER_SPEC)
 CHECKER_SPEC.loader.exec_module(CHECKER_MODULE)
 RuntimeArtifactError = CHECKER_MODULE.RuntimeArtifactError
 validate_runtime_artifacts = CHECKER_MODULE.validate_runtime_artifacts
+PREFLIGHT_SPEC = spec_from_file_location(
+    "check_compose_smoke_preflight", ROOT / "scripts/check_compose_smoke_preflight.py"
+)
+if PREFLIGHT_SPEC is None or PREFLIGHT_SPEC.loader is None:
+    raise RuntimeError("could not load the Compose smoke preflight checker")
+PREFLIGHT_MODULE = module_from_spec(PREFLIGHT_SPEC)
+PREFLIGHT_SPEC.loader.exec_module(PREFLIGHT_MODULE)
+SmokePreflightError = PREFLIGHT_MODULE.SmokePreflightError
+check_preflight = PREFLIGHT_MODULE.check_preflight
 
 
 class DockerRuntimeLayoutTests(unittest.TestCase):
+    def test_docker_context_excludes_local_engine_venv_but_keeps_sources(self) -> None:
+        patterns = [
+            line.strip()
+            for line in (ROOT / ".dockerignore")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        self.assertIn("engine/.venv/", patterns)
+
+        def is_ignored(relative_path: str) -> bool:
+            ignored = False
+            for pattern in patterns:
+                negated = pattern.startswith("!")
+                directory = (pattern[1:] if negated else pattern).rstrip("/")
+                if relative_path == directory or relative_path.startswith(
+                    f"{directory}/"
+                ):
+                    ignored = not negated
+            return ignored
+
+        self.assertTrue(
+            is_ignored("engine/.venv/bin/python"),
+            "the local engine virtualenv must be excluded from the Docker context",
+        )
+        self.assertFalse(
+            is_ignored("engine/gateway/run.py"),
+            "runtime source files must remain in the Docker context",
+        )
+
     def test_runtime_stage_copies_filtered_install_without_source_tree(self) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         stages = dockerfile.split("FROM runtime-base AS runtime", maxsplit=1)
-        self.assertEqual(len(stages), 2, "Dockerfile must define a final runtime target")
+        self.assertEqual(
+            len(stages), 2, "Dockerfile must define a final runtime target"
+        )
 
         builder, runtime = stages
         self.assertIn("COPY --chown=10001:10001 engine/ /opt/zaur/engine/", builder)
@@ -36,7 +77,9 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         self.assertNotIn("/opt/zaur/engine", runtime)
         self.assertNotIn("COPY --from=hermes-builder /opt/zaur/engine", runtime)
 
-    def test_runtime_stage_copies_synthetic_pm_state_for_a_new_data_volume(self) -> None:
+    def test_runtime_stage_copies_synthetic_pm_state_for_a_new_data_volume(
+        self,
+    ) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         runtime = dockerfile.split("FROM runtime-base AS runtime", maxsplit=1)[1]
         self.assertIn(
@@ -63,12 +106,99 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "test ! -e /opt/hermes-agent/ui-tui",
             "test ! -e /opt/hermes-agent/web",
             "test ! -e /opt/hermes-agent/website",
-            "docker volume ls --filter \"name=${DATA_VOLUME}\"",
+            "docker volume ls --format '{{.Name}}'",
+            'docker ps -aq --filter "label=com.docker.compose.project=${PROJECT_NAME}"',
+            'docker network ls --filter "label=com.docker.compose.project=${PROJECT_NAME}"',
+            "scripts/check_compose_smoke_preflight.py",
             "python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py",
         ):
             self.assertIn(expected, smoke)
 
-    def _make_runtime_artifacts(self, root: Path) -> tuple[Path, Path, Path, Path, Path]:
+        preflight = smoke.index("scripts/check_compose_smoke_preflight.py")
+        network_preflight = smoke.index(
+            'docker network ls --filter "label=com.docker.compose.project=${PROJECT_NAME}"'
+        )
+        up_attempt = smoke.index("SMOKE_UP_IN_PROGRESS=true", preflight)
+        compose_up = smoke.index('"${COMPOSE[@]}" up --detach --no-build')
+        owns_project = smoke.index("SMOKE_OWNS_PROJECT=true", compose_up)
+        up_finished = smoke.index("SMOKE_UP_IN_PROGRESS=false", owns_project)
+        self.assertLess(preflight, compose_up)
+        self.assertLess(network_preflight, preflight)
+        self.assertLess(preflight, up_attempt)
+        self.assertLess(up_attempt, compose_up)
+        self.assertLess(compose_up, owns_project)
+        self.assertLess(owns_project, up_finished)
+        self.assertNotIn(
+            "logs", smoke.split("failure() {", maxsplit=1)[1].split("}", maxsplit=1)[0]
+        )
+        cleanup = smoke.split("cleanup() {\n", maxsplit=1)[1].split(
+            "\n}\ntrap cleanup EXIT", maxsplit=1
+        )[0]
+        self.assertIn(
+            '[[ "$START_FOR_CI" == true && ( "$SMOKE_OWNS_PROJECT" == true || "$SMOKE_UP_IN_PROGRESS" == true ) ]]',
+            cleanup,
+        )
+        self.assertIn('[[ "$status" -ne 0 && "$SMOKE_OWNS_PROJECT" == true ]]', cleanup)
+        self.assertIn("down --volumes --remove-orphans", cleanup)
+        self.assertIn("project resources may remain", cleanup)
+        startup_failure = smoke.split("startup_failure() {", maxsplit=1)[1].split(
+            "}", maxsplit=1
+        )[0]
+        self.assertIn("without reading logs", startup_failure)
+        self.assertNotIn("preflight refused", startup_failure)
+
+    def test_smoke_preflight_accepts_only_an_empty_generated_project(self) -> None:
+        project = "zaur-smoke-fixture"
+        config = {
+            "name": project,
+            "volumes": {
+                "zaur_data": {"name": f"{project}_zaur_data"},
+                "zaur_config": {"name": f"{project}_zaur_config"},
+                "zaur_credentials": {"name": f"{project}_zaur_credentials"},
+            },
+        }
+        self.assertIsNone(check_preflight(config, project, [], [], []))
+
+    def test_smoke_preflight_rejects_each_existing_volume_and_project_container(
+        self,
+    ) -> None:
+        project = "zaur-smoke-fixture"
+        config = {
+            "name": project,
+            "volumes": {
+                "zaur_data": {"name": f"{project}_zaur_data"},
+                "zaur_config": {"name": f"{project}_zaur_config"},
+                "zaur_credentials": {"name": f"{project}_zaur_credentials"},
+            },
+        }
+        for volume in config["volumes"].values():
+            with (
+                self.subTest(volume=volume["name"]),
+                self.assertRaisesRegex(SmokePreflightError, "volumes already exist"),
+            ):
+                check_preflight(config, project, [volume["name"]], [], [])
+        with self.assertRaisesRegex(SmokePreflightError, "containers already exist"):
+            check_preflight(config, project, [], ["synthetic-container-id"], [])
+        with self.assertRaisesRegex(SmokePreflightError, "networks already exist"):
+            check_preflight(config, project, [], [], ["synthetic-network-id"])
+
+    def test_smoke_preflight_rejects_project_mismatch_and_external_volumes(
+        self,
+    ) -> None:
+        project = "zaur-smoke-fixture"
+        config = {
+            "name": project,
+            "volumes": {"zaur_data": {"name": f"{project}_zaur_data"}},
+        }
+        with self.assertRaisesRegex(SmokePreflightError, "project name does not match"):
+            check_preflight(config, "different-project", [], [], [])
+        config["volumes"]["zaur_data"]["external"] = True
+        with self.assertRaisesRegex(SmokePreflightError, "must be owned"):
+            check_preflight(config, project, [], [], [])
+
+    def _make_runtime_artifacts(
+        self, root: Path
+    ) -> tuple[Path, Path, Path, Path, Path]:
         home = root / "var/lib/zaur/hermes"
         install_root = root / "opt/hermes-agent"
         user_launcher = root / "home/zaur/.local/bin/hermes"
@@ -82,13 +212,18 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             path.chmod(0o755)
         node_entry.mkdir(parents=True)
         tools.mkdir(parents=True, exist_ok=True)
-        (tools / "facts.json").write_text(json.dumps({
-            "schema": 1,
-            "packages": {
-                "python": {"entry": "python-3.14"},
-                "node": {"entry": "node-22"},
-            },
-        }), encoding="utf-8")
+        (tools / "facts.json").write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "packages": {
+                        "python": {"entry": "python-3.14"},
+                        "node": {"entry": "node-22"},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
 
         install_root.mkdir(parents=True)
         user_launcher.parent.mkdir(parents=True)
@@ -103,18 +238,27 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             path.chmod(0o755)
 
-        install_key = hashlib.sha256(str(install_root.resolve()).encode("utf-8")).hexdigest()[:16]
+        install_key = hashlib.sha256(
+            str(install_root.resolve()).encode("utf-8")
+        ).hexdigest()[:16]
         state = home / "installs" / install_key
         environment = state / "environments/0123456789abcdef/venv"
         (environment / "bin").mkdir(parents=True)
-        (environment / "pyvenv.cfg").write_text("home = /pinned/python\n", encoding="utf-8")
+        (environment / "pyvenv.cfg").write_text(
+            "home = /pinned/python\n", encoding="utf-8"
+        )
         python = environment / "bin/python"
         python.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         python.chmod(0o755)
-        (state / "facts.json").write_text(json.dumps({
-            "schema": 1,
-            "packages": {"venv": {"environment": str(environment)}},
-        }), encoding="utf-8")
+        (state / "facts.json").write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "packages": {"venv": {"environment": str(environment)}},
+                }
+            ),
+            encoding="utf-8",
+        )
         pm_generation = state / "pm-runtime/generations/abcdef0123456789"
         (pm_generation / "bin").mkdir(parents=True)
         pm_python = pm_generation / "bin/python"
@@ -129,21 +273,35 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
 
     def test_runtime_artifact_checker_accepts_a_seeded_synthetic_home(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            home, install_root, user_launcher, _node_entry, _pm_marker = self._make_runtime_artifacts(Path(directory))
-            self.assertEqual(validate_runtime_artifacts(home, install_root, user_launcher), 2)
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory))
+            )
+            self.assertEqual(
+                validate_runtime_artifacts(home, install_root, user_launcher), 2
+            )
 
-    def test_runtime_artifact_checker_rejects_a_missing_optional_tool_entry(self) -> None:
+    def test_runtime_artifact_checker_rejects_a_missing_optional_tool_entry(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            home, install_root, user_launcher, node_entry, _pm_marker = self._make_runtime_artifacts(Path(directory))
+            home, install_root, user_launcher, node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory))
+            )
             node_entry.rmdir()
             with self.assertRaisesRegex(RuntimeArtifactError, "node.*missing"):
                 validate_runtime_artifacts(home, install_root, user_launcher)
 
-    def test_runtime_artifact_checker_rejects_an_incomplete_selected_pm_runtime(self) -> None:
+    def test_runtime_artifact_checker_rejects_an_incomplete_selected_pm_runtime(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            home, install_root, user_launcher, _node_entry, pm_marker = self._make_runtime_artifacts(Path(directory))
+            home, install_root, user_launcher, _node_entry, pm_marker = (
+                self._make_runtime_artifacts(Path(directory))
+            )
             pm_marker.unlink()
-            with self.assertRaisesRegex(RuntimeArtifactError, "PM runtime marker is missing"):
+            with self.assertRaisesRegex(
+                RuntimeArtifactError, "PM runtime marker is missing"
+            ):
                 validate_runtime_artifacts(home, install_root, user_launcher)
 
 

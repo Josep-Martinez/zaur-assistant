@@ -9,6 +9,7 @@ TEMP_DIR=""
 OVERRIDE_FILE=""
 COMPOSE_MODEL=""
 SMOKE_OWNS_PROJECT=false
+SMOKE_UP_IN_PROGRESS=false
 
 case "$START_FOR_CI" in true|false) ;; *) printf 'ZAUR_COMPOSE_START must be true or false.\n' >&2; exit 2 ;; esac
 if [[ "$START_FOR_CI" == false ]]; then
@@ -40,11 +41,17 @@ fi
 
 cleanup() {
     local status=$?
-    if [[ "$START_FOR_CI" == true && "$SMOKE_OWNS_PROJECT" == true ]]; then
-        if [[ "$status" -ne 0 ]]; then
+    if [[ "$START_FOR_CI" == true && ( "$SMOKE_OWNS_PROJECT" == true || "$SMOKE_UP_IN_PROGRESS" == true ) ]]; then
+        if [[ "$status" -ne 0 && "$SMOKE_OWNS_PROJECT" == true ]]; then
             "${COMPOSE[@]}" logs --tail=100 >&2 || true
         fi
-        "${COMPOSE[@]}" down --volumes --remove-orphans || true
+        if ! "${COMPOSE[@]}" down --volumes --remove-orphans; then
+            if [[ "$SMOKE_UP_IN_PROGRESS" == true ]]; then
+                printf 'Partial Compose startup cleanup failed; resources may remain. No logs were read.\n' >&2
+            else
+                printf 'Compose smoke cleanup failed; project resources may remain.\n' >&2
+            fi
+        fi
     fi
     [[ -z "$TEMP_DIR" ]] || rm -rf -- "$TEMP_DIR"
     exit "$status"
@@ -60,22 +67,49 @@ python3 "$PROJECT_ROOT/scripts/check_compose_resources.py" --config "$COMPOSE_MO
 
 failure() {
     printf 'Container smoke check failed: %s\n' "$1" >&2
-    "${COMPOSE[@]}" logs --tail=100 >&2 || true
+    exit 1
+}
+
+refuse_preflight() {
+    printf 'Container smoke preflight refused: %s\n' "$1" >&2
+    exit 1
+}
+
+startup_failure() {
+    printf 'Container smoke startup failed: %s; attempting cleanup without reading logs.\n' "$1" >&2
     exit 1
 }
 
 if [[ "$START_FOR_CI" == true ]]; then
-    DATA_VOLUME="${PROJECT_NAME}_zaur_data"
-    if ! existing_volumes="$(docker volume ls --filter "name=${DATA_VOLUME}" --format '{{.Name}}')"; then
-        failure "could not inspect Docker volumes before requesting a fresh smoke volume"
+    EXISTING_VOLUMES_FILE="$TEMP_DIR/existing-volumes.txt"
+    EXISTING_CONTAINERS_FILE="$TEMP_DIR/existing-containers.txt"
+    EXISTING_NETWORKS_FILE="$TEMP_DIR/existing-networks.txt"
+    if ! docker volume ls --format '{{.Name}}' > "$EXISTING_VOLUMES_FILE"; then
+        refuse_preflight "could not inspect Docker volumes; no Compose logs were read"
     fi
-    if printf '%s\n' "$existing_volumes" | grep -Fxq -- "$DATA_VOLUME"; then
-        failure "the generated smoke data volume already exists; refusing to reuse it"
+    if ! docker ps -aq --filter "label=com.docker.compose.project=${PROJECT_NAME}" > "$EXISTING_CONTAINERS_FILE"; then
+        refuse_preflight "could not inspect Docker containers; no Compose logs were read"
     fi
-    # This project name is unique per run. Compose creates a new named volume,
-    # which Docker seeds from /var/lib/zaur/hermes in the image on first mount.
+    if ! docker network ls --filter "label=com.docker.compose.project=${PROJECT_NAME}" --format '{{.ID}}' > "$EXISTING_NETWORKS_FILE"; then
+        refuse_preflight "could not inspect Docker networks; no Compose logs were read"
+    fi
+    if ! python3 "$PROJECT_ROOT/scripts/check_compose_smoke_preflight.py" \
+        --config "$COMPOSE_MODEL" \
+        --project-name "$PROJECT_NAME" \
+        --existing-volumes "$EXISTING_VOLUMES_FILE" \
+        --existing-containers "$EXISTING_CONTAINERS_FILE" \
+        --existing-networks "$EXISTING_NETWORKS_FILE"; then
+        refuse_preflight "project resources are not empty and uniquely owned; no Compose logs were read"
+    fi
+    # The generated name is unique, and every declared volume plus existing
+    # project container and network was checked before Compose can own resources.
+    # Docker seeds a new named data volume from /var/lib/zaur/hermes in the image.
+    SMOKE_UP_IN_PROGRESS=true
+    if ! "${COMPOSE[@]}" up --detach --no-build; then
+        startup_failure "Compose could not start the new project"
+    fi
     SMOKE_OWNS_PROJECT=true
-    "${COMPOSE[@]}" up --detach --no-build
+    SMOKE_UP_IN_PROGRESS=false
 fi
 
 if [[ -n "$COMPOSE_PLATFORM" ]]; then

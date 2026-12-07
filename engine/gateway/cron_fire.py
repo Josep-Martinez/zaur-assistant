@@ -172,6 +172,9 @@ def cron_fire_verb(runner: Any, loop: Any) -> Callable[[dict], dict]:
     verifying, waiting and claiming never block the gateway loop."""
 
     def _handler(params: dict) -> dict:
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode():
+            return _answer(403, error="cron is disabled by the ZAUR locked security profile")
         received_at = time.monotonic()
         served, profile = _served_profile(runner, params.get("home"))
         if not served:

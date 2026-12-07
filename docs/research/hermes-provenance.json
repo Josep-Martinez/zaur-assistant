@@ -36,7 +36,407 @@
       "git_blob_sha1": "7c8a8580f5da2150e1de8ae294cbef99d43e3260"
     }
   ],
-  "local_deltas": [],
+  "local_deltas": [
+    {
+      "path": "agent/outbound_webhooks.py",
+      "upstream_git_blob_sha1": "ec8732827e93eddca158d9a1352dbbdb85bcc234",
+      "local_sha256": "667552f8c54ea66602f65a6ed68e1ea64e670e1cf76f81badd3c35b34b3de95f",
+      "mode": "100644",
+      "reason": "Bloquea entregas externas de webhook no autorizadas en locked-v1."
+    },
+    {
+      "path": "agent/shell_hooks.py",
+      "upstream_git_blob_sha1": "f81f451434a2a870ad6ad852e2d17a58e6ccf088",
+      "local_sha256": "e4140e6884f49de41376ca1678fc293cc9ed87bb2f6ed1beab6ffb897459e878",
+      "mode": "100644",
+      "reason": "Restringe la ejecución de hooks de shell bajo locked-v1."
+    },
+    {
+      "path": "approval/context.py",
+      "upstream_git_blob_sha1": "0c398a701e17d2aff55ff6e0484c85f475e58709",
+      "local_sha256": "245f18f7f78d803de4519f40d6cfaadbf2b8b300eb17395f68c54fb25358e49f",
+      "mode": "100644",
+      "reason": "Limita el contexto de aprobación a las capacidades autorizadas por ZAUR."
+    },
+    {
+      "path": "approval/gate.py",
+      "upstream_git_blob_sha1": "33239515f3eee555ba368294da0337c530025a44",
+      "local_sha256": "1924460bf5280e59ac3a230c87e12bc916c9d8f4038933826e1ec9d338e58b94",
+      "mode": "100644",
+      "reason": "Aplica las decisiones de aprobación de ZAUR antes de ejecutar acciones."
+    },
+    {
+      "path": "cli.py",
+      "upstream_git_blob_sha1": "b1d187a34106906e78742fc146417506d4acdf44",
+      "local_sha256": "414b4bb0c948c1b5fb014f43827b03d5ec02755d0d29cd7d71c16dee8fb336ed",
+      "mode": "100644",
+      "reason": "Conecta el perfil de seguridad de ZAUR con el arranque de la CLI."
+    },
+    {
+      "path": "cron/scheduler_script.py",
+      "upstream_git_blob_sha1": "b593b08a2042e38c50bcd363e244385548975514",
+      "local_sha256": "1c1e4dcd3c0e4dc1336a481bf83c4b457b1164ad4f72b850fc3e4d4236af032f",
+      "mode": "100644",
+      "reason": "Evita la ejecución de scripts de cron en el perfil locked-v1."
+    },
+    {
+      "path": "gateway/cron_fire.py",
+      "upstream_git_blob_sha1": "802d01d0ab8915bf9272711211cbf527fb625524",
+      "local_sha256": "34510b7d35d6f8a680ee31aff696eab58e1f6c0d0409986a04b633b7d0852359",
+      "mode": "100644",
+      "reason": "Deniega la entrada cron-fire en locked-v1."
+    },
+    {
+      "path": "gateway/platforms/api_server.py",
+      "upstream_git_blob_sha1": "45d9cb76998d3651dad694fc750a045180ac114e",
+      "local_sha256": "637459fa69345214bbf13ec36feb5d87ebb78b17d406633d3bd6c68981ce1e80",
+      "mode": "100644",
+      "reason": "Deniega rutas HTTP de cron en locked-v1 antes de llamar a sus proveedores."
+    },
+    {
+      "path": "gateway/platforms/api_server_cron_jobs.py",
+      "upstream_git_blob_sha1": "fe37559c2b16b21b54a3c1ea0489fe92f7cdf96f",
+      "local_sha256": "0d8a434b1b4f6495562c44bcaeb1f13e99c2d704889cbb43f20f3467284c81d0",
+      "mode": "100644",
+      "reason": "Deniega mutaciones HTTP de jobs cron en locked-v1."
+    },
+    {
+      "path": "gateway/run.py",
+      "upstream_git_blob_sha1": "b6d9d5ea8a13edc494a35fc845028c34eb05ce32",
+      "local_sha256": "4995de47fa6deedaf006fe44663a21d1912d957b16f196218f8681dbc96a60d9",
+      "mode": "100644",
+      "reason": "Evita el descubrimiento y arranque MCP durante el inicio locked-v1."
+    },
+    {
+      "path": "gateway/run_api.py",
+      "upstream_git_blob_sha1": "b33a844e723bb1ec6646f23ed9710277c1551677",
+      "local_sha256": "8edc62215b58336b411d33e235f663a867f460b4ee270c24da9850ad79558fe5",
+      "mode": "100644",
+      "reason": "Restringe las superficies del gateway a las permitidas por ZAUR."
+    },
+    {
+      "path": "gateway/run_bootstrap.py",
+      "upstream_git_blob_sha1": "ee553363bc9b7dc6c9d27ff82a3fa02829423f60",
+      "local_sha256": "7e825983a5fa017df44140d44da6e4130ad0a4e6acfc54d482404e80e46e7942",
+      "mode": "100644",
+      "reason": "Evita inicializar scheduler y proveedores cron bajo locked-v1."
+    },
+    {
+      "path": "gateway/run_busy.py",
+      "upstream_git_blob_sha1": "69abf54c341c672a8b0e1132794ae36d007b02e6",
+      "local_sha256": "a3459ed8c1db40241a317d3d4a755aa179dcfe60a455e9e072757a37ea100036",
+      "mode": "100644",
+      "reason": "Aplica las restricciones de ZAUR a las acciones del gateway ocupado."
+    },
+    {
+      "path": "gateway/run_inbound.py",
+      "upstream_git_blob_sha1": "1d761119accc019bdcc118a82313c1d3aca978f9",
+      "local_sha256": "3671f50554ac69e5d9687b01f82c9d535291ccd8d8b42cd35f5ee3c78b6f0157",
+      "mode": "100644",
+      "reason": "Aplica las restricciones de ZAUR al procesamiento entrante del gateway."
+    },
+    {
+      "path": "gateway/session_commands.py",
+      "upstream_git_blob_sha1": "d579e0f32a04774e9acce588997f13e8741b4234",
+      "local_sha256": "3dfb5fcefb4ec4d0fcf9d16402d072b12328e4715bfc879f8e5f7086f208cfa8",
+      "mode": "100644",
+      "reason": "Restringe comandos de sesión al conjunto permitido por ZAUR."
+    },
+    {
+      "path": "gateway/session_controls.py",
+      "upstream_git_blob_sha1": "a0bce1dd5ad0fac813c254dc180e7210a34fb08d",
+      "local_sha256": "c8f8c5b6453d31b2e9108f68da67ac90b17fba92841c7ea723b8e6e2968852b0",
+      "mode": "100644",
+      "reason": "Aplica allowlists RPC y valida solicitudes JSON-RPC antes del despacho."
+    },
+    {
+      "path": "gateway/session_local.py",
+      "upstream_git_blob_sha1": "f1dc2a61b96d296cbddae9e196a52166ad1a306c",
+      "local_sha256": "194fec6b7a7303b79cb6238e9ad823a899587db4990de3bdcb513d84b0579b7e",
+      "mode": "100644",
+      "reason": "Restringe operaciones de sesión locales al perfil ZAUR."
+    },
+    {
+      "path": "gateway/session_policy.py",
+      "upstream_git_blob_sha1": "88244069cafd7e5410ca1de59b33a232233c70c8",
+      "local_sha256": "f0f3dc9ad865279de21e3c16fcb6b5249f264f50ee9cef2f68b038bfd06b3d9e",
+      "mode": "100644",
+      "reason": "Centraliza la política de autorización de sesiones de ZAUR."
+    },
+    {
+      "path": "gateway/session_shell.py",
+      "upstream_git_blob_sha1": "6149cdc0b38f79f8769ffbc01f533f80c2933b61",
+      "local_sha256": "b4c69110ca949587ff9e2162de2df8cb82aae245ee3d8ee14b26f44312acc582",
+      "mode": "100644",
+      "reason": "Bloquea la ejecución de shell desde sesiones en locked-v1."
+    },
+    {
+      "path": "hermes_cli/cli_info_mixin.py",
+      "upstream_git_blob_sha1": "0d93ff72fad02f2d0d6265c3b3d7c8b2bd8c9674",
+      "local_sha256": "c17498b8b7bb826e926edf890dca31fc18fc2cfb486e3d6a0991c6f6bd22351b",
+      "mode": "100644",
+      "reason": "Oculta o restringe información de CLI según el perfil ZAUR."
+    },
+    {
+      "path": "hermes_cli/gateway_chat.py",
+      "upstream_git_blob_sha1": "d4395d72b27b69adfc2d7befc63631edc5f46a03",
+      "local_sha256": "36e78304ff2d5f3a109fec56ad84e120d3ccb4412aa3d6429f91dc5de545af1e",
+      "mode": "100644",
+      "reason": "Restringe el chat de gateway y su tratamiento de datos al perfil ZAUR."
+    },
+    {
+      "path": "hermes_cli/main.py",
+      "upstream_git_blob_sha1": "d3b2ed66f249c5dc31d97148cd71b66753b81354",
+      "local_sha256": "46510500f2270240b18525d1618cd0843e86ae5d44658fa1bd91e92e5a0daf24",
+      "mode": "100644",
+      "reason": "Integra el perfil locked-v1 en el arranque y despacho de la CLI."
+    },
+    {
+      "path": "hermes_cli/main_desktop.py",
+      "upstream_git_blob_sha1": "e83f041dba36b09142017ec1c325ea8edfeab55f",
+      "local_sha256": "138fea510e0e5c2fce70226f4b9ac7475e03ae041d110074cd5b5df00de3a1d1",
+      "mode": "100644",
+      "reason": "Evita habilitar capacidades de Desktop fuera del perfil admitido por ZAUR."
+    },
+    {
+      "path": "hermes_cli/observability/relay_shared_metrics.py",
+      "upstream_git_blob_sha1": "759b2c498fdc650e65b8f190d25fa5c2a9c8d9ff",
+      "local_sha256": "119ac3847b5e7be2ec939ea6f049147d8f726112c67ee0190c8d039e88017f2c",
+      "mode": "100644",
+      "reason": "Desactiva el envío de métricas externas desde el relay."
+    },
+    {
+      "path": "hermes_cli/observability/shared_metrics_consent.py",
+      "upstream_git_blob_sha1": "9ab33d8b0d44afbeab02ac9337b7ca3e3901eee0",
+      "local_sha256": "34be3208f67aba24b931fe604b8b5f5ba9663cc36be845cd9beae00688f5b7cb",
+      "mode": "100644",
+      "reason": "Hace explícita la denegación de consentimiento telemétrico en ZAUR."
+    },
+    {
+      "path": "hermes_cli/observability/shared_metrics_send_config.py",
+      "upstream_git_blob_sha1": "02ceae3ea85977aeb28713f175c6d4fcf14a1f1a",
+      "local_sha256": "31495a753988ed919b0dc95579b71b1a1bb94fdfc0b58e361d3544b9263e0718",
+      "mode": "100644",
+      "reason": "Impide configurar destinos remotos de telemetría en ZAUR."
+    },
+    {
+      "path": "hermes_cli/plugins.py",
+      "upstream_git_blob_sha1": "f8b68f9b6e86888db46c9aa80fd18aa953d0d7ae",
+      "local_sha256": "c109a6c0ec981bab500626f281b4aaa11498d7e192b478e6a81eb2e7d2ae0472",
+      "mode": "100644",
+      "reason": "Restringe activación de plugins a identidades admitidas explícitamente."
+    },
+    {
+      "path": "hermes_cli/plugins_cmd.py",
+      "upstream_git_blob_sha1": "137bfc3c9b6d16ff459528b1cc25f1e32aff461a",
+      "local_sha256": "84d945b0313acabe031450f8973d6343ac15c2959edf01d35a2191243667b01c",
+      "mode": "100644",
+      "reason": "Limita las operaciones de gestión de plugins en locked-v1."
+    },
+    {
+      "path": "hermes_cli/plugins_discovery.py",
+      "upstream_git_blob_sha1": "80980481758a314916f5b09dc16c7513abcab558",
+      "local_sha256": "3174c8c6887f350af3572f817feb5800463ddcb23d2b38718c5faf8199f16187",
+      "mode": "100644",
+      "reason": "Restringe el descubrimiento de plugins bajo la política ZAUR."
+    },
+    {
+      "path": "hermes_cli/plugins_loader.py",
+      "upstream_git_blob_sha1": "242964ff11bd394b93c03a25ddf8719dd4204caa",
+      "local_sha256": "ce32d4b7435cc290fd129ea07e0a520685a4c16a740c63a687fbbee5630a26a1",
+      "mode": "100644",
+      "reason": "Aplica la allowlist de identidad antes de cargar plugins."
+    },
+    {
+      "path": "hermes_cli/setup.py",
+      "upstream_git_blob_sha1": "07d5fcb882fd24834235d5faba84a4a8a3dc8bff",
+      "local_sha256": "fa7f21ede629705345c54538ea67e50368b8d3318c0893ce223895fe584e9582",
+      "mode": "100644",
+      "reason": "Evita que el setup active capacidades externas no autorizadas por ZAUR."
+    },
+    {
+      "path": "hermes_cli/webapp_launcher.py",
+      "upstream_git_blob_sha1": "91ab6157a11912239545f3e4057bfbadfb57658f",
+      "local_sha256": "2d4c9499b85cca87f0ec1f9bbc05bebd5742f2d399f229013b8ad48790865a12",
+      "mode": "100644",
+      "reason": "Impide iniciar la Webapp upstream desde el perfil ZAUR."
+    },
+    {
+      "path": "hermes_cli/zaur_policy.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "a6b851e639a3e9394f330475e040b2d5c5ee5885a7c81ae5626fafca3cb312b8",
+      "mode": "100644",
+      "reason": "Implementa las políticas locked-v1 y las allowlists de capacidades específicas de ZAUR."
+    },
+    {
+      "path": "plugins/memory/__init__.py",
+      "upstream_git_blob_sha1": "ffd3b57be41cd2255c287f0ddc65dae26419630e",
+      "local_sha256": "0d20547defe73b901ce9aa4a3582b2988f2649f326f4923d89f15b8b643ff491",
+      "mode": "100644",
+      "reason": "Restringe el plugin de memoria al perfil local y autorizado de ZAUR."
+    },
+    {
+      "path": "providers/__init__.py",
+      "upstream_git_blob_sha1": "1d74e2d07f18dbc8821bfdc6d7b26abc1b045378",
+      "local_sha256": "a7a2f1b642d1c8a47fafee9441906ff433d9a47250b4a9707bb98ee3dbbc9b75",
+      "mode": "100644",
+      "reason": "Restringe la selección de proveedores a los endpoints locales admitidos."
+    },
+    {
+      "path": "tests/approval/test_zaur_locked_approval.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "c5a2f5fc350b858dc5605a506d269b0625e03948519e9fe7bd71224230054db6",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_api_server_jobs.py",
+      "upstream_git_blob_sha1": "6a632e4a8b479eeac5ca786466a758b39941c651",
+      "local_sha256": "cd0606813f4211e0da2cffc7e4bfcd82e2ca130f922af3b9290c3ef8a79e3e80",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_cron_fire_webhook.py",
+      "upstream_git_blob_sha1": "fc9d11321cb25dbd28894746cc86ce3e2d2bd8bd",
+      "local_sha256": "6427acf34db12c86385422c6871be123507af8a263b854300ea774f138b22d64",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_zaur_gateway_surface.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "ac87e0cf23e325cc1df21fe9a24861f4305824e86b8a6cd148dc403b45a5ce91",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_zaur_locked_hooks.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "b1d1c9c0f0319ae66688dc8242deba9caaa26d795e00ac76a19748adf8456779",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_zaur_locked_runtime_gates.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "df5e977d281d5ce21dba3e640547f8d339bbc0c75b47f1b108f5391d16610d56",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_zaur_locked_session_policy.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "f8f0a60e29c2a78aab988e597b9665c1a8c63a024f2b46572b7178dcb68ca2be",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_gateway_chat.py",
+      "upstream_git_blob_sha1": "f608d1127773a568950bf7da9da37a1b7f91013a",
+      "local_sha256": "04ccf8d75f13687e75c83b6d94623d06601846243e10f1f8de2d100a43c8b4bf",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_relay_shared_metrics_runtime.py",
+      "upstream_git_blob_sha1": "5f1f90b40e11f43eb0cbb115ab1559d44d91b0fa",
+      "local_sha256": "87d442569e819e53d0de264dbcb432db7250a4075650b47a54af6a99988976c8",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_setup_telemetry.py",
+      "upstream_git_blob_sha1": "9a0ca9fa214dcbc8c2803db35f51bee64d532450",
+      "local_sha256": "1bf02453654b5034ffd11c6e21a12cc970a8734a80f4fcf844e58891228fb45e",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_shared_metrics_send_config.py",
+      "upstream_git_blob_sha1": "7c3ad2a7a2d8925c56b1d9505931bdf06e1672e2",
+      "local_sha256": "65a07d03f057cc1c96808878332c7d8031201bf25176e8013911b351c8020481",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_zaur_cli_launchers.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "c1ae85d38c43d2bfeb70556e5b6f5f0db46eef3f961a4c92f99650c9642eaa9b",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_zaur_plugin_policy.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "33548446d6a9e0a37f00dcf378a9a892b03cc1fc6c412d441dfe56b330d4303d",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_zaur_policy.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "b4f445055c828d74f16a2782eec6a09c39157ecae4d746b40accba94a69752a2",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/tui_gateway/test_tui_gateway_ws.py",
+      "upstream_git_blob_sha1": "36f151ae9040538624b0639a98af74b9d93e6bed",
+      "local_sha256": "b7c67f42e98a8612ae6856147648da6052db2672f5c22102d9e731d1a6de77a4",
+      "mode": "100644",
+      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tools/mcp/discovery.py",
+      "upstream_git_blob_sha1": "319ac66540aab701537ab87004a530f4649c6693",
+      "local_sha256": "5d6d451bcc95466cc6004e71425446334d9ab0d0b5e75d3e777ab29050ac12ea",
+      "mode": "100644",
+      "reason": "Bloquea descubrimiento, registro y reconciliación MCP en locked-v1."
+    },
+    {
+      "path": "tui_gateway/methods_complete.py",
+      "upstream_git_blob_sha1": "25786933d696a0406bfe7a882b9de487c953f73f",
+      "local_sha256": "955b7b01cc0723df2d0c15e1ea1eec13fb6ae9efc957a7a62012e09f88125a19",
+      "mode": "100644",
+      "reason": "Aplica autorización ZAUR al método RPC de autocompletado."
+    },
+    {
+      "path": "tui_gateway/methods_config_set.py",
+      "upstream_git_blob_sha1": "08a2c1b7ee42a159066e1c703da91f1f40cc25d4",
+      "local_sha256": "01cc1c35ba4e1a2c1b1a30068a66986c40e43b9f223cbdafcbf48f10148dffd6",
+      "mode": "100644",
+      "reason": "Deniega cambios de configuración por RPC en locked-v1."
+    },
+    {
+      "path": "tui_gateway/methods_plugin_catalog.py",
+      "upstream_git_blob_sha1": "5a625406b77c82818df3119e7403a24251ea8e7a",
+      "local_sha256": "bc62a7367639276572d2293f92d6fe02930324931541ee437466b3ece295e390",
+      "mode": "100644",
+      "reason": "Restringe el catálogo de plugins expuesto por RPC."
+    },
+    {
+      "path": "tui_gateway/methods_tools.py",
+      "upstream_git_blob_sha1": "82b9fb2d2d0602f9eeacc0ebd0288a578c1906d4",
+      "local_sha256": "8a6ca5e1d087657ad1da0669ddac9dc18a8308b97d5bde09de77e1586bd3b16c",
+      "mode": "100644",
+      "reason": "Restringe enumeración y ejecución de herramientas por RPC."
+    },
+    {
+      "path": "tui_gateway/rpc_dispatch.py",
+      "upstream_git_blob_sha1": "85793d12e0df5e8753b7fee303596fd3ed1a542b",
+      "local_sha256": "4fe4a91286ec5a1f0103973894a7aa67ebd204a424b0cf52d1e443b372d4f914",
+      "mode": "100644",
+      "reason": "Aplica allowlist y validación de autorización antes del despacho RPC."
+    },
+    {
+      "path": "tui_gateway/ws.py",
+      "upstream_git_blob_sha1": "24cff6d1d104b17b10a131fee7476e64bf309ab3",
+      "local_sha256": "e701b4784f0a7f964b65532b4501fbfdf44669ebe0dfd382de1ec5b79c189e74",
+      "mode": "100644",
+      "reason": "Valida envelopes JSON-RPC de WebSocket antes del despacho al gateway."
+    }
+  ],
   "verified_on": "2026-12-06",
   "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. Intentional local modifications and additions must appear in local_deltas with the pinned upstream blob ID when applicable, the exact local SHA-256 and Git mode, and a reason. The verifier rejects unlisted changes, stale hashes or modes, and deletions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
 }
