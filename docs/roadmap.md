@@ -24,7 +24,7 @@ La medición de staging se obtuvo de una fuente limpia derivada del árbol Git y
 
 ## Fase 1B — Simplificación del motor y puertas de ejecución
 
-**Estado:** completada para el alcance de infraestructura de desarrollo el 7 de diciembre de 2026. La Fase 1C no se ha iniciado y queda pendiente de que el usuario revise estos resultados. No se conectaron cuentas ni se descargaron modelos.
+**Estado:** completada para el alcance de infraestructura de desarrollo el 7 de diciembre de 2026. La Fase 1C no se ha iniciado y queda pendiente de que el usuario revise estos resultados. No se conectaron cuentas. `qwen3.5:4b` respondió a una prueba sintética con `OLLAMA_NO_CLOUD=1`; el inventario consultado después lo mostraba modificado hace 12 días, aunque el log no contiene una lista previa a la inferencia.
 
 | Área | Implementado en código/documentado | Evidencia ejecutada en esta revisión | Pendiente |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ La medición de staging se obtuvo de una fuente limpia derivada del árbol Git y
 
 ## Fase 1C — Conversación Hermes con Ollama local
 
-**Estado:** no iniciada; pendiente de que el usuario revise los resultados de la Fase 1B. El 7 de diciembre Ollama respondió directamente a una operación aritmética sintética con `qwen3.5:4b` y `OLLAMA_NO_CLOUD=1`; eso no cuenta como Hermes→Ollama. El relay mock pasó en smoke. La ruta al Ollama del Mac y la integración Hermes→Ollama quedan fuera de esta fase.
+**Estado:** no iniciada; pendiente de que el usuario revise los resultados de la Fase 1B. El 7 de diciembre Ollama respondió directamente a una operación aritmética sintética con `qwen3.5:4b` y `OLLAMA_NO_CLOUD=1`; eso no cuenta como Hermes→Ollama. Una consulta posterior de `ollama list` mostró el modelo modificado hace 12 días, pero el log no registra el inventario previo. El relay mock pasó en smoke. La ruta al Ollama del Mac y la integración Hermes→Ollama quedan fuera de esta fase.
 
 **Aceptación:** Hermes debe completar una conversación sintética usando únicamente Qwen 3.5 4B ya instalado por Ollama en loopback, mantener sesión/persistencia, comprobar la ruta local efectiva y fallar claramente si Ollama cae, sin fallback ni llamada a proveedor externo. No ampliar el bind del host, publicar puertos ni usar túneles. Esta aceptación no se ha ejecutado; espera revisión del usuario de la Fase 1B.
 
