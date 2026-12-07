@@ -1,6 +1,6 @@
 # Arquitectura actual y objetivo de ZAUR
 
-**Revisión:** 7 de diciembre de 2026. **Estado:** Fase 1B completada para el alcance de desarrollo; Fase 1C no iniciada y pendiente de revisión del usuario. La suite raíz pasó 71/71; el runner canónico Hermes pasó 138 regresiones de gates/RPC y 116 pruebas de telemetría; payload 6/6, Docker layout 10/10 y cleanup 1/1. Build y smoke Compose ARM64 pasaron. El gateway arrancó; inspección dinámica de la imagen con red desactivada/rootfs de solo lectura registró 55 manifests descubiertos, 0 importados/inicializados por el `PluginManager`, 0 schemas CLI, proveedor `custom` local y fallback vacío. La excepción `custom` se cargó a través del subsistema de proveedores; `openai` no se descubrió. La inferencia directa `qwen3.5:4b` respondió `4` con `OLLAMA_NO_CLOUD=1`. No demuestra Hermes→Ollama, aislamiento Linux/macOS, hardware AMD64, instalación nativa ni autorización para distribución. La firma upstream sigue sin verificarse.
+**Revisión:** 7 de diciembre de 2026. **Estado:** Fase 1B completada para infraestructura de desarrollo; Fase 1C en curso y no aprobada como completa. El cliente temporal de ZAUR recorrió en macOS Apple Silicon `gateway Hermes → provider custom → Ollama loopback → qwen3.5:4b` y verificó `fallback_model=null`; también se probaron sesiones, streaming, persistencia tras reinicio y concurrencia. El runtime efectivo reportó cero schemas, MCP vacío y `yolo=false`; no habilita herramientas/memoria ni sustituye confinamiento del SO. La instalación nativa fue experimental; `start`/`restart` siguen denegados por falta de un launcher confinado. La procedencia del pin se cotejó con objetos Git oficiales; la firma/tag sigue sin firma verificable. Pruebas y límites completos en [testing-and-ci.md](testing-and-ci.md).
 
 ## Objetivos
 
@@ -14,8 +14,8 @@
 
 | Componente | Ruta | Responsabilidad actual | Estado |
 | --- | --- | --- | --- |
-| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Verificador oficial en copia limpia: 28.327 archivos upstream, 57 deltas (9 adiciones), 44 CRLF normalizados, 28.336 archivos / 277.048.110 bytes. Firma no verificada |
-| Configuración Hermes | `config/hermes.yaml` | Perfil `zaur.security_profile: locked-v1`, provider `custom`, endpoint inyectado, modelo desde configuración, fallback vacío, Webapp/MCP apagados, plugins vacíos, aprobaciones y toolsets no admitidos desactivados | En la imagen construida se resolvió `custom`, `qwen3.5:4b`, `http://127.0.0.1:11434/v1`, fallback vacío, MCP vacío y toolsets CLI vacíos. 138 regresiones canónicas ejercitaron guards de MCP/cron/RPC; el gateway del smoke inició y el CLI clásico se denegó. Hermes→Ollama no se probó |
+| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Verificador oficial en copia Git temporal limpia: 28.327 archivos upstream, 58 deltas (9 adiciones/49 modificaciones), 44 CRLF normalizados, 28.336 archivos / 277.048.108 bytes. Firma no verificada |
+| Configuración Hermes | `config/hermes.yaml` | Perfil `zaur.security_profile: locked-v1`, provider `custom`, endpoint inyectado, modelo desde configuración, fallback vacío, Webapp/MCP apagados, plugins vacíos, aprobaciones y toolsets no admitidos desactivados | La imagen construida se auditó separadamente en 1B. Después, el gateway host-local real negoció `custom`, `qwen3.5:4b`, `http://127.0.0.1:11434/v1`, fallback vacío, MCP vacío, cero schemas y `yolo=false`; 138 regresiones canónicas cubren gates MCP/cron/RPC. |
 | Instalador y payload Hermes | `scripts/install-hermes.sh`, `scripts/stage_hermes_payload.py` | El staging excluye interfaces, `tests/` y `tests-js/`; se conservan la descarga fijada de dependencias y los launchers oficiales | Manifest de la imagen construida: 11.594 archivos runtime. No mide dependencias instaladas ni tamaño de imagen. Instalación limpia nativa pendiente |
 | Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | La inferencia real directa a Ollama con `qwen3.5:4b` respondió; no se alcanzó Hermes→Ollama. El health del relay Compose dio 503 en un smoke histórico por el bind loopback del Mac |
 | Hermes Docker | `Dockerfile` / `compose.yaml` | Etapa `hermes-builder` instala dependencias; Python PM queda bajo `HERMES_HOME/tools/uv-bootstrap-python` para conservar el destino de sus symlinks. La etapa final copia runtime, launcher y árboles `tools/` e `installs/`, no `engine/`. El preflight comprueba recursos del proyecto antes de `up`. Ubuntu 24.04, UID 10001, rootfs ro, capacidades descartadas, sin puertos | Las tres imágenes ARM64 construidas. Smoke pasó health, usuario, rootfs, capacidades, límites, red interna, ausencia de puertos/mounts de host, runtime artifacts, rechazo del CLI clásico, relay mock y persistencia. No valida Linux de producción ni AMD64 nativo |
@@ -23,11 +23,26 @@
 | Backups | `scripts/backup_tool.py`, `Dockerfile.backup` | Archivo `tar.gz` cifrado con age, validación de rutas/symlinks, staging y reemplazo | Las pruebas de rutas tienen evidencia previa; no se ejecutó age/round-trip en esta revisión |
 | Operación Docker | `scripts/zaur` | `up`, `stop`, `status`, logs, rebuild, chat, smoke, auditoría tools, backup/restore/purge | No ejecutada |
 | Instalación Linux | `scripts/native/*`, `packaging/systemd/*` | Usuario de servicio, config/datos, Ollama en loopback, systemd y desinstalación | No ejecutada en Linux |
-| Instalación macOS | `scripts/macos/*` | Instalación de usuario, LaunchAgent opcional y comandos locales | Dry-run pasa; no instalado ni arrancado |
+| Instalación macOS | `scripts/macos/*` | Instalación de usuario, comprobaciones Ollama/runtime y cliente local; start/restart protegidos | Instalación experimental limpia desde `git archive` pasó. Gateway solo se arrancó manualmente bajo Seatbelt temporal; no hay LaunchAgent/arranque persistente confinado y start/restart se deniegan |
 | CI/CD | `.github/workflows/quality.yml`, `.github/dependabot.yml` | Política y actionlint, lint/tipado, unit/integration, regresiones Hermes, dry-run instaladores, OSV/licencias, Compose y build/smoke multiarch | Centralizado en raíz; preparado, sin ejecución en GitHub |
-| Inventario de dependencias | `docs/research/sbom/` | Cinco SBOM SPDX basados en locks Python, PNPM y npm | Generados localmente; lock Python/PNPM carece de licencias por paquete y falta SBOM del artefacto exacto |
+| Inventario de dependencias | `docs/research/sbom/` | Seis SBOM SPDX basados en locks Python, PNPM y npm | Generados localmente; el lock Nix de `node-gyp` no está incluido, locks Python/PNPM carecen de licencias por paquete y falta SBOM del artefacto exacto |
 
-## Flujo de inferencia
+## Flujo de inferencia real (Fase 1C)
+
+```mermaid
+flowchart LR
+    CLIENT["Cliente temporal ZAUR"] -->|"RPC ticketed loopback"| ENGINE["Hermes Gateway, locked-v1"]
+    ENGINE -->|"provider=custom; fallback=[]"| OLLAMA["Ollama 127.0.0.1:11434"]
+    OLLAMA --> MODEL["qwen3.5:4b · MLX/Metal"]
+    MODEL --> ENGINE
+    ENGINE --> CLIENT
+```
+
+El cliente (`scripts/zaur_live_chat.py`) se conecta a un gateway ya arrancado; no lo inicia ni amplía sus permisos. Comprueba el endpoint centralizado de loopback, el modelo esperado, la sesión efectiva, `fallback_model` nulo y cero schemas de herramientas antes/después del turno. El perfil en ejecución usó `OLLAMA_NO_CLOUD=1` en el proceso servidor, `OLLAMA_HOST=127.0.0.1:11434`, una cola/concurrencia máxima de 2/1 y un modelo cargado. La prueba de salida desde el proceso confinado fue denegada por Seatbelt; no demuestra una denegación de egress de producción ni que macOS confine procesos del usuario.
+
+La aplicación de salud consulta Ollama y adjunta el gateway para verificar la sesión efectiva sin prompt; Hermes puede conservar la fila vacía creada por esa sonda. `scripts/macos/zaur start` y `restart` responden con error 65 y el instalador rechaza `--enable-launchd` hasta que exista un launcher con confinamiento de host probado. Por ello, el camino real de inferencia está demostrado de forma experimental, pero aún no es un servicio macOS operativo permanente.
+
+## Flujo de inferencia en Docker
 
 ```mermaid
 flowchart LR
@@ -38,7 +53,7 @@ flowchart LR
 
 Compose no publica puertos. Hermes y el relay comparten un namespace de red privado de desarrollo; el relay escucha solo en `127.0.0.1:11434` y Hermes llama a ese loopback. El relay usa mock por defecto o intenta únicamente `host.docker.internal:11434` en modo Ollama. El smoke Docker Desktop ARM64 actual comprobó health, UID no privilegiado, rootfs de solo lectura, capacidades/puertos, límites, red interna, rutas del host, runtime payload, relay mock y persistencia. No prueba el alias al host, Ollama real dentro de Docker, AMD64 nativo ni Linux de producción. El listener nativo de Ollama debe permanecer en loopback.
 
-El relay mock confirma su endpoint privado en la imagen actual, pero no valida calidad de modelo. Ollama respondió directamente a una operación aritmética sintética con `qwen3.5:4b`, `OLLAMA_NO_CLOUD=1` y `--think=false`. El fallo 503 del relay en modo Ollama es evidencia histórica del 6 dic; el smoke de hoy usó mock. Hermes→relay→Ollama sigue pendiente.
+El relay mock confirma su endpoint privado en la imagen actual, pero no valida calidad de modelo. El flujo de Compose continúa separado del flujo nativo: el relay Ollama del contenedor no pudo alcanzar al Ollama del host sin abrir listeners, y no se cambió ese límite. La conversación real aprobada en esta fase usó el gateway y proveedor local en el host, no el relay Docker.
 
 ## Configuración y herramientas
 
@@ -72,9 +87,9 @@ macOS no cuenta con confinamiento de aplicación implementado. LaunchAgent ejecu
 
 ## Estrategia de fuente Hermes
 
-La decisión de [ADR 0007](adr/0007-vendor-hermes-source.md) está aplicada al árbol: Hermes se encuentra como archivos normales en `engine/`, sin repositorio Git anidado ni submódulos. El verificador oficial pasó en una copia limpia temporal: 28.327 archivos upstream, 57 deltas (9 adiciones), 44 CRLF normalizados y 28.336 archivos / 277.048.110 bytes en total. El checkout vivo conserva archivos ignorados de venv/caché que el verificador rechaza como extras. GitHub no verificó la firma del commit. La [auditoría](research/hermes-local-audit.md) registra el resultado y sus límites.
+La decisión de [ADR 0007](adr/0007-vendor-hermes-source.md) está aplicada al árbol: Hermes se encuentra como archivos normales en `engine/`, sin repositorio Git anidado ni submódulos. Se cotejó el tag v0.23.6, el objeto de commit y su árbol Git oficial. La última verificación sobre la extracción con el comentario JetBrains corregido comprobó 28.327 archivos upstream, 58 deltas locales (9 adiciones y 49 modificaciones), 44 normalizaciones CRLF y 28.336 archivos / 277.048.108 bytes; no quedaron rutas, contenidos o modos inesperados. El checkout vivo conserva symlinks/cachés ignorados en `.venv`, fuera del árbol versionado. El commit y tag no tienen firma verificable. La [auditoría](research/hermes-local-audit.md) y el [manifiesto](research/hermes-provenance.json) registran método y límites.
 
-`scripts/install-hermes.sh` consume `engine/`, evita las etapas upstream que clonan código o construyen las interfaces de Hermes y deja la actualización bajo control externo de ZAUR. Corrió durante los builds Docker de ambas arquitecturas y una segunda ejecución temporal AMD64 detectó la fuente instalada y terminó por la ruta idempotente. La instalación limpia completa, los launchers en el host, actualización y rollback todavía no se han validado. La dependencia de red restante corresponde a paquetes/bootstraps fijados. Cambios futuros al pin serán manuales, revisados y con rollback; no se actualizará Hermes automáticamente. ADR 0005 conserva la evaluación histórica y está supersedida.
+`scripts/install-hermes.sh` consume `engine/`, evita las etapas upstream que clonan código o construyen las interfaces de Hermes y deja la actualización bajo control externo de ZAUR. Una instalación experimental desde `git archive HEAD` pasó en macOS ARM64 y publicó launchers usando dependencias fijadas sin un segundo clone. No es offline: descargó bootstraps y dependencias pinneadas. El checkout de desarrollo actual falla antes de instalar (exit 4) por symlinks ignorados de `engine/.venv`, que se preservaron. Los launchers operativos macOS, actualización/rollback y Linux Mint/systemd no están validados; `start`/`restart` se bloquean por seguridad. ADR 0005 conserva la evaluación histórica y está supersedida.
 
 La configuración CodeRabbit se retiró del árbol local a petición del usuario y `engine/.github/` se eliminó en la consolidación. El perfil desactiva las skills upstream `github`, `requesting-code-review`, `simplify-code`, `pr-lens` y `subagent-driven-development`; la imagen construida inspeccionó el manager real y observó cero imports/activaciones de plugins. Las rutas upstream webhook/Git y módulos de revisión siguen dentro de `engine/`; ZAUR no revisa código y el futuro conector GitHub será de solo lectura de estado/checks. Auditar handlers específicos antes de habilitar canales.
 
@@ -106,7 +121,7 @@ La regla aplica desde la primera implementación. No hay evidencia de ejecución
 ```text
 .
 ├── .agents/skills/             # skills movidas por el usuario; preservar
-├── engine/                     # fuente Hermes vendorizada; verificador oficial pasó en copia limpia (57 deltas declarados)
+├── engine/                     # fuente Hermes vendorizada; verificador oficial pasó en copia limpia (58 deltas declarados)
 ├── config/hermes.yaml
 ├── docs/                       # arquitectura, investigación, roadmap, riesgos, pruebas y ADR
 ├── scripts/                    # relay, instalación, operación y backup

@@ -157,10 +157,11 @@ jobs:
             scan source --recursive /src
 
       - name: Inventory dependency licenses
+        if: always()
         run: |
           docker run --rm --volume "$GITHUB_WORKSPACE:/src:ro" \
             ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
-            --licenses /src
+            scan source --recursive --licenses='' /src
 
   containers:
     name: Containers (linux/${{ matrix.architecture }})

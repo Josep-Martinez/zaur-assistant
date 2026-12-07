@@ -7,20 +7,23 @@ PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd -P)"
 source "$PROJECT_ROOT/versions.env"
 
 DRY_RUN=false
-ENABLE_LAUNCHD=false
 while (($#)); do
     case "$1" in
         --dry-run) DRY_RUN=true; shift ;;
-        --enable-launchd) ENABLE_LAUNCHD=true; shift ;;
+        --enable-launchd)
+            printf 'LaunchAgent installation is disabled until ZAUR has a tested macOS confinement launcher. Install without --enable-launchd.\n' >&2
+            exit 17
+            ;;
         --update) shift ;;
         --skip-ollama) shift ;;
         --help|-h)
             cat <<'HELP'
-Usage: ./install.sh [--dry-run] [--enable-launchd] [--update]
+Usage: ./install.sh [--dry-run] [--update]
 
 Installs the pinned Hermes release into user-local paths on macOS.
 No global packages, sudo, account connections, or model downloads.
-Use --enable-launchd to register a per-user LaunchAgent.
+Hermes is not started. LaunchAgent service registration remains disabled until
+a tested macOS confinement launcher is available.
 HELP
             exit 0
             ;;
@@ -50,11 +53,6 @@ if [[ "$DRY_RUN" == true ]]; then
         "$(sw_vers -productVersion)" "$ARCH" "$HERMES_VERSION" "$INSTALL_DIR"
     printf 'No global packages, launchd job, model, or account will be created by the default install.\n'
     exit 0
-fi
-
-if [[ "$ENABLE_LAUNCHD" == true && -z "${ZAUR_MODEL_NAME:-}" ]]; then
-    printf 'Set ZAUR_MODEL_NAME to a model already installed in Ollama before enabling LaunchAgent. No model will be downloaded.\n' >&2
-    exit 14
 fi
 
 install -d -m 0700 "$BASE_DIR" "$HERMES_HOME" "$RUNTIME_HOME" "$CONFIG_DIR" "$CREDENTIALS_DIR" \
@@ -92,17 +90,6 @@ chmod 0600 "$CONFIG_FILE" "$HERMES_HOME/.env"
 HOME="$RUNTIME_HOME" HERMES_HOME="$HERMES_HOME" /bin/bash "$PROJECT_ROOT/scripts/install-hermes.sh" \
     --install-dir "$INSTALL_DIR" \
     --hermes-home "$HERMES_HOME"
-
-if [[ "$ENABLE_LAUNCHD" == true ]]; then
-    python3 "$PROJECT_ROOT/scripts/macos/write-launch-agent.py" \
-        --hermes "$RUNTIME_HOME/.local/bin/hermes" \
-        --home "$HERMES_HOME" \
-        --runtime-home "$RUNTIME_HOME" \
-        --model "$ZAUR_MODEL_NAME" \
-        --base-dir "$BASE_DIR"
-    launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.zaur.hermes.plist"
-    launchctl kickstart -k "gui/$(id -u)/com.zaur.hermes"
-fi
 
 printf 'Hermes %s installed for the current macOS user.\n' "$HERMES_VERSION"
 printf 'Hermes data: %s\n' "$HERMES_HOME"

@@ -10,6 +10,33 @@
     "release": "https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6"
   },
   "signature_verified_by_github": false,
+  "latest_git_object_verification": {
+    "verified_on": "2026-12-07",
+    "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
+    "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+    "upstream_git_blob_entries": 28401,
+    "upstream_files_verified": 28327,
+    "excluded_upstream_files": 74,
+    "verified_local_deltas": 58,
+    "authorized_local_additions": 9,
+    "local_modifications": 49,
+    "verified_files": 28336,
+    "verified_bytes": 277048108,
+    "checkout_eol_normalizations": 44,
+    "unexpected_missing_paths": 0,
+    "unexpected_extra_paths": 0,
+    "unexpected_content_or_mode_differences": 0,
+    "gitlinks": 0,
+    "symlinks_in_verified_archives": 0,
+    "lfs_pointers": 0,
+    "previously_ignored_files_now_tracked": 5,
+    "clean_git_archive_reproduced_versioned_engine_tree": true,
+    "tag_signature_verified": false,
+    "signature_check_error": "error: no signature found",
+    "artifacts": "/tmp/zaur-phase1a-vendor-recheck.log",
+    "post_verification_delta": "apps/desktop/src/styles.css, con blob upstream cotejado y hash local incluido en local_deltas, pasó la repetición oficial completa desde un archive temporal con .gitattributes y .git."
+  },
   "intentional_exclusions": [
     ".coderabbit.yaml",
     ".github/**"
@@ -64,6 +91,13 @@
       "local_sha256": "1924460bf5280e59ac3a230c87e12bc916c9d8f4038933826e1ec9d338e58b94",
       "mode": "100644",
       "reason": "Aplica las decisiones de aprobación de ZAUR antes de ejecutar acciones."
+    },
+    {
+      "path": "apps/desktop/src/styles.css",
+      "upstream_git_blob_sha1": "ae652d50950e395f832d35f3736ae852187c4c99",
+      "local_sha256": "d1b16d25f8f4d334c3986e0b62faaf28e63903fd2b6890f951fed74029798f73",
+      "mode": "100644",
+      "reason": "Corrige una atribución Apache-2.0 incorrecta: la metadata de los WOFF2 referenciados declara SIL OFL 1.1; la procedencia exacta del binario aún no se emparejó con un release oficial."
     },
     {
       "path": "cli.py",

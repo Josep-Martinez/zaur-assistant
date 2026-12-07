@@ -1,6 +1,6 @@
 # Roadmap y criterios de aceptación
 
-## Fase 0 — Base de arquitectura y reglas
+## Fase 0 — Arquitectura y planificación
 
 **Estado:** completada documentalmente; los documentos reflejan ya el estado de implementación y los límites reales.
 
@@ -8,23 +8,25 @@
 - ADR, arquitectura, riesgos, investigación y pruebas con decisiones documentadas.
 - Se conserva la licencia MIT.
 
-## Fase 1A — Incorporación e infraestructura Hermes
+## Fase 1A — Incorporación de Hermes
 
-**Estado:** parcial. El verificador oficial pasó el 7 de diciembre en una copia limpia temporal: 28.327 archivos upstream, 57 deltas locales (9 adiciones), 44 CRLF normalizados y 28.336 archivos verificados. Durante la Fase 1B se completó el build actual de las tres imágenes `linux/arm64` y pasó el smoke de Compose con persistencia sintética. El build y smoke AMD64 de la ejecución anterior no se repitieron sobre el código actual; la matrix hosted/QEMU, instalación limpia, launchers y rollback nativos siguen pendientes. La correspondencia de contenido no valida la firma del commit.
+**Estado:** parcial. El 7 de diciembre el tag/commit/tree y blobs Git oficiales se cotejaron contra una extracción limpia: 28.327 archivos upstream, 74 exclusiones deliberadas, 58 deltas locales (9 adiciones, 49 modificaciones), 44 EOL normalizados y 28.336 archivos verificados sin diferencias inesperadas de rutas/contenido/modos; tamaño verificado actual 277.048.108 bytes. La copia limpia de `git archive HEAD` instaló Hermes en macOS ARM64 sin volver a clonar Hermes. Sigue abierta la revisión de licencias/SBOM/vulnerabilidades; el tag no tiene firma verificable.
 
 | Criterio | Estado |
 | --- | --- |
-| Fuente Hermes bajo `engine/`, pin y cambios de procedencia | Verificado por el verificador oficial en copia limpia: 57 deltas locales y 9 adiciones autorizadas; firma del commit no verificada |
-| Instalación sin clone upstream y filtrado de interfaces en el payload | Staging de fuente limpia medido: 11.588 archivos seleccionados para runtime / 97.874.220 bytes de fuente; el árbol staged ocupa 99.557.527 bytes al incluir sus dos archivos de metadatos. El manifiesto de la imagen construida contiene 11.594 archivos runtime. Pruebas y suites siguen en la fuente; faltan instalación limpia, launchers y rollback nativos |
-| Simulador, Docker y persistencia | Build/smoke ARM64 del perfil locked pasan; AMD64 nativo y matrix hosted/QEMU siguen pendientes |
-| Licencias, activos y SBOM de distribución | Parcial; inventarios de locks, licencias desconocidas y marcas/activos pendientes |
-| Confinamiento de producción | No validado en Mint/Ubuntu; no conectar cuentas reales |
+| Fuente Hermes, pin y delta ZAUR identificados | Pasado para correspondencia del contenido: tag `v0.23.6` objeto `da946250c0b2007b2a0b04efe51815849fa63ed3` → commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` → tree `2ff79868c0292a25e97655bb836fc5d36c1839a8`; 9 adiciones, 49 modificaciones, dos exclusiones deliberadas. Autenticidad criptográfica pendiente: `git verify-tag` devolvió `error: no signature found`. |
+| Rutas, modos, contenido, EOL, ignored files y árbol limpio | Pasado en archive limpio: 28.327 upstream + 58 deltas = 28.336 archivos / 277.048.108 bytes verificados; 44 EOL normalizados; cero divergencias inesperadas; 5 rutas previamente ignoradas están rastreadas y coinciden con blobs oficiales; 0 gitlinks/symlinks/LFS en las extracciones. Symlinks de `.venv` del checkout se preservaron y no son parte del archive. |
+| Instalación sin clone/submodules y sin construir UI | Pasado experimentalmente desde `git archive HEAD`: instaló payload filtrado de `engine/` y launchers; no necesitó repositorio Hermes remoto ni construyó Web/Desktop/Website. Instalación desde checkout vivo falla con exit 4 ante symlinks ignorados; la instalación limpia no es offline (descarga bootstraps y dependencias fijadas). Instalador no hace autostart. |
+| CI/CD, pins y layout | Pasado localmente: validador de política actualizado a la SHA oficial de QEMU v4.4.0, acción fijada por SHA completo; `actionlint` 1.7.12 temporal se verificó por checksum y pasó; workflow YAML/policy y `engine/.github/` ausente comprobados. ShellCheck no disponible en este Mac y GitHub Actions hosted no se ejecutó. |
+| Tests, build/runtime, compatibilidad | Pasado en este árbol: suite raíz 115/115, Hermes 138/138, telemetría 116/116; el build/smoke ARM64 de 1B pasó con runtime Dockerfiles/Compose/scripts/tests comparables al árbol actual. La discrepancia de commits se documenta más abajo. El registro de build no contiene tree hash del artefacto. Python hosted 3.13, AMD64 físico, Linux nativo y CI hosted siguen pendientes. |
+| Dependencias, licencias, plugins, skills y recursos | Parcial: los lockfiles se inventariaron en SBOM SPDX; OSV-Scanner encontró alertas que requieren triage y la clasificación local resolvió algunos paquetes/assets, pero siguen licencias `NOASSERTION` y componentes opcionales con licencias/avisos incompletos. No eliminar fuentes UI que se quieren evaluar en Fase 3. SBOM exacto de runtime/distribución pendiente. |
+| Instalación/operación Linux y confinamiento | Pendiente de Fase 2; no se validó Mint/Ubuntu, systemd/AppArmor, actualización/rollback ni confinamiento de host. No conectar cuentas reales. |
 
-La medición de staging se obtuvo de una fuente limpia derivada del árbol Git y del manifiesto de deltas, sin el entorno virtual ni cachés ignorados del checkout. El payload seleccionado contiene 11.588 archivos y 97.874.220 bytes de contenido fuente; el árbol staged ocupa 99.557.527 bytes en 11.590 archivos físicos al incluir `zaur-runtime-payload.json` (1.683.078 bytes) y `.zaur-vendor.json` (229 bytes). La fuente medida contiene 28.336 archivos y 277.048.110 bytes. Estas cifras describen archivos seleccionados, no el tamaño de imagen o dependencias instaladas. El manifiesto del runtime construido en esta revisión registra 11.594 archivos. Se conserva el extra Python `all`; su poda queda pendiente de imports dinámicos y regresiones.
+La medición de staging se obtuvo de una fuente limpia derivada del árbol Git y del manifiesto de deltas, sin el entorno virtual ni cachés ignorados del checkout. El payload seleccionado contiene 11.588 archivos y 97.874.220 bytes de contenido fuente; el árbol staged ocupa 99.557.527 bytes en 11.590 archivos físicos al incluir `zaur-runtime-payload.json` (1.683.078 bytes) y `.zaur-vendor.json` (229 bytes). La verificación actual del árbol completo contiene 28.336 archivos y 277.048.108 bytes; `styles.css` de Desktop queda fuera del payload, así que las cifras de staging siguen vigentes. Estas cifras describen archivos seleccionados, no el tamaño de imagen o dependencias instaladas. El manifiesto del runtime construido en esta revisión registra 11.594 archivos. Se conserva el extra Python `all`; su poda queda pendiente de imports dinámicos y regresiones.
 
-## Fase 1B — Simplificación del motor y puertas de ejecución
+## Fase 1B — Simplificación del motor
 
-**Estado:** completada para el alcance de infraestructura de desarrollo el 7 de diciembre de 2026. La Fase 1C no se ha iniciado y queda pendiente de que el usuario revise estos resultados. No se conectaron cuentas. `qwen3.5:4b` respondió a una prueba sintética con `OLLAMA_NO_CLOUD=1`; el inventario consultado después lo mostraba modificado hace 12 días, aunque el log no contiene una lista previa a la inferencia.
+**Estado:** completada para el alcance de infraestructura de desarrollo el 7 de diciembre de 2026. La Fase 1C comenzó después de esa revisión y sigue en curso. No se conectaron cuentas. La prueba de Fase 1B con Ollama directo no se usa como sustituto de la conversación Hermes→Ollama, que ahora tiene su propia evidencia en la sección 1C.
 
 | Área | Implementado en código/documentado | Evidencia ejecutada en esta revisión | Pendiente |
 | --- | --- | --- | --- |
@@ -38,17 +40,32 @@ La medición de staging se obtuvo de una fuente limpia derivada del árbol Git y
 | Licencias y procedencia | Manifiesto de deltas, avisos y verificador local mantenidos; inventarios SPDX basados en locks | Verificador oficial de la fuente pasó previamente en copia limpia; no se reutilizaron componentes UI ni assets de Hermes. SBOM exacto de distribución y licencias de algunos assets quedan pendientes antes de distribuir | No distribuir hasta resolver avisos/assets y completar SBOM; firma upstream no verificada |
 | Suite, simulador, sesión/persistencia | Regresiones runtime y de seguridad añadidas al árbol | Suite raíz 71/71; runner canónico 138 regresiones + 116 telemetría; payload 6/6; layout 10/10; cleanup 1/1; build de 3 imágenes ARM64 y smoke pasan; auditorías runtime plugin/provider/tools pasan | Python 3.13, AMD64 hosted, Linux nativo y CI completo siguen pendientes fuera de aceptación de infraestructura 1B |
 
-**Criterio de salida 1B:** cumplido para el perfil locked de desarrollo: las regresiones canónicas, gates de telemetría, auditoría efectiva del runtime, build y smoke actual tienen evidencia ejecutada. La prueba directa de Ollama únicamente confirma que el modelo existente responde; no valida el flujo Hermes→Ollama. El aislamiento nativo y licencias/SBOM de distribución permanecen como bloqueos para producción/publicación en las fases correspondientes.
+**Criterio de salida 1B:** cumplido para el perfil locked de desarrollo: las regresiones canónicas, gates de telemetría, auditoría efectiva del runtime, build y smoke actual tienen evidencia ejecutada. La prueba directa incluida en esta fase solo confirma que Ollama responde; la conversación real Hermes→Ollama está registrada por separado en Fase 1C. El aislamiento nativo y licencias/SBOM de distribución permanecen como bloqueos para producción/publicación en las fases correspondientes.
 
-**Validación de esta revisión (7 dic):** suite raíz 71/71; runner canónico Hermes 138 tests de locked/MCP/cron/sesiones/RPC y 116 de telemetría; payload 6/6; layout/preflight 10/10; cleanup 1/1; auditoría config/GitHub/Compose/límites y `git diff --check` pasan. Build ARM64 exit 0 creó Hermes, relay y backup. Smoke Compose exit 0 después de corregir el symlink Python del PM y cambiar el smoke para afirmar el bloqueo CLI esperado y consultar directamente el relay mock. La inspección dinámica real de la imagen registró 55 manifests y 0 imports/inicializaciones por el `PluginManager`; el subsistema provider cargó solo `custom`, con endpoint local y sin fallback. La resolución CLI dio 0 schemas y MCP quedó vacío. La inferencia directa Ollama `qwen3.5:4b` respondió `4` con `OLLAMA_NO_CLOUD=1`. Webapp no tiene frontera visual reutilizable aprobada. Ninguna de estas comprobaciones inicia la Fase 1C.
+**Validación de la Fase 1B (7 dic):** suite raíz 71/71; runner canónico Hermes 138 tests de locked/MCP/cron/sesiones/RPC y 116 de telemetría; payload 6/6; layout/preflight 10/10; cleanup 1/1; auditoría config/GitHub/Compose/límites y `git diff --check` pasan. Build ARM64 exit 0 creó Hermes, relay y backup. Smoke Compose exit 0 después de corregir el symlink Python del PM y cambiar el smoke para afirmar el bloqueo CLI esperado y consultar directamente el relay mock. La inspección dinámica real de la imagen registró 55 manifests y 0 imports/inicializaciones por el `PluginManager`; el subsistema provider cargó solo `custom`, con endpoint local y sin fallback. La resolución CLI dio 0 schemas y MCP quedó vacío. La inferencia directa Ollama `qwen3.5:4b` respondió `4` con `OLLAMA_NO_CLOUD=1`. Esa evidencia pertenece a 1B; la conversación real se registra por separado en 1C.
 
-## Fase 1C — Conversación Hermes con Ollama local
+## Fase 1C — Inferencia local real
 
-**Estado:** no iniciada; pendiente de que el usuario revise los resultados de la Fase 1B. El 7 de diciembre Ollama respondió directamente a una operación aritmética sintética con `qwen3.5:4b` y `OLLAMA_NO_CLOUD=1`; eso no cuenta como Hermes→Ollama. Una consulta posterior de `ollama list` mostró el modelo modificado hace 12 días, pero el log no registra el inventario previo. El relay mock pasó en smoke. La ruta al Ollama del Mac y la integración Hermes→Ollama quedan fuera de esta fase.
+**Estado:** en curso; no se declara completada. El 7 de diciembre de 2026 una instalación experimental desde un `git archive` limpio pasó en macOS Apple Silicon y un gateway Hermes bajo el perfil `locked-v1` completó conversaciones reales por el cliente RPC temporal de ZAUR hacia Ollama local. Se conservaron los fallos cerrados de operación sin un confinador persistente: el CLI administrativo rechaza `start`/`restart` y el instalador rechaza `--enable-launchd`.
 
-**Aceptación:** Hermes debe completar una conversación sintética usando únicamente Qwen 3.5 4B ya instalado por Ollama en loopback, mantener sesión/persistencia, comprobar la ruta local efectiva y fallar claramente si Ollama cae, sin fallback ni llamada a proveedor externo. No ampliar el bind del host, publicar puertos ni usar túneles. Esta aceptación no se ha ejecutado; espera revisión del usuario de la Fase 1B.
+| Criterio | Estado y evidencia de esta ejecución |
+| --- | --- |
+| 1. Instalación experimental y arranque reproducible | Parcial: `./install.sh` desde `git archive HEAD` instaló el árbol `engine/` y dependencias fijadas sin clonar Hermes; el gateway experimental arrancó manualmente bajo Seatbelt con HOME/estado sintéticos. No existe todavía un launcher de arranque confinado repetible; `start`/`restart` se deniegan con exit 65. |
+| 2–3. Conexión de ZAUR con Ollama y uso efectivo del modelo | Pasado: cliente ZAUR → WebSocket gateway Hermes → proveedor `custom` → `http://127.0.0.1:11434/v1` → `qwen3.5:4b`; respuestas registran el modelo/provider efectivo y `fallback_model=null`. |
+| 4. Conversaciones reales de varios turnos | Pasado: conversación sintética en español e inglés, instrucciones exactas y cuatro turnos en una misma sesión con inferencia del modelo. |
+| 5. Contexto, persistencia y sesiones independientes | Pasado con límite: el transcript se reanudó tras reiniciar el gateway y se recuperó `PLUM-CEDAR-872`; otra conversación aislada no expuso ese marcador. Un primer intento distinto no recordó su dato, así que la recuperación semántica del modelo no es determinista. |
+| 6. Respuestas estructuradas | Parcial: el modelo devolvió JSON válido en una prueba y JSON dentro de fences en otra; el cliente transmite texto y aún no valida un esquema estructurado en servidor. |
+| 7. Herramientas autorizadas y memoria | Pendiente: `tools.show` efectivo devolvió cero schemas; no se habilitó ninguna herramienta, y la memoria larga está desactivada. No se amplió el runtime para probar llamadas. |
+| 8–9. Sin fallback cloud y controles 1B durante inferencia | Parcial: proceso server Ollama iniciado con `OLLAMA_NO_CLOUD=1`, log `cloud disabled`, listener IPv4 `127.0.0.1:11434`, sin listener IPv6; config Hermes `custom` + fallback vacío; health runtime `tools=0 mcp=0 yolo=false`; plugin allowlist vacía, cron/MCP apagados. Seatbelt denegó socket externo con `EPERM`. El 0 imports de 55 plugins corresponde a una inspección separada de la imagen Docker en 1B, no se midieron imports durante esta sesión host-local; loopback general permitido por Seatbelt no es egress de producción ni prueba desde segundo dispositivo. |
+| 10. Recuperación ante errores | Parcial: timeout real pidió cancelar la admisión y la sesión pudo reanudarse; con Ollama detenido hubo reintentos locales, sin fallback, y el límite de cliente canceló tras 30 s. Reinicio del gateway, dos peticiones simultáneas y cola de Ollama también se probaron. Falta validar respuesta final legible ante modelo ausente, contexto excesivo, JSON inválido, cancelación confirmada en todos los estados y todos los ciclos de recuperación. |
+| 11. Mediciones reales de rendimiento | Parcial: tres repeticiones por contexto 4096/8192, una fría y dos calientes; los resultados y límites están en [testing-and-ci.md](testing-and-ci.md). Muestra corta, solo M5/Metal/MLX, no es baseline de producción. |
+| 12. Regresiones | Pasado en el árbol actual: suite raíz 115/115, cliente ZAUR 30/30, regresiones canónicas Hermes 138/138, telemetría 116/116; detalle y comandos en [testing-and-ci.md](testing-and-ci.md). |
+| 13. Comandos de operación | Parcial: `ollama-check`, `health`, `chat`, `logs` y `status` están documentados; `start` y `restart` fallan cerrados por falta de confinamiento macOS. El stop del gateway experimental se realizó mediante señal ordenada al proceso de prueba, no como comando administrativo estable. |
+| 14. Roadmap | Actualizado con el estado y evidencias reales; 1C sigue abierta. |
 
-## Fase 2 — Confinamiento Linux y operación reproducible
+No se descargaron modelos; el único modelo de inferencia fue `qwen3.5:4b`. El modelo se detuvo mediante `ollama stop` después de las mediciones. La secuencia de cierre y los comandos reproducibles aparecen en [testing-and-ci.md](testing-and-ci.md). No se inicia la Fase 2.
+
+## Fase 2 — Confinamiento y operación
 
 **Objetivo:** validar usuario de servicio, sistema de archivos y red en una instalación nativa Linux aislada.
 
@@ -60,7 +77,7 @@ Aceptación:
 - Revisar toolsets con Hermes; intentar llamadas prohibidas y confirmar denegación efectiva.
 - Determinar si systemd nativo basta frente a prompt injection; hasta entonces no usar fuentes personales hostiles.
 
-## Fase 3 — ZAUR Web y administración
+## Fase 3 — ZAUR Web
 
 Aceptación:
 
@@ -72,19 +89,19 @@ Aceptación:
 - Comprobación de listeners IPv4/IPv6 y prueba desde un segundo dispositivo de que panel y Ollama no son alcanzables. Autenticación y permisos de canales de mensajería independientes de la web.
 - La Webapp upstream sigue desactivada hasta que sus capacidades de terminal/host-file se retiren o aíslen en backend.
 
-## Fase 4 — Canales y notificaciones
+## Fase 4 — Canales de comunicación
 
 Evaluar Telegram y Slack primero por allowlist, permiso mínimo y control de operador. Habilitar canal solo con pruebas de identidad/no autorización y tras bloquear los comandos de autonomía del gateway. Teams depende de requisitos de organización; WhatsApp solo con API oficial/condiciones/coste compatible; iMessage depende de un Mac puente continuo. No Siri.
 
-## Fase 5 — Correo de solo lectura y adjuntos
+## Fase 5 — Correo electrónico
 
 Gmail/Outlook lectura, scopes OAuth mínimos, búsqueda y resúmenes. Adjuntos PDF/Word/imagen con tamaño/tipo permitidos, extractor local y límites de memoria. Pruebas sintéticas contra prompt injection y no-escritura, sin cuentas reales hasta cerrar riesgos.
 
-## Fase 6 — Calendarios, tareas y resúmenes
+## Fase 6 — Calendarios y automatizaciones
 
 Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/tiempo libre. Crear o modificar eventos Apple tras confirmación concreta. Reutilizar el scheduler cron de Hermes solo para jobs configurados por el operador mediante operaciones y plantillas limitadas. Añadir resúmenes configurables por hora, zona, días, frecuencia, canal, fuentes y detalle; el modelo no puede crear jobs ni scripts arbitrarios.
 
-## Fase 7 — Investigación, documentos, archivos y seguimiento
+## Fase 7 — Investigación e integraciones
 
 - Navegación web y extracción separadas de conectores que manejan datos personales; dominios/rutas y salida de red acotados.
 - Investigación académica/mercado y cambios/precios con fuentes citadas y timestamps.
@@ -92,11 +109,11 @@ Outlook/Apple Calendar lectura y detección determinista de fechas/conflictos/ti
 - GitHub PR/checks read-only; sin revisar código, commits, branches o merges.
 - Plataformas educativas por API/mecanismo permitido; Home Assistant scopes/dispositivos permitidos y autorización por efecto.
 
-## Fase 8 — Rendimiento y distribución
+## Fase 8 — Modelos y rendimiento
 
 Medir en mini-PC AMD64: RAM/CPU/temperatura, latencia, throughput, carga bajo demanda, descarga de memoria, contexto, concurrencia, extracción de documentos y navegador. Elegir modelo/quant solo tras prueba real. Completar update/backup/restore/desinstalación macOS, instalación Mint limpia, inventario licencias y SBOM.
 
-## Fase 9 — Auditoría, endurecimiento y validación integral de seguridad
+## Fase 9 — Auditoría integral de seguridad
 
 **Bloqueante antes de publicar ZAUR o utilizarlo en producción con cuentas personales.** La seguridad se implementa en cada fase; esta fase verifica los límites completos y añade endurecimiento con evidencia operacional. No se considera superada mediante revisión estática, CI o escáneres automáticos solamente.
 
@@ -112,9 +129,20 @@ Medir en mini-PC AMD64: RAM/CPU/temperatura, latencia, throughput, carga bajo de
 - Seguridad de APIs internas y ZAUR Web: authn/authz server-side, CSRF, XSS, SSRF, DNS rebinding, Host/Origin y sesiones.
 - Límites medidos de CPU, RAM, almacenamiento, procesos, concurrencia, tamaño de solicitudes, retención de logs y protección contra denegación de servicio.
 - Backups cifrados con integridad, restauración completa verificada y recuperación ante fallos parciales. Actualizaciones fijadas/verificadas, backup previo, rollback y recuperación ante reinicio.
-- Prueba continua de al menos 72 horas en el hardware/OS de producción, incluyendo cargas representativas, reinicios, errores de red, Ollama no disponible, disco/recursos agotados y recuperación automática/manual.
 - Auditoría de privacidad: no hay datos, prompts, adjuntos, credenciales ni metadatos sensibles en logs, telemetría, CI, reportes o artefactos; probar ausencia de fuga.
 
 ### Criterio de aceptación
 
-No quedan hallazgos críticos/altos abiertos sin mitigación aceptada; cada límite de seguridad tiene una prueba ejecutada y evidencia revisable; restore, rollback y recovery pasan; 72 h concluyen sin fuga ni degradación fuera de límites; el acceso al panel desde otro dispositivo falla en IPv4 e IPv6; y no se conectan cuentas reales hasta cerrar y revisar todos los criterios.
+No quedan hallazgos críticos/altos abiertos sin mitigación aceptada; cada límite de seguridad tiene una prueba ejecutada y evidencia revisable; restore, rollback y recovery pasan; el acceso al panel desde otro dispositivo falla en IPv4 e IPv6; y no se conectan cuentas reales hasta cerrar y revisar esta fase y la Fase 10.
+
+## Fase 10 — Validación 24/7
+
+**Estado:** pendiente; bloqueante antes de producción y publicación estable.
+
+**Criterio de aceptación:** completar una prueba continua de al menos 72 horas en el hardware y sistema operativo de producción, con cargas representativas, reinicios, Ollama no disponible, errores de red, agotamiento de disco/recursos, recuperación automática/manual y comprobaciones de privacidad. Deben conservarse métricas, logs redactados, eventos de reinicio y pruebas negativas. No sustituir por CI o Docker.
+
+## Fase 11 — Publicación
+
+**Estado:** pendiente; no iniciar hasta superar las fases obligatorias previas.
+
+**Criterio de aceptación:** revisar licencia y atribuciones de cada componente redistribuido, SBOM exacto, procedencia verificable de fuentes y artefactos, build reproducible y firmado, instaladores/actualización/rollback, documentación y avisos, matriz de compatibilidad real y revisión final de seguridad. Publicar solo tras aprobación explícita del usuario; no está autorizada ninguna publicación en esta ejecución.
