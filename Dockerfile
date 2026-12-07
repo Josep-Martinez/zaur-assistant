@@ -38,6 +38,11 @@ FROM runtime-base AS hermes-builder
 
 ARG DEBIAN_FRONTEND=noninteractive
 
+# The upstream installer uses uv only to bootstrap PM. Keep that temporary
+# interpreter in the builder's writable tmpfs path; PM's pinned runtime Python
+# is installed separately under HERMES_HOME/tools and copied to the final image.
+ENV UV_PYTHON_INSTALL_DIR=/tmp/zaur-uv-python
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         curl \

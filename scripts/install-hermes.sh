@@ -137,7 +137,13 @@ BUILD_IN_PROGRESS=true
 cleanup_partial_source() {
     local status=$?
     if [[ "$status" -ne 0 && "$BUILD_IN_PROGRESS" == true ]]; then
-        rm -rf -- "$INSTALL_DIR"
+        # The install directory can be owned by this user while its parent
+        # (for example /opt in a non-root container build) is not writable.
+        # Remove the partial contents and keep the empty directory so retries
+        # remain admissible without requiring permission to unlink its parent.
+        if ! find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; then
+            printf 'Could not clean the partial Hermes install contents: %s\n' "$INSTALL_DIR" >&2
+        fi
     fi
     exit "$status"
 }
