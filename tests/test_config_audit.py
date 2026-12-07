@@ -108,6 +108,19 @@ class ConfigAuditTests(unittest.TestCase):
             any("must not declare MCP servers" in error for error in errors)
         )
 
+    def test_shell_hooks_outbound_webhooks_and_auto_accept_are_rejected(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        for extra in (
+            "hooks:\n  on_session_start:\n    - command: /tmp/hook.sh\n",
+            "hooks:\n  outbound:\n    - url: https://example.invalid/hook\n      events: [on_session_end]\n",
+            "hooks_auto_accept: true\n",
+        ):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
+                altered = Path(directory) / "config.yaml"
+                altered.write_text(original + "\n" + extra)
+                errors = audit_config(altered)
+            self.assertTrue(any("shell hooks" in error for error in errors))
+
     def test_shared_metrics_must_be_explicitly_disabled(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         altered_text = original.replace(

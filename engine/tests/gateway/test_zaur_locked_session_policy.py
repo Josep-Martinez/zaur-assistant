@@ -68,3 +68,97 @@ def test_authority_only_admits_turns_for_a_locked_session_receipt(monkeypatch):
     record["policy"] = asdict(replace(policy, security_profile=None))
     with pytest.raises(AuthorityRefusal, match="permission_denied"):
         connection._require_locked_chat_session(ref)
+
+
+def test_locked_rpc_resume_requires_explicit_id_and_only_read_options():
+    from hermes_cli.zaur_policy import is_rpc_method_allowed
+
+    locked = {"zaur": {"security_profile": "locked-v1"}}
+    assert is_rpc_method_allowed("session.resume", {"session_id": "local-session"}, locked)
+    assert is_rpc_method_allowed("session.resume", {
+        "session_id": "local-session", "omit_messages": True, "display_projection": False,
+    }, locked)
+
+    for params in (
+        {},
+        {"latest": "cli"},
+        {"title": "legacy"},
+        {"session_id": "local-session", "api_key": "synthetic"},
+        {"session_id": "local-session", "editor": {}},
+        {"session_id": "local-session", "source": "acp"},
+        {"session_id": "local-session", "omit_messages": 1},
+        {"session_id": "local-session", "display_projection": "true"},
+        {"session_id": "  "},
+    ):
+        assert not is_rpc_method_allowed("session.resume", params, locked), params
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("receipt_exists", [False, True])
+async def test_dispatch_refuses_legacy_session_before_adoption_or_handler(monkeypatch, receipt_exists):
+    from gateway import session_controls
+    from gateway.session_policy import build_policy
+    from persistence.core.errors import AuthorityRefusal
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    adopted = []
+    monkeypatch.setattr("gateway.session_presence.touch", lambda *args, **kwargs: None)
+    monkeypatch.setattr("gateway.session_local_adoption.adopt_before_restore",
+                        lambda *args, **kwargs: adopted.append(True))
+    legacy_receipt = None
+    if receipt_exists:
+        policy = build_policy({"request_id": "synthetic", "source": "oneshot"}, _locked_config())
+        legacy_receipt = SimpleNamespace(policy=asdict(replace(policy, security_profile=None)))
+
+    class Bindings:
+        def receipt(self, _session_id):
+            if legacy_receipt is not None:
+                return legacy_receipt
+            raise AuthorityRefusal("not_found")
+
+    authority = SimpleNamespace(
+        profile_id="locked-profile", sessions={}, retiring=False,
+    )
+    monkeypatch.setattr(session_controls, "authority_persistence",
+                        lambda _authority: SimpleNamespace(bindings=Bindings(),
+                                                           sessions=SimpleNamespace(get=lambda _sid: None)))
+    connection = object.__new__(session_controls.AuthorityConnection)
+    connection.actor = SimpleNamespace(profile_id="locked-profile")
+    connection.authority = authority
+    connection._operator = False
+    connection.handlers = lambda: pytest.fail("legacy session must be refused before handler lookup")
+
+    response = await connection.dispatch({
+        "jsonrpc": "2.0", "id": "resume-legacy", "method": "session.resume",
+        "params": {"session_id": "legacy-session"},
+    })
+
+    assert response["error"]["data"]["reason"] == "permission_denied"
+    assert adopted == []
+
+
+@pytest.mark.asyncio
+async def test_resume_checks_receipt_before_consuming_replay_state(monkeypatch):
+    from gateway import session_controls
+    from gateway.session_contract import SessionRef
+    from persistence.core.errors import AuthorityRefusal
+
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+
+    class Bindings:
+        def receipt(self, _session_id):
+            raise AuthorityRefusal("not_found")
+
+    monkeypatch.setattr(session_controls, "authority_persistence",
+                        lambda _authority: SimpleNamespace(bindings=Bindings(),
+                                                           sessions=SimpleNamespace(get=lambda _sid: None)))
+    connection = object.__new__(session_controls.AuthorityConnection)
+    connection.authority = SimpleNamespace()
+    connection.replay_cursors = {"legacy-session": "cursor"}
+    connection.reconnects = {"legacy-session"}
+
+    with pytest.raises(AuthorityRefusal, match="permission_denied"):
+        await connection.resume(SessionRef("locked-profile", "legacy-session"), {})
+
+    assert connection.replay_cursors["legacy-session"] == "cursor"
+    assert "legacy-session" in connection.reconnects

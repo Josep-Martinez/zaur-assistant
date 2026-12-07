@@ -72,6 +72,11 @@ class WebhookTarget(_ToolMatcherMixin):
 def register_from_config(cfg: Optional[dict[str, Any]]) -> list[WebhookTarget]:
     """Register every configured outbound webhook on the plugin manager.  Malformed ``hooks.outbound``
     means zero targets — never raises.  Returns the targets that ended up wired (deduplicated)."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        _unregister_home_webhooks()
+        return []
+
     from agent.safe_worker_policy import safe_worker_enabled
 
     if safe_worker_enabled():
@@ -96,7 +101,9 @@ def register_from_config(cfg: Optional[dict[str, Any]]) -> list[WebhookTarget]:
                 key = (home_key, event, target.url)
                 if key in _registered:
                     continue
-                manager._hooks.setdefault(event, []).append(_make_callback(event, target))
+                callback = _make_callback(event, target)
+                callback.outbound_webhook_key = key
+                manager._hooks.setdefault(event, []).append(callback)
                 _registered.add(key)
                 wired_any = True
                 logger.info(
@@ -106,6 +113,32 @@ def register_from_config(cfg: Optional[dict[str, Any]]) -> list[WebhookTarget]:
             if wired_any:
                 registered.append(target)
     return registered
+
+
+def _unregister_home_webhooks() -> None:
+    """Remove this profile's already-wired outbound webhooks when locked-v1 is active."""
+    home_key = _home_key()
+    with _registered_lock:
+        stale = {key for key in _registered if key[0] == home_key}
+        if not stale:
+            return
+    # An empty registry is the common locked startup case; do not import the plugin manager
+    # just to confirm there is nothing to remove.
+    from hermes_cli.plugins import get_plugin_manager
+
+    manager = get_plugin_manager()
+    with _registered_lock:
+        stale = {key for key in _registered if key[0] == home_key}
+        if not stale:
+            return
+        _registered.difference_update(stale)
+        for event in {key[1] for key in stale}:
+            manager._hooks[event] = [
+                callback for callback in manager._hooks.get(event, [])
+                if getattr(callback, "outbound_webhook_key", None) not in stale
+            ]
+    if stale:
+        logger.info("unregistered %d outbound webhook(s) disabled by ZAUR locked-v1", len(stale))
 
 
 def iter_configured_targets(cfg: Optional[dict[str, Any]]) -> list[WebhookTarget]:

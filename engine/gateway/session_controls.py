@@ -396,6 +396,23 @@ class AuthorityConnection:
         original_params = dict(params)
         contract = contract or METHODS.get(method)
         authority = self.authority
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode() and 'session_id' in params:
+            # Every attachment or session-scoped RPC is gated against its durable receipt before
+            # first-read adoption can import legacy history, before handlers can restore a runtime,
+            # and before the request can make that session live in this authority.
+            if not isinstance(params['session_id'], str) or not params['session_id'].strip():
+                exc = AuthorityRefusal('permission_denied', detail='session id is invalid under locked-v1')
+            else:
+                try:
+                    self._require_locked_chat_session(ref)
+                    exc = None
+                except AuthorityRefusal as refusal:
+                    exc = refusal
+            if exc is not None:
+                _log_refusal(getattr(self.actor, 'profile_id', None), method, exc)
+                return {'jsonrpc': '2.0', 'id': rid, 'error': {
+                    'code': 4001, 'message': exc.reason, 'data': _refusal_data(exc)}}
         if (isinstance(ref.session_id, str) and ref.session_id and not getattr(authority, 'retiring', False)
                 and ref.profile_id == getattr(authority, 'profile_id', None)
                 and ref.session_id not in getattr(authority, 'sessions', {ref.session_id: None})):
@@ -698,6 +715,7 @@ class AuthorityConnection:
                 'scope': 'live'}
 
     async def resume(self, ref, params):
+        self._require_locked_chat_session(ref)
         from gateway.session_local_inventory import snapshot_info
         replay_from = self.replay_cursors.pop(ref.session_id, None)
         reconnect = ref.session_id in self.reconnects
@@ -961,7 +979,20 @@ class AuthorityConnection:
         if not is_locked_mode():
             return
         try:
-            receipt = authority_persistence(self.authority).bindings.receipt(ref.session_id)
+            store = authority_persistence(self.authority)
+            try:
+                receipt = store.bindings.receipt(ref.session_id)
+            except Exception:
+                # Compression/reset children keep the receipt on their logical owner. Resolve that
+                # owner from durable lineage marks only; do not adopt or restore the session here.
+                row = store.sessions.get(ref.session_id)
+                owner_id = getattr(row, 'chat_id', None) if row is not None else None
+                if not isinstance(owner_id, str) or not owner_id:
+                    raise
+                marks = store.bindings.binding_marks(owner_id, lineage_of=ref.session_id)
+                if not marks.policy or marks.lineage_owner != owner_id:
+                    raise
+                receipt = store.bindings.receipt(owner_id)
             from gateway.session_policy import restore_policy
             policy = restore_policy(receipt.policy)
             config = json.loads(policy.config_json)
@@ -970,6 +1001,7 @@ class AuthorityConnection:
             raise AuthorityRefusal('permission_denied', detail='session policy is unavailable') from exc
         if (policy.security_profile != LOCKED_PROFILE or policy.toolsets or not policy.ignore_rules
                 or policy.safe_mode or policy.ignore_user_config or policy.client_env_json is not None
+                or policy.credential_ref is not None
                 or policy.skills_prompt is not None or request.get('yolo') is True
                 or request.get('accept_hooks') is True or request.get('editor') is not None
                 or request.get('source') not in {'cli', 'oneshot'}

@@ -41,7 +41,7 @@ NODE_MANIFEST_BASENAMES = frozenset(
         "yarn.lock",
     }
 )
-GENERATED_DIRECTORY_BASENAMES = frozenset({"__pycache__"})
+GENERATED_DIRECTORY_BASENAMES = frozenset({"__pycache__", ".pytest_cache"})
 PIN_RE = re.compile(r"^v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 

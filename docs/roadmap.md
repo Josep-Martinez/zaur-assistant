@@ -8,61 +8,44 @@
 - ADR, arquitectura, riesgos, investigación y pruebas con decisiones documentadas.
 - Se conserva la licencia MIT.
 
-## Fase 1 — Infraestructura inicial y motor Hermes
+## Fase 1A — Incorporación e infraestructura Hermes
 
-**Estado:** árbol cotejado y verificador local, suite, smokes Docker y primera ejecución mock pasaron; inferencia directa con Ollama local también pasó, pero el relay Docker no alcanza el bind loopback del Mac. No aceptar como entrega operativa. No conectar cuentas o datos reales.
+**Estado:** parcial. Evidencia previa del 6 de diciembre de 2026, en sesiones macOS/Docker Desktop: Hermes v0.23.6 respondió al mock, hubo persistencia tras recrear un contenedor, los builds/smokes Docker ARM64 y AMD64 pasaron (AMD64 emulado), y una ejecución de verificación contra la línea base local normalizó CRLF. No se repitió esta evidencia sobre los cambios actuales. La correspondencia no valida la firma del commit.
 
-### Preparado en el repositorio
+| Criterio | Estado |
+| --- | --- |
+| Fuente Hermes bajo `engine/`, pin y cambios de procedencia | Preparado; el estado actual debe cotejarse de nuevo y registrar los deltas locales |
+| Instalación sin clone upstream y filtrado de interfaces en el payload | Código preparado y payload medido en staging; falta instalación limpia, launchers y rollback nativos |
+| Simulador, Docker multiarch y persistencia | Pasaron en ejecución previa; pendiente rerun tras cambios locked |
+| Licencias, activos y SBOM de distribución | Parcial; inventarios de locks, licencias desconocidas y marcas/activos pendientes |
+| Confinamiento de producción | No validado en Mint/Ubuntu; no conectar cuentas reales |
 
-- Código Hermes presente bajo `engine/`, fijado en `v0.23.6` + SHA completo. La comparación por API con el árbol GitHub se realizó y GitHub no verificó la firma del commit. `python3 scripts/verify_hermes_vendor.py` pasa en macOS: las 44 diferencias iniciales son CRLF de archivos PowerShell y no hay diferencias normalizadas de contenido o modo. Los cinco archivos previamente ignorados ya están rastreados.
-- Instalador adaptado para consumir `engine/`, invocar la etapa oficial `python-deps`, omitir Chromium/CUA, publicar launchers desde el código upstream y entregar actualizaciones al instalador externo de ZAUR. Se ejecutó durante builds Docker ARM64/AMD64; una segunda ejecución en contenedor temporal AMD64 confirmó la salida idempotente. Falta validar instalación limpia y ciclo de vida nativo.
-- Perfil local sin proveedor/fallback cloud; toolsets atómicos contrastados con el código del pin; sin MCP declarados; controles nativos de aprobación de memoria/skills.
-- Relay local mock/Ollama, Dockerfiles y Compose Ubuntu 24.04, límites y volúmenes.
-- Scripts para operación, backup/restore, instaladores Linux/macOS, systemd y LaunchAgent opcional.
-- CI centralizado en `.github/` raíz: policy/actionlint, ShellCheck, Ruff, tipado, unittest, regresiones de Hermes, dry-run de instaladores, OSV/licencias y build/smoke de Docker ARM64/AMD64. El smoke usa un proyecto temporal con volúmenes aislados, comprueba límites finitos de CPU, RAM y PIDs en el modelo, y compara valores runtime con Docker inspect. En el Mac Apple Silicon, la suite local de 42 pruebas pasa y Docker Desktop pasa los smokes `linux/arm64` y `linux/amd64` (este último bajo emulación). Ollama `0.40.21` respondió directamente usando `qwen3.5:4b`; el relay de Compose en modo Ollama devolvió health 503 al no alcanzar `127.0.0.1` del host. actionlint, ShellCheck, Ruff, ty y el workflow GitHub siguen sin ejecutarse.
-- Se generaron cinco inventarios SPDX 2.3 desde locks Python/PNPM/npm en `docs/research/sbom/`. No representan una instalación final; faltan declaraciones de licencia para 1.554 entradas Python/PNPM, cinco entradas npm y recursos binarios/assets, además de revisión del artefacto de distribución.
-- Se eliminó `engine/.github/` después de registrar su estado previo. `tests/test_github_layout.py` impide que vuelva a aparecer una carpeta de CI anidada.
-- Evaluación de Desktop/Webapp/Dashboard y rutas de ejecución; no se construyen ni exponen. Se retiró configuración CodeRabbit, `engine/.github/` y cinco skills upstream ligadas a revisión/desarrollo por PR están desactivadas en el perfil. En Compose temporal se confirmó estado de toolsets, skills y plugins CLI, además de conversación mock: `hermes skills list` mostró cero skills Hermes instaladas/activas; `hermes plugins list --plain --json` clasificó 53 de 56 plugins bundled como `enabled`, conforme a los tipos que upstream carga por defecto. Esto no es una traza de módulos importados; falta auditar la carga y los efectos reales. Tampoco se validaron rutas webhook/Git, RPC ni slash commands.
-- La política permanente de ZAUR Web prohíbe acceso desde LAN/Internet, túneles, proxies inversos externos y Tailscale. Las conexiones salientes autorizadas siguen permitidas. La accesibilidad negativa del panel/Ollama desde un segundo dispositivo aún requiere una UI y un host Linux reales.
-
-### Criterios pendientes
-
-1. **Parcialmente completado:** el árbol retenido se cotejó con el commit oficial vía GitHub y el verificador automatizado pasa tras normalizar CRLF. La firma no está verificada. Revisar assets/licencias, completar el inventario de licencias Python/PNPM y generar SBOM del artefacto distribuido.
-2. **Parcialmente completado:** el instalador se ejecutó durante builds Docker ARM64/AMD64 y una repetición dentro de un contenedor temporal AMD64 confirmó que detecta la fuente ya instalada y termina idempotentemente. Pendiente instalación limpia, validación de `python-deps`, launcher y stamp `external`, actualización manual y rollback en macOS/Linux nativo. La descarga de dependencias de paquetes permanece necesaria; solo la descarga de Hermes se eliminó.
-3. **Completado en Docker Desktop de macOS:** imágenes ARM64 y AMD64 construidas; smoke pasa en ambas arquitecturas, con AMD64 bajo emulación. Sigue pendiente repetirlo en Linux real y validar el host de producción.
-4. **Parcialmente completado, bloqueante:** `hermes tools list` mostró toolsets habilitados/deshabilitados; `hermes skills list` reportó cero skills instaladas/activas. `hermes plugins list --plain --json` clasificó 53 de 56 plugins bundled como `enabled`, según el default-on de bundled backend/platform/model-provider en el código upstream. Falta inventariar módulos/handlers realmente activos y probar efectos, además de inspeccionar schemas, canales, rutas RPC/slash, hooks y catálogo. Bloquear server-side `/goal`, `/loop`, `/refine`, `/review`, `/yolo`, terminal/RPC y rutas no autorizadas; `disabled_toolsets` no los controla a todos.
-5. **Parcialmente completado:** conversación sintética Hermes → relay mock (`ZAUR_INFRA_MOCK_OK`) y persistencia de sesión tras recreación pasaron. En el Mac, `qwen3.5:4b` ya instalado respondió un marcador ficticio por Ollama local v0.40.21. En Compose con modo Ollama el gateway dio health 503 porque el listener Mac solo está en `127.0.0.1` y no es accesible por `host.docker.internal`; Hermes no llegó a inferir. Falta diseñar un puente sin exposición LAN y probar fallo cerrado/fallback desde runtime.
-6. Ejecutar comandos de administración, persistencia, backup/restore, permisos, acceso negativo y secretos.
-7. Ejecutar smoke en macOS nativo y en Ubuntu/Mint nativo, con launchd/systemd según corresponda.
-8. Ejecutar workflow CI real; no hay resultado porque no se publicó ni se abrió PR.
-
-**Bloqueo de dependencias:** la etapa upstream `python-deps` conserva `[all]` (`cron`, `pty`, `mcp`, `uvloop`, `sms`, `acp`, `google`, `web`, `youtube`); `--skip-browser`/`--skip-computer-use` solo excluyen Chromium/CUA. Hermes se instaló dentro de las imágenes Docker, pero no se midieron tamaño/footprint de paquetes. No sustituir por extras reducidos hasta mapear imports dinámicos y pasar regresiones.
+En la medición del payload de esta revisión, el staging filtrado contiene 21.356 archivos y 184.749.775 bytes de contenido. La línea base de fuente medida contiene 28.334 archivos y 276.996.670 bytes. La diferencia describe archivos seleccionados para el payload, no una reducción del tamaño de imagen, dependencias instaladas o bloques de disco. Se conserva el extra Python `all`; su poda queda pendiente de imports dinámicos y regresiones.
 
 ## Fase 1B — Simplificación del motor y puertas de ejecución
 
-**Estado:** activa, con cambios de código en curso. El modelo elegido para la siguiente prueba es `qwen3.5:4b`; el id se suministra por configuración/entorno, no se descarga. `config/hermes.yaml` declara el perfil `zaur.security_profile: locked-v1` y el verificador de configuración lo exige.
+**Estado:** código de bloqueo y regresiones preparado; validación final de esta revisión pendiente. El modelo previsto es `qwen3.5:4b`, ya instalado en la evidencia previa; no se descargará otro. La configuración selecciona provider `custom` con URL/modelo por entorno para hablar con el endpoint local compatible de Ollama. La URL efectiva debe comprobarse en runtime.
 
-### Cambios de esta fase
+| Área | Implementado en código/documentado | Probado antes de esta revisión | Pendiente |
+| --- | --- | --- | --- |
+| Slash, CLI, RPC, hooks y cron | Perfil `locked-v1` y guardas deterministas en puntos de carga, CLI y gateway | No hay evidencia de ejecución para el código actual | Ejecutar pruebas negativas reales, incluida invocación directa del RPC y rutas `stream-json` |
+| Plugins/providers | Allowlist y guardas preparadas; la configuración vacía no demuestra que los plugins bundled no se importen | El listado del 6 dic mostró 53/56 plugins bundled como `enabled`; no midió imports y no se repitió en esta revisión | Ejecutar runtime y contar descubrimientos/imports/inicios/handlers/herramientas y dependencias; probar denegaciones |
+| Telemetría | Perfil/config y código de shared metrics preparados para denegar envío/colección | Sin evidencia de ejecución de los nuevos gates | Probar configuración migrada con opt-in y comprobar ausencia de envío |
+| UI Hermes | No se habilita; Dashboard/PTY con gate en código; fuente Webapp/Desktop retenida | Inventario previo de capacidades | Probar mount legacy y RPC nativo por separado |
+| Payload y dependencias | Staging excluye Desktop/Electron, apps/shared, TUI, Web y Website; la fuente queda en `engine/` | Stage verificado: 21.356 archivos / 184.749.775 B de contenido; fuente: 28.334 / 276.996.670 B | Medir instalación/dependencias; Python `all` sigue igual |
+| UI reutilizable | Desktop Webapp/renderer y componentes compartidos son candidatos; nada extraído aún | Ningún componente reutilizado ni API integrada | Verificar licencias/deps y seleccionar módulos solo para una fase de UI posterior |
+| Licencias y procedencia | SBOM de locks e inventario existente | Evidencia previa, incompleta | Actualizar manifiesto de deltas y licencias; el SBOM de locks no es el del artefacto |
+| Suite, simulador, sesión/persistencia | Fixtures y regresiones añadidas al árbol | Suite histórica no cubre cambios actuales | Runner canónico de Hermes, suite root y smoke del simulador después de estos cambios |
 
-- Auditar y cerrar en backend comandos slash y RPC de ejecución, instalación de extensiones, cron con scripts y hooks ejecutables; preservar conversación, sesiones, aprobaciones y memoria local.
-- Hacer que `plugins.enabled: []` deniegue realmente carga e importación de plugins bundled y providers no autorizados. Se permite solo el provider `custom` requerido por el endpoint local configurado; no se añade a la lista de plugins.
-- Resolver el papel de cada interfaz: la Webapp de navegador de `apps/desktop` es la mejor referencia y fuente de componentes presentacionales; `engine/web` es un Dashboard distinto, con chat PTY y administración amplia. No activar ninguna como aplicación ZAUR. La Webapp actual necesita una nueva API con allowlist server-side; Electron queda fuera de ejecución/build de ZAUR.
-- Inventariar tamaño, dependencias, licencias y rutas dinámicas antes de podar. Los locks contienen 338 dependencias Python, 1.211 entradas PNPM y 1.435 entradas npm; hay licencias sin declarar y fonts/assets por resolver. No se han retirado dependencias todavía porque Hermes instala el extra `[all]` y el descubrimiento dinámico requiere regresiones.
+**Criterio de salida 1B:** no se cumple hasta que pasen las pruebas actuales por los runners requeridos, se documenten llamadas permitidas y denegadas desde entradas reales, se observe la carga efectiva en runtime y se revisen procedencia/licencias. Los mocks y análisis estáticos no demuestran aislamiento del proceso.
 
-### Criterios de salida
+**Validación de esta revisión (7 dic):** pasaron `python3 scripts/config_audit.py config/hermes.yaml`, `PYTHONDONTWRITEBYTECODE=1 python3 tests/test_hermes_runtime_payload.py` (6), `python3 -m unittest discover -s tests -p test_docker_runtime_layout.py -v` (2), `bash -n scripts/compose-smoke.sh` y `git diff --check`. La suite raíz ejecutó 58 pruebas (53 correctas, 5 errores al denegarse `socket.bind` en el sandbox); el runner canónico Hermes falló antes de colección al no poder crear `/var/tmp/hermes-pytest-*`. No se ejecutaron las regresiones de RPC/sesiones ni el inventario real de plugins. Docker, Ollama y GitHub no fueron accesibles en esta sesión; la imagen multi-stage solo pasó una inspección estructural y no se construyó.
 
-1. Las pruebas negativas llaman a los puntos reales de despacho/carga y confirman que no hay efecto, proceso, import o registro no autorizado.
-2. Se distingue en una ejecución real qué plugins se descubren, importan, inicializan y registran; `hermes plugins list` por sí solo no cuenta como traza.
-3. Las pruebas de regresión existentes pasan y el informe anota qué pruebas no pueden ejecutarse en el sandbox y por qué.
-4. Se documenta qué fuente visual de Desktop/Webapp puede reaprovecharse y qué API nueva hará falta; no se expone el Webapp ni el Dashboard actuales.
-5. Se compara el footprint antes/después. Si la poda de dependencias o interfaces no puede justificarse con dependencias dinámicas y pruebas, se registra como pendiente con el riesgo concreto.
-6. El inventario de licencias separa código Hermes, dependencias instaladas, lockfiles, fuentes, marcas y assets; el SBOM de locks no se presenta como SBOM de distribución.
+## Fase 1C — Conversación Hermes con Ollama local
 
-**Pendiente bloqueante para dar 1B por completada:** ejecutar las nuevas regresiones en la terminal nativa o CI, inspeccionar import/registro efectivo con el perfil locked, y decidir/validar una poda segura del payload instalado. Los análisis estáticos y los mocks no prueban confinamiento del proceso.
+**Estado:** no completada. Evidencia previa del 6 de diciembre: Ollama v0.40.21 respondió directamente con `qwen3.5:4b` y marcador sintético; el relay Compose en modo Ollama devolvió HTTP 503 por el bind loopback del Mac, y Hermes no llegó a inferir. Esa prueba directa no cuenta como Hermes→Ollama. El 7 de diciembre el sandbox no permitió acceder al loopback/Ollama; no se ejecutó una conversación integrada sobre los cambios actuales.
 
-## Fase 1C — Prueba integrada con Ollama local
-
-Solo se declara completada cuando Hermes genera una respuesta por el endpoint local de Ollama usando `qwen3.5:4b` ya instalado, sin fallback ni otro proveedor. La inferencia directa con Ollama ya pasó, pero Hermes→relay→Ollama no: el relay Docker no llega al listener de macOS en loopback. Resolverlo no permite ampliar el bind a LAN, `0.0.0.0` ni añadir túneles; se debe usar una ruta de desarrollo local que conserve el límite loopback o dejarlo pendiente.
+**Aceptación:** Hermes debe completar una conversación sintética usando únicamente Qwen 3.5 4B ya instalado por Ollama en loopback, mantener sesión/persistencia, comprobar la ruta local efectiva y fallar claramente si Ollama cae, sin fallback ni llamada a proveedor externo. No ampliar el bind del host, publicar puertos ni usar túneles. La ejecución actual queda pendiente de la salida del runner y la revisión de seguridad.
 
 ## Fase 2 — Confinamiento Linux y operación reproducible
 

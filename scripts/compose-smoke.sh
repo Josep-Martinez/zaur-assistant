@@ -8,6 +8,7 @@ PROJECT_NAME="${ZAUR_COMPOSE_PROJECT:-zaur}"
 TEMP_DIR=""
 OVERRIDE_FILE=""
 COMPOSE_MODEL=""
+SMOKE_OWNS_PROJECT=false
 
 case "$START_FOR_CI" in true|false) ;; *) printf 'ZAUR_COMPOSE_START must be true or false.\n' >&2; exit 2 ;; esac
 if [[ "$START_FOR_CI" == false ]]; then
@@ -39,7 +40,7 @@ fi
 
 cleanup() {
     local status=$?
-    if [[ "$START_FOR_CI" == true ]]; then
+    if [[ "$START_FOR_CI" == true && "$SMOKE_OWNS_PROJECT" == true ]]; then
         if [[ "$status" -ne 0 ]]; then
             "${COMPOSE[@]}" logs --tail=100 >&2 || true
         fi
@@ -57,15 +58,25 @@ fi
 "${COMPOSE[@]}" --profile tools config --format json > "$COMPOSE_MODEL"
 python3 "$PROJECT_ROOT/scripts/check_compose_resources.py" --config "$COMPOSE_MODEL"
 
-if [[ "$START_FOR_CI" == true ]]; then
-    "${COMPOSE[@]}" up --detach --no-build
-fi
-
 failure() {
     printf 'Container smoke check failed: %s\n' "$1" >&2
     "${COMPOSE[@]}" logs --tail=100 >&2 || true
     exit 1
 }
+
+if [[ "$START_FOR_CI" == true ]]; then
+    DATA_VOLUME="${PROJECT_NAME}_zaur_data"
+    if ! existing_volumes="$(docker volume ls --filter "name=${DATA_VOLUME}" --format '{{.Name}}')"; then
+        failure "could not inspect Docker volumes before requesting a fresh smoke volume"
+    fi
+    if printf '%s\n' "$existing_volumes" | grep -Fxq -- "$DATA_VOLUME"; then
+        failure "the generated smoke data volume already exists; refusing to reuse it"
+    fi
+    # This project name is unique per run. Compose creates a new named volume,
+    # which Docker seeds from /var/lib/zaur/hermes in the image on first mount.
+    SMOKE_OWNS_PROJECT=true
+    "${COMPOSE[@]}" up --detach --no-build
+fi
 
 if [[ -n "$COMPOSE_PLATFORM" ]]; then
     case "$COMPOSE_PLATFORM" in
@@ -134,6 +145,19 @@ fi
 "${COMPOSE[@]}" exec -T hermes sh -ec \
     'test ! -S /var/run/docker.sock && test ! -e /Users && ! ls /root >/dev/null 2>&1' || \
     failure "Hermes can access a forbidden host path or Docker socket"
+
+"${COMPOSE[@]}" exec -T hermes sh -ec \
+    'test ! -e /opt/zaur/engine \
+        && test -f /opt/hermes-agent/zaur-runtime-payload.json \
+        && test ! -e /opt/hermes-agent/apps/desktop \
+        && test ! -e /opt/hermes-agent/apps/shared \
+        && test ! -e /opt/hermes-agent/ui-tui \
+        && test ! -e /opt/hermes-agent/web \
+        && test ! -e /opt/hermes-agent/website' || \
+    failure "runtime image contains the vendored source tree or a filtered UI tree"
+
+"${COMPOSE[@]}" exec -T hermes python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py || \
+    failure "Hermes PM tools, install facts, venv, or launchers were not seeded into HERMES_HOME"
 
 output="$("${COMPOSE[@]}" exec -T hermes hermes chat --oneshot -q \
     'Reply with the exact string ZAUR_INFRA_MOCK_OK.')" || failure "Hermes chat through the mock relay failed"

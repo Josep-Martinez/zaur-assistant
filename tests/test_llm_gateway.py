@@ -20,6 +20,8 @@ import llm_gateway as gateway
 class FakeOllamaHandler(BaseHTTPRequestHandler):
     paths: list[str] = []
     request_body: bytes = b""
+    request_headers: dict[str, str] = {}
+    body_received = threading.Event()
 
     def log_message(self, _format: str, *_args: object) -> None:
         return
@@ -33,9 +35,30 @@ class FakeOllamaHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.paths.append(self.path)
-        type(self).request_body = self.rfile.read(
-            int(self.headers.get("Content-Length", "0"))
-        )
+        length = self.headers.get("Content-Length")
+        transfer_encoding = self.headers.get("Transfer-Encoding", "").lower()
+        cls = type(self)
+        cls.request_headers = {
+            "content-length": length or "",
+            "transfer-encoding": transfer_encoding,
+        }
+        if transfer_encoding == "chunked":
+            chunks: list[bytes] = []
+            while True:
+                size_line = self.rfile.readline().split(b";", 1)[0].strip()
+                size = int(size_line, 16)
+                if size == 0:
+                    while self.rfile.readline().strip():
+                        pass
+                    break
+                chunks.append(self.rfile.read(size))
+                self.rfile.read(2)  # CRLF after the chunk data.
+            cls.request_body = b"".join(chunks)
+        elif length:
+            cls.request_body = self.rfile.read(int(length))
+        else:
+            cls.request_body = b""
+        cls.body_received.set()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -140,6 +163,8 @@ class GatewayTests(unittest.TestCase):
     def test_ollama_proxy_uses_only_fixed_local_paths(self) -> None:
         FakeOllamaHandler.paths = []
         FakeOllamaHandler.request_body = b""
+        FakeOllamaHandler.request_headers = {}
+        FakeOllamaHandler.body_received.clear()
         upstream = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllamaHandler)
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
@@ -162,11 +187,92 @@ class GatewayTests(unittest.TestCase):
                 FakeOllamaHandler.paths,
                 ["/api/tags", "/v1/models", "/v1/chat/completions"],
             )
+            self.assertTrue(
+                FakeOllamaHandler.body_received.wait(timeout=1),
+                "upstream fake did not capture the POST body",
+            )
+            self.assertTrue(
+                FakeOllamaHandler.request_body,
+                "upstream fake received an empty POST body; headers="
+                f"{FakeOllamaHandler.request_headers!r}",
+            )
             self.assertEqual(json.loads(FakeOllamaHandler.request_body), payload)
         finally:
             upstream.shutdown()
             upstream.server_close()
             upstream_thread.join(timeout=3)
+
+
+class GatewayForwardUnitTests(unittest.TestCase):
+    """Exercise the forwarding contract without opening a listening socket."""
+
+    def test_forward_uses_fixed_url_and_forwards_exact_body_bytes(self) -> None:
+        from unittest.mock import patch
+
+        class FakeUpstreamResponse:
+            status = 200
+            headers = {"Content-Type": "application/json"}
+
+            def __init__(self) -> None:
+                self.remaining = b'{"choices":[]}'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+            def read(self, size: int = -1) -> bytes:
+                if size < 0:
+                    size = len(self.remaining)
+                chunk, self.remaining = self.remaining[:size], self.remaining[size:]
+                return chunk
+
+        class FakeOpener:
+            def __init__(self) -> None:
+                self.request = None
+                self.timeout = None
+
+            def open(self, request, timeout: float):
+                self.request = request
+                self.timeout = timeout
+                return FakeUpstreamResponse()
+
+        class FakeClientHandler:
+            def __init__(self) -> None:
+                self.status = None
+                self.headers: dict[str, str] = {}
+                self.response_body = io.BytesIO()
+                self.close_connection = False
+                self.wfile = self.response_body
+
+            def send_response(self, status: int) -> None:
+                self.status = status
+
+            def send_header(self, name: str, value: str) -> None:
+                self.headers[name] = value
+
+            def end_headers(self) -> None:
+                return None
+
+        opener = FakeOpener()
+        client = FakeClientHandler()
+        body = b'{"model":"fixture","messages":[{"content":"synthetic"}]}'
+        with patch.object(gateway, "UPSTREAM_ROOT", "http://127.0.0.1:11434"), patch.object(
+            gateway, "OPENER", opener
+        ):
+            status = gateway.GatewayHandler._forward(
+                client, "POST", "/v1/chat/completions", body
+            )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(opener.request.full_url, "http://127.0.0.1:11434/v1/chat/completions")
+        self.assertEqual(opener.request.data, body)
+        self.assertEqual(opener.request.get_method(), "POST")
+        self.assertEqual(opener.timeout, gateway.UPSTREAM_TIMEOUT_SECONDS)
+        self.assertEqual(client.status, 200)
+        self.assertEqual(client.response_body.getvalue(), b'{"choices":[]}')
+        self.assertTrue(client.close_connection)
 
 
 if __name__ == "__main__":

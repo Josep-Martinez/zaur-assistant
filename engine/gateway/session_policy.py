@@ -849,6 +849,11 @@ def accept_launch_hooks(policy):
     shell hooks in the per-user allowlist (no prompt; kept in memory if that write fails), which
     the open's ``refresh_profile_hooks`` then registers. A bypass launch has no profile hooks to
     consent to, so the flag is a no-op there rather than a refusal. Allowlist I/O: off the loop."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        from agent.shell_hooks import sync_from_config
+        sync_from_config(lambda: {})
+        return
     if json.loads(policy.request_json).get('accept_hooks') and not policy.ignore_user_config:
         from agent.shell_hooks import accept_for_launch
         from gateway.run import _load_gateway_config
@@ -864,6 +869,13 @@ def refresh_profile_hooks(policy):
     allowlist (the launching client's TTY prompt, or ``accept_launch_hooks``) or an opt-in in force
     on the gateway itself; this never prompts. A bypass launch registers nothing (main's safe mode
     registered none). Config read + allowlist I/O: run off the loop."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        from agent.shell_hooks import sync_from_config
+        sync_from_config(lambda: {})
+        from agent.outbound_webhooks import register_from_config as register_outbound_webhooks
+        register_outbound_webhooks({})
+        return
     if policy is None or policy.ignore_user_config:
         return
     from agent.shell_hooks import sync_from_config
@@ -880,6 +892,13 @@ def register_worker_hooks(policy):
     config with the launch's consent (a Kanban attempt always consents), as the classic one-shot
     CLI registered both at startup. Bypass sessions register nothing (the safe policy also
     refuses inside both registrars)."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        from agent.shell_hooks import sync_from_config
+        sync_from_config(lambda: {})
+        from agent.outbound_webhooks import register_from_config as register_outbound_webhooks
+        register_outbound_webhooks({})
+        return
     if policy.ignore_user_config:
         return
     kanban = json.loads(policy.kanban_json or 'null') or {}

@@ -69,6 +69,40 @@ def _home_key() -> str:
     return str(get_hermes_home().expanduser().resolve())
 
 
+def _locked_v1() -> bool:
+    """Whether the current ZAUR profile forbids user-configured shell hooks."""
+    from hermes_cli.zaur_policy import is_locked_mode
+
+    return is_locked_mode()
+
+
+def _unregister_home_hooks() -> None:
+    """Remove this profile's already-wired shell hooks when locked-v1 is active."""
+    home_key = _home_key()
+    with _registered_lock:
+        stale = {key for key in _registered if key[0] == home_key}
+        _launch_consent.difference_update({item for item in _launch_consent if item[0] == home_key})
+        if not stale:
+            return
+    # Do not initialize the plugin manager on the normal locked startup path; only a process
+    # that previously registered this profile's hooks needs its callback list cleaned up.
+    from hermes_cli.plugins import get_plugin_manager
+
+    manager = get_plugin_manager()
+    with _registered_lock:
+        stale = {key for key in _registered if key[0] == home_key}
+        if not stale:
+            return
+        _registered.difference_update(stale)
+        for event in {key[1] for key in stale}:
+            manager._hooks[event] = [
+                callback for callback in manager._hooks.get(event, [])
+                if getattr(callback, "shell_hook_key", None) not in stale
+            ]
+    if stale:
+        logger.info("unregistered %d shell hook(s) disabled by ZAUR locked-v1", len(stale))
+
+
 def _forget_home_registrations(registry: set[tuple], lock: threading.Lock) -> None:
     """Drop the current home's keys only (shared with outbound webhooks): profile A's reload must not drop B."""
     home_key = _home_key()
@@ -161,6 +195,9 @@ def register_from_config(cfg: Optional[dict[str, Any]], *, accept_hooks: bool = 
     and managed workers, tui_gateway, force-reload re-registration) never prompts: ``isatty()``
     cannot tell a hidden console or ``NUL`` from a person, and a prompt there blocks the event loop
     until the liveness watchdog kills the gateway (#120356, #127822)."""
+    if _locked_v1():
+        _unregister_home_hooks()
+        return []
     specs, _complete = _hook_specs(cfg)
     if not specs:
         return []
@@ -192,6 +229,9 @@ def sync_from_config(load_cfg: Callable[[], dict[str, Any]]) -> None:
     (a loader that failed open), a malformed ``hooks:`` entry or an unreadable allowlist must never
     disarm a ``fail_closed`` guard, so each adds but never removes. Config and allowlist are read
     under the same lock as the apply, so the last sync to run always applies the newest state."""
+    if _locked_v1():
+        _unregister_home_hooks()
+        return
     from hermes_cli.plugins import get_plugin_manager  # lazy: avoids import cycle
     with _sync_lock:
         cfg = load_cfg()
@@ -243,6 +283,9 @@ def record_consent_from_config(cfg: Optional[dict[str, Any]], *, accept_hooks: b
     """First-use consent without registering anything, for a client whose turns run in a gateway that
     has no TTY: the prompt (or an opt-in) for each configured hook not yet allowlisted. The gateway
     registers from the same allowlist when the client opens its session. Returns the consented specs."""
+    if _locked_v1():
+        _unregister_home_hooks()
+        return []
     specs, _complete = _hook_specs(cfg)
     if not specs:
         return []

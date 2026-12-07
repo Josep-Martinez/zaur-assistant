@@ -106,6 +106,8 @@ def audit_config(path: Path) -> list[str]:
         errors.append("approvals must default to manual")
     if re.search(r"(?m)^mcp_servers: \{\}\s*$", text) is None:
         errors.append("ZAUR must not declare MCP servers in its initial profile")
+    if re.search(r"(?m)^(?:hooks|hooks_auto_accept)\s*:", text):
+        errors.append("ZAUR must not declare shell hooks, outbound webhooks, or hook auto-approval")
     if re.search(r"(?ms)^webapp:\n  enabled: false\s*$", text) is None:
         errors.append("Hermes Webapp must be explicitly disabled")
     if re.search(

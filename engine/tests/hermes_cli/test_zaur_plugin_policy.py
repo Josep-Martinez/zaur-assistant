@@ -8,7 +8,8 @@ from pathlib import Path
 import hermes_yaml as yaml
 import pytest
 
-from hermes_cli.plugins import PluginManager, PluginManifest
+from hermes_cli.plugins import LoadedPlugin, PluginManager, PluginManifest, _log_zaur_plugin_runtime_audit
+from hermes_cli.plugins_ledger import PluginRegistration
 
 
 LOCKED_CONFIG = {
@@ -125,8 +126,129 @@ def test_locked_plugin_manager_requires_exact_allowlist_before_import(
     assert manager._plugins["platforms/blocked-platform"].error
     assert manager._plugins["blocked-user-plugin"].enabled is ("user" in expected_imports)
     assert manager._plugins["blocked-entrypoint"].enabled is False
+    approved_plugin = manager._plugins["approved-backend"]
+    assert approved_plugin.imported is ("backend" in expected_imports)
+    assert approved_plugin.initialized is ("backend" in expected_imports)
+    for denied_key in ("blocked-backend", "platforms/blocked-platform", "blocked-entrypoint"):
+        assert manager._plugins[denied_key].imported is False
+        assert manager._plugins[denied_key].initialized is False
     assert "ZAUR plugin runtime audit" in caplog.text
-    assert "kind=backend" in caplog.text and "module_refs=" in caplog.text
+    assert "discovered=" in caplog.text and "registered_tools=" in caplog.text
+
+
+def test_locked_plugin_runtime_audit_counts_observed_categories_without_values(caplog, tmp_path):
+    secret_name = "synthetic-private-plugin"
+    secret_value = "synthetic-private-route-token"
+    manifest = PluginManifest(
+        name=secret_name,
+        key=secret_name,
+        source="bundled",
+        kind="backend",
+        requires_plugins=[{"id": secret_value}],
+        python_dependencies=[secret_value, "another-private-package"],
+    )
+    deferred = LoadedPlugin(
+        manifest=manifest, enabled=True, deferred=True, imported=True, initialized=False,
+    )
+    failed = LoadedPlugin(
+        manifest=PluginManifest(name="other-private-name", source="user", kind="standalone"),
+        imported=True, initialized=False, load_failed=True,
+    )
+    initialized = LoadedPlugin(
+        manifest=PluginManifest(name="third-private-name", source="entrypoint", kind="standalone"),
+        imported=True, initialized=True,
+    )
+    manager = PluginManager(scope_key=str(tmp_path), owner_home=tmp_path)
+    manager._plugins = {
+        secret_name: deferred,
+        "other-private-key": failed,
+        "third-private-key": initialized,
+    }
+
+    kinds = (
+        "tool", "hook", "middleware", "command", "cli_command", "approval_transport", "skill",
+        "web_search_provider", "context_engine", "context_reference", "platform", "slack_action_handler",
+        "rpc_method", "portable_mcp", "automation_blueprint", "auxiliary_task", "system_prompt_section",
+        "locale", "session_env", "background_task", "on_unload", "unclassified-private-kind",
+    )
+    manager._ownership_ledger = {
+        secret_name: [
+            PluginRegistration(kind=kind, key=secret_value, release=lambda: None, plugin_key=secret_name)
+            for kind in kinds
+        ],
+    }
+    manager._platform_handler_factories = {
+        secret_value: [(object(), secret_name)],
+    }
+    manager._subscriptions = {
+        secret_value: [object()],
+    }
+
+    with caplog.at_level("INFO", logger="hermes_cli.plugins"):
+        _log_zaur_plugin_runtime_audit(manager)
+
+    audit = next(record.getMessage() for record in caplog.records
+                 if record.getMessage().startswith("ZAUR plugin runtime audit "))
+    assert "discovered=3 imported=3 initialized=1 deferred=1 load_failures=1" in audit
+    assert f"tracked_active_registrations={len(kinds)}" in audit
+    assert "registered_tools=1" in audit
+    assert "registered_hooks=1" in audit
+    assert "registered_middleware=1" in audit
+    assert "registered_slash_commands=1" in audit
+    assert "registered_cli_commands=1" in audit
+    assert "registered_approvals=1" in audit
+    assert "registered_skills=1" in audit
+    assert "registered_providers=1" in audit
+    assert "registered_context_engines=1" in audit
+    assert "registered_context_references=1" in audit
+    assert "registered_platform_adapters=1" in audit
+    assert "registered_platform_handlers=2" in audit
+    assert "registered_admin_rpc_methods=1" in audit
+    assert "registered_mcp_servers=1" in audit
+    assert "registered_automation_blueprints=1" in audit
+    assert "registered_auxiliary_tasks=1" in audit
+    assert "registered_system_prompt_sections=1" in audit
+    assert "registered_locales=1" in audit
+    assert "registered_session_environment_entries=1" in audit
+    assert "registered_background_tasks=1" in audit
+    assert "registered_unload_callbacks=1" in audit
+    assert "registered_event_subscriptions=1" in audit
+    assert "registered_other=1" in audit
+    assert "declared_plugin_dependencies=1" in audit
+    assert "declared_python_dependencies=2" in audit
+    assert secret_name not in audit
+    assert secret_value not in audit
+    assert "other-private-name" not in audit and "third-private-name" not in audit
+
+
+def test_locked_plugin_runtime_marks_import_without_initialization_on_register_error(tmp_path, monkeypatch, caplog):
+    home = tmp_path / "home"
+    bundled = tmp_path / "bundled"
+    marker = tmp_path / "imported"
+    _write_config(home, enabled=["approved-backend"])
+    plugin_dir = bundled / "approved-backend"
+    _write_plugin(plugin_dir, name="approved-backend", kind="backend", marker=marker)
+    (plugin_dir / "__init__.py").write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('imported')\n"
+        "def register(ctx):\n    raise RuntimeError('synthetic initialization failure')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setattr("hermes_cli.plugins.get_bundled_plugins_dir", lambda: bundled)
+    manager = PluginManager(scope_key=str(home), owner_home=home)
+    monkeypatch.setattr(manager, "_scan_entry_points", lambda: [])
+
+    with caplog.at_level("INFO", logger="hermes_cli.plugins"):
+        manager.discover_and_load()
+
+    plugin = manager._plugins["approved-backend"]
+    assert marker.read_text(encoding="utf-8") == "imported"
+    assert plugin.imported is True
+    assert plugin.initialized is False
+    assert plugin.load_failed is True
+    audit = next(record.getMessage() for record in caplog.records
+                 if record.getMessage().startswith("ZAUR plugin runtime audit "))
+    assert "discovered=1 imported=1 initialized=0 deferred=0 load_failures=1" in audit
 
 
 def test_locked_plugin_gate_fails_closed_when_enabled_list_is_unavailable(tmp_path, monkeypatch):

@@ -42,6 +42,7 @@ class HermesRuntimePayloadTests(unittest.TestCase):
         self._write_source("plugins/web/ddgs/provider.py", "def register(): pass\n")
         self._write_source("plugins/example/plugin.py", "def register(): pass\n")
         self._write_source("pm/__pycache__/stale.cpython-312.pyc", "stale cache\n")
+        self._write_source(".pytest_cache/v/cache/nodeids", "[]\n")
 
         self.node_manifests = [
             "package.json",
@@ -133,8 +134,12 @@ class HermesRuntimePayloadTests(unittest.TestCase):
             ["apps/desktop", "apps/shared", "ui-tui", "web", "website"],
         )
         self.assertEqual(manifest["policy"]["excludedNodeManifestPaths"], sorted(self.node_manifests))
-        self.assertEqual(manifest["policy"]["excludedGeneratedDirectoryBasenames"], ["__pycache__"])
+        self.assertEqual(
+            manifest["policy"]["excludedGeneratedDirectoryBasenames"],
+            [".pytest_cache", "__pycache__"],
+        )
         self.assertFalse((self.destination / "pm/__pycache__").exists())
+        self.assertFalse((self.destination / ".pytest_cache").exists())
         self.assertEqual(self._source_snapshot(), before, "staging must not modify engine source")
         self.assertEqual(verify_payload(self.source, self.destination, version=VERSION, commit=COMMIT), 10)
 
@@ -166,6 +171,7 @@ class HermesRuntimePayloadTests(unittest.TestCase):
             ".hermes/bin/hermes": "#!/bin/sh\n",
             "install-stamp.json": "{}\n",
             "pm/__pycache__/runtime.cpython-312.pyc": "runtime cache\n",
+            ".pytest_cache/v/cache/lastfailed": "{}\n",
         }
         for relative, contents in generated.items():
             path = self.destination / relative

@@ -528,6 +528,7 @@ class PluginLoaderMixin:
             # Record the module even if nothing registers: the package body has run, so materializing the
             # adapter later must reuse it rather than execute it twice.
             loaded.module = module
+            loaded.imported = True
             self._predeclared_modules[lookup_key] = module
             tools_module = importlib.import_module(f"{module.__name__}.tools")
             register_tools = getattr(tools_module, "register_tools", None)
@@ -659,16 +660,24 @@ class PluginLoaderMixin:
             if in_host and not self._is_manifest_only_language_pack(manifest):
                 self._plugin_host().load(manifest, ctx, module_name=module_name,
                                          entrypoint=manifest.source not in {"user", "project"})
+                # The host's successful response confirms its import + registration path completed;
+                # the module itself remains in the child process and is not retained here.
+                loaded.imported = True
+                loaded.initialized = True
                 return True
             # Reuse a deferred platform's already-imported package so its body doesn't run twice.
             # See #78050.
             module = self._predeclared_modules.pop(plugin_key, None)
             if module is None and manifest.source in {"user", "project", "bundled"}:
                 if self._is_manifest_only_language_pack(manifest):
+                    loaded.initialized = True
                     return True  # pure pack: locales/ is the whole plugin, no register() to run
                 module = self._load_directory_module(manifest, module_name=module_name)
             elif module is None:
                 module = self._load_entrypoint_module(manifest)
+                loaded.imported = True
+            if module is not None:
+                loaded.imported = True
             register_fn = None
             if module is not None and not isinstance(module, types.ModuleType) and callable(module):
                 # An entry point declared as ``module:function`` resolves to the function object itself via
@@ -683,6 +692,7 @@ class PluginLoaderMixin:
                 logger.warning("Plugin '%s' has no register() function", manifest.name)
                 return False
             register_fn(ctx)
+            loaded.initialized = True
             return True
 
         try:
@@ -846,6 +856,7 @@ class PluginLoaderMixin:
 
                     self._track_registration(manifest, "portable_mcp", internal_name, release)
                 loaded.enabled = True
+                loaded.initialized = True
             except BaseException:
                 for internal_name in registered:
                     self._portable_mcp_servers.pop(internal_name, None)

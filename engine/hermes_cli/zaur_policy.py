@@ -223,8 +223,12 @@ def is_rpc_method_allowed(name: str, params: dict | None = None, config: dict | 
     if name == "session.create":
         return locked_session_create_problem(params) is None
     if name == "session.resume":
-        return (set(params) <= {"session_id", "omit_messages", "display_projection"}
-                and isinstance(params.get("session_id"), str) and bool(params["session_id"]))
+        return (
+            set(params) <= {"session_id", "omit_messages", "display_projection"}
+            and isinstance(params.get("session_id"), str)
+            and bool(params["session_id"].strip())
+            and all(type(params[key]) is bool for key in ("omit_messages", "display_projection") if key in params)
+        )
     if name == "session.branch_stored":
         return False
     if name in {"command.dispatch", "slash.exec"}:
