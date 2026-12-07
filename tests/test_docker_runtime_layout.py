@@ -69,7 +69,11 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
 
         builder, runtime = stages
         self.assertIn("COPY --chown=10001:10001 engine/ /opt/zaur/engine/", builder)
-        self.assertIn("ENV UV_PYTHON_INSTALL_DIR=/tmp/zaur-uv-python", builder)
+        self.assertIn(
+            "ENV UV_PYTHON_INSTALL_DIR=/var/lib/zaur/hermes/tools/uv-bootstrap-python",
+            builder,
+            "the PM runtime Python target must survive builder-stage removal and volume seeding",
+        )
         self.assertNotIn("UV_PYTHON_INSTALL_DIR", runtime)
         self.assertIn(
             "COPY --chown=10001:10001 scripts/stage_hermes_payload.py /opt/zaur/scripts/stage_hermes_payload.py",

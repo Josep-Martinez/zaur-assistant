@@ -193,8 +193,23 @@ fi
 "${COMPOSE[@]}" exec -T hermes python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py || \
     failure "Hermes PM tools, install facts, venv, or launchers were not seeded into HERMES_HOME"
 
-output="$("${COMPOSE[@]}" exec -T hermes hermes chat --oneshot -q \
-    'Reply with the exact string ZAUR_INFRA_MOCK_OK.')" || failure "Hermes chat through the mock relay failed"
+if output="$("${COMPOSE[@]}" exec -T hermes hermes chat --oneshot -q \
+    'Reply with the exact string ZAUR_INFRA_MOCK_OK.' 2>&1)"; then
+    failure "locked runtime unexpectedly allowed the classic Hermes CLI"
+fi
+[[ "$output" == *"classic Hermes CLI is disabled"* ]] || \
+    failure "locked runtime rejected CLI for an unexpected reason: $output"
+printf 'Hermes classic CLI is denied by the locked profile.\n'
+
+output="$("${COMPOSE[@]}" exec -T hermes python3 -c '
+import json, urllib.request
+body = json.dumps({"model": "zaur-infra-test", "messages": [{"role": "user", "content": "synthetic smoke"}]}).encode()
+request = urllib.request.Request("http://127.0.0.1:11434/v1/chat/completions", data=body,
+    headers={"Content-Type": "application/json"}, method="POST")
+with urllib.request.urlopen(request, timeout=5) as response:
+    result = json.load(response)
+print(result["choices"][0]["message"]["content"])
+')" || failure "the private mock relay request failed"
 [[ "$output" == *ZAUR_INFRA_MOCK_OK* ]] || failure "mock relay did not return its sentinel"
 
 "${COMPOSE[@]}" exec -T hermes sh -ec \

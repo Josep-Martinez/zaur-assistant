@@ -32,34 +32,34 @@ Estos nombres son los checks previstos para protección futura de `main`. No se 
 
 | Comando/área | Resultado | Límite |
 | --- | --- | --- |
-| `python3.15 -m unittest discover -s tests -v` | **71/71 OK** | Suite raíz ZAUR; no sustituye el runner Hermes ni Docker |
-| Subset Hermes de regresiones locked/MCP/cron/sesiones/WebSocket/plugins | **133 passed, 40 warnings** en pytest 9.1.1 | Ejecutado con dependencias en `/tmp/zaur-pytest9`; un shim de teardown evita solo el `ps` de limpieza de procesos, que el sandbox deniega. Las aserciones y código de producción no se modificaron para el shim |
-| `tests/gateway/test_cron_fire_control.py` | Sandbox: bloqueadas por `socket.bind`; ejecución manual en el host: **5/5 OK** | La denegación del sandbox ocurrió antes de los casos; la repetición manual sí ejercitó el servidor cron |
+| `python3.15 -m unittest discover -s tests -v` | **71/71 OK** en esta ejecución | Suite raíz ZAUR; no sustituye runner Hermes ni Docker |
+| `engine/scripts/run_tests.sh -j 4` con 12 regresiones de locked/MCP/cron/sesiones/WebSocket/plugins | **138 passed, 0 failed** | Runner canónico, pytest aislado con locks Hermes; incluye sobres JSON-RPC no válidos y registro efectivo de plugins/providers en fixtures sintéticas |
+| `engine/scripts/run_tests.sh -j 4 tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py` | **116 passed, 0 failed** | Comprueba consentimiento, migración de configuración, colección y export de telemetría con stores y sinks de prueba; no envía datos fuera |
 | `PYTHONDONTWRITEBYTECODE=1 python3 tests/test_hermes_runtime_payload.py` | **6/6** | Comprueba staging/manifiesto; no instala dependencias |
 | `python3 -m unittest discover -s tests -p test_docker_runtime_layout.py -v` | **10/10** | Comprueba Dockerfile, preflight y limpieza del smoke; no construye imágenes |
 | `python3 -m unittest discover -s tests -p test_hermes_install_wrapper.py -v` | **1/1** | Simula un fallo de instalación bajo un parent no escribible y comprueba que la limpieza deje reutilizable el directorio |
 | `python3 scripts/config_audit.py config/hermes.yaml`; `python3 scripts/validate_github_policy.py`; Compose estático y `scripts/check_compose_resources.py` | Pasa | Validación declarativa; no ejecución de servicios |
 | `bash -n` de scripts y `python3 -m py_compile` de scripts, WebSocket y regresiones; `git diff --check` | Pasa | Sintaxis/whitespace; no prueba confinamiento |
-| Runner canónico Hermes (`engine/scripts/run_tests.sh`) | Falló antes de colección | El sandbox no dejó crear `/var/tmp/hermes-pytest-*`; el subset Hermes se ejecutó por separado |
-| Build manual inicial `docker compose --profile tools build` | Construyó `zaur-backup` y `zaur-llm-gateway`; `hermes` falló porque no se copió `scripts/stage_hermes_payload.py` | El Dockerfile copió luego el script al builder y la regresión estructural lo cubre |
-| Build manual tras corregir el `COPY` | Hermes llegó a instalar uv e intentó obtener Python 3.14; falló por permisos en `/home/zaur/.local/share/uv/python`. El trap tampoco podía eliminar `/opt/hermes-agent` desde UID 10001 | Ahora `hermes-builder` fija `UV_PYTHON_INSTALL_DIR=/tmp/zaur-uv-python`; el wrapper limpia el contenido y deja el directorio vacío para poder reintentar. Estas dos correcciones aún no tienen build real |
-| Build posterior a ambos fixes | **Pendiente** | Un intento de Codex anterior a la segunda corrección fue denegado al abrir `~/.docker/run/docker.sock`; no se ha repetido desde entonces |
-| `ZAUR_COMPOSE_START=true scripts/compose-smoke.sh` | **Pendiente post-fix** | El intento previo de smoke se detuvo en preflight por el socket, sin `up`, lectura de logs ni cambios de recursos. Los builds manuales fallidos saltaron el smoke |
+| `BUILDX_CONFIG=/tmp/zaur-phase-1b-buildx-config docker compose --env-file versions.env -f compose.yaml --profile tools build` | **Exit 0**; creó `zaur-hermes:dev`, `zaur-llm-gateway:dev`, `zaur-backup:dev`, todas `linux/arm64` | Build ARM64 en Docker Desktop Apple Silicon; no es build AMD64 ni Linux nativo |
+| Primeros builds manuales informados antes de esta ejecución | Falló primero `COPY scripts/stage_hermes_payload.py`; tras copiarlo, uv intentó escribir en `/home/zaur/.local/share/uv/python` y falló por permisos | Se copió el script al stage `hermes-builder`, se fijó destino escribible para uv y se corrigió cleanup del wrapper; el build final de arriba valida esas correcciones junto con la ruta persistente final |
+| Build anterior tras mover el Python bootstrap | Falló el primer smoke: el Python PM seleccionado enlazaba a `/tmp/zaur-uv-python`, ausente en la imagen final | Se movió `UV_PYTHON_INSTALL_DIR` a `/var/lib/zaur/hermes/tools/uv-bootstrap-python` y se añadió una regresión estructural; rebuild real posterior exit 0 |
+| `ZAUR_COMPOSE_START=true scripts/compose-smoke.sh` | **Exit 0** en la repetición final; health, usuario 10001, rootfs ro, `cap_drop: ALL`, límites, namespace de red, red interna, puertos/mounts, artefactos, relay y persistencia pasaron | La primera repetición tras el rebuild reveló que el CLI clásico se deniega por `locked-v1`. El smoke ahora comprueba esa denegación y prueba el relay mock con un POST sintético directo. Todos los recursos únicos del smoke se retiraron al final |
 | `python3 scripts/verify_hermes_vendor.py` sobre checkout vivo | Detectó 13.522 archivos ignorados de entorno | No se borraron venvs ni cachés. El verificador oficial se ejecutó en una copia temporal limpia y pasó contra GitHub: 28.327 archivos upstream, 57 deltas (9 adiciones), 44 CRLF normalizados, 28.336 archivos y 277.048.110 bytes verificados |
-| Inferencia Ollama real con `qwen3.5:4b` | Prompt sintético respondió el marcador esperado con `OLLAMA_NO_CLOUD=1` | No se descargó ningún modelo. Fue una llamada directa a Ollama, no Hermes→Ollama ni una medición de rendimiento |
-| Hermes CLI en entorno aislado | Python 3.14.2 y 105 paquetes fijados instalados en `/tmp/zaur-hermes-runtime`; `hermes --version` y comandos de listado arrancan | `--version` devuelve `vunknown` porque no hay stamp instalado del launcher; el entorno es temporal y no altera `engine/.venv` |
-| `hermes plugins list --plain --json` con `config/hermes.yaml` en un `HERMES_HOME` temporal | **56 plugins: 56 `not enabled`**; `hermes tools list --platform cli` muestra todos los toolsets desactivados | Lista CLI/estado de política; no constituye traza de imports, hooks, handlers o servidores MCP del gateway |
-| `hermes gateway run -vv` con `HERMES_HOME` temporal | **Bloqueado antes del arranque** | `gateway control socket failed to start: Operation not permitted`; el proceso cerró su SQLite temporal y salió antes de verificar startup MCP/cron/plugin efectivo |
+| `OLLAMA_NO_CLOUD=1 OLLAMA_NOHISTORY=1 ollama run qwen3.5:4b --think=false --hidethinking …` | Respondió `4`; exit 0 | Modelo ya instalado, prompt aritmético sintético; no se descargó modelo. Inferencia directa, no Hermes→Ollama ni medición de rendimiento |
+| Hermes CLI en entorno aislado (ejecución previa del 7 dic) | Python 3.14.2 y 105 paquetes fijados instalados en `/tmp/zaur-hermes-runtime`; `hermes --version` y comandos de listado arrancaron | `--version` devuelve `vunknown` sin stamp instalado del launcher. El sondeo posterior con un home vacío falló por `ruamel` ausente y no se usa como evidencia de la imagen |
+| Auditoría dinámica del manager de plugins en `zaur-hermes:dev`, `docker run --network none --read-only` | **55 manifests descubiertos; 0 imports/inicializaciones por el `PluginManager`** | Runtime empaquetado con `plugins.enabled: []`; red desactivada, HOME sintético y rootfs de solo lectura. El provider `custom` se carga por la ruta de proveedores como excepción local explícita |
+| Resolución efectiva de schemas en `zaur-hermes:dev` | `cli_enabled=[]`, 22 toolsets denegados, **0 schemas expuestos** | `tools.schemas.get_tool_definitions()` sobre config efectiva del runtime, no solo el YAML ni listado CLI |
+| Auditoría dinámica de proveedores en `zaur-hermes:dev` | `custom` presente; `openai=None`; config efectiva `qwen3.5:4b`, `http://127.0.0.1:11434/v1`, fallback vacío | Proceso aislado sin red. No prueba ausencia de egress de producción ni llamada a modelo desde Hermes |
+| Gateway de imagen en Compose | Health healthy; el log de inicio indica que no hay adaptadores de mensajería; el smoke valida denegación de CLI clásico | No se configuraron canales, MCP servers, plugins ni credenciales; el smoke ejecuta el modo mock |
+| Sondeo CLI suplementario con `HERMES_HOME` vacío | **No válido**: `ModuleNotFoundError: No module named 'ruamel'` | El launcher encontró un home sintético sin el store PM y cayó a Python base; las auditorías directas anteriores usaron la venv instalada de la imagen. Se conserva el error en `/tmp/zaur-phase-1b-final.log` |
 
-La medición actual, reproducida desde fuente limpia con los deltas declarados, contiene 11.588 archivos runtime y 97.874.220 bytes de código/contenido fuente. El árbol staged ocupa 99.557.527 bytes en 11.590 archivos físicos al incluir `zaur-runtime-payload.json` (1.683.078 bytes) y `.zaur-vendor.json` (229 bytes). Las suites `tests/` y `tests-js/` quedan en la fuente y se excluyen del payload. La línea base de fuente contiene 28.336 archivos y 277.048.110 bytes. Estas cifras no representan dependencias instaladas ni tamaño de imagen. El Dockerfile copia el runtime instalado, launcher y directorios generados requeridos; el build actual no pudo validarse sin acceso al daemon.
+El manifest dentro de la imagen aprobada contiene 11.594 archivos runtime; excluye Desktop/Electron, `apps/shared`, TUI, Web, Website, `tests/` y `tests-js/`. El builder informó 97.874.220 bytes en la medición de fuente limpia anterior; esa cifra no incluye dependencias instaladas ni representa tamaño de imagen. El build copia runtime, launcher, `tools/` e `installs/` requeridos, no el árbol de fuente Hermes.
 
-El subset Hermes que produjo 133 resultados se ejecutó desde `engine/` con dependencias aisladas en `/tmp/zaur-pytest9`. `zaur_test_no_psutil_cleanup` está en `/tmp/zaur_test_no_psutil_cleanup.py`; reemplaza solo la búsqueda de procesos `ps` del teardown, que el sandbox deniega.
+Las suites Hermes se ejecutaron mediante el runner canónico con sus dependencias y políticas de aislamiento fijadas; no se sustituyeron asserts ni tests con shims.
 
 ```bash
 env -u ZAUR_CONFIG_FILE -u ZAUR_DEFAULT_CONFIG_FILE \
-  PYTEST_PLUGINS=zaur_test_no_psutil_cleanup \
-  PYTHONPATH=/tmp/zaur-pytest9:/tmp \
-  python -m pytest -q \
+  engine/scripts/run_tests.sh -j 4 \
   tests/gateway/test_zaur_locked_runtime_gates.py \
   tests/gateway/test_zaur_locked_session_policy.py \
   tests/gateway/test_zaur_locked_hooks.py \
@@ -70,7 +70,8 @@ env -u ZAUR_CONFIG_FILE -u ZAUR_DEFAULT_CONFIG_FILE \
   tests/gateway/test_multiplex_mcp_discovery_lease.py \
   tests/tools/mcp/test_mcp_reconcile_with_config.py \
   tests/tui_gateway/test_tui_gateway_ws.py \
-  tests/hermes_cli/test_zaur_plugin_policy.py
+  tests/hermes_cli/test_zaur_plugin_policy.py \
+  tests/gateway/test_cron_fire_control.py
 ```
 
 ## Evidencia histórica (6 de diciembre; no valida los cambios de esta revisión)
@@ -107,11 +108,12 @@ En la sesión del Mac del 6 de diciembre se documentaron Python 3.15.2, Black 24
 ## Validación pendiente
 
 - Ejecutar el workflow en GitHub hosted y corregir incompatibilidades reales de Actions, toolchain, runners y permisos. Hasta entonces no declarar ningún check operativo ni obligatorio. La verificación oficial del árbol sí pasó en una copia limpia, pero no sustituye el workflow.
-- Completar la auditoría dinámica de Hermes: schemas efectivos y módulos bundled realmente cargados, skills, canales, slash commands, RPC, hooks y rutas webhook; distinguir los estados CLI default-on de la importación/ejecución efectiva de plugins; añadir pruebas negativas para las entradas no permitidas.
+- Completar auditoría dinámica para cualquier canal o conector antes de habilitarlo: skills, rutas webhook/Git, identidad de canal, RPC administrativas y hooks asociados. Para el perfil sin canales de esta fase ya se observó el manager real de plugins (0 imports/activaciones), cero schemas CLI, configuración efectiva de proveedor y la denegación CLI.
 - Instalar/ejecutar `actionlint`, ShellCheck, Ruff y `ty` en los runners; probar la suite completa en Python 3.13 nativo macOS ARM64 y Linux AMD64.
-- Ejecutar el runner canónico Hermes y el conjunto completo de regresiones que usa el workflow en Python 3.13 compatible; el subset seleccionado pasó, pero el runner canónico no llegó a colección.
-- Construir y ejecutar la matrix de contenedores para el Dockerfile multi-stage actualizado (AMD64 hosted y ARM64 bajo QEMU). Los smokes Docker Desktop ARM64/AMD64 son históricos y anteriores a este cambio; repetirlos en Linux real para validar el entorno de producción y la conectividad al Ollama del host.
+- Ejecutar la suite completa en Python 3.13 nativo macOS ARM64 y Linux AMD64, y el workflow consolidado en GitHub hosted. Las regresiones canónicas seleccionadas pasaron en Python 3.14.9.
+- Construir y ejecutar la matrix de contenedores para el Dockerfile multi-stage actualizado (AMD64 hosted y ARM64 bajo QEMU), además de Linux nativo. Este build y smoke fueron ARM64 Docker Desktop, no validan AMD64 nativo ni Linux de producción ni conectividad al Ollama del host.
 - Ejecutar OSV-Scanner/licencias y generar el SBOM del artefacto exacto de distribución, incluidos dependencias de sistema y assets licenciados.
+- Resolver licencias de fuentes y assets upstream antes de redistribuirlos; la decisión de no reutilizar la UI Hermes evita empaquetar el renderer Desktop/Webapp.
 - Validar Linux Mint 22.3 XFCE real, systemd/AppArmor, actualización/rollback, backup/restauración cifrada, IPv4/IPv6 y conectividad Ollama de loopback.
 - Cuando ZAUR Web exista, añadir pruebas de binding IPv4/IPv6, authn/authz, CSRF, XSS, SSRF, DNS rebinding, Host/Origin, procesos/páginas locales y accesibilidad negativa desde un segundo dispositivo. Los canales de mensajería requieren identidad y permisos independientes.
 - Completar la Fase 9 de seguridad del roadmap antes de publicar o conectar cuentas personales; exige pruebas negativas ejecutadas, confinamiento efectivo, recuperación y 72 horas continuas. Escáneres automáticos y análisis estático por sí solos no la satisfacen.

@@ -1,6 +1,6 @@
 # ADR 0006: Aplicación web propia y frontera con Hermes Webapp
 
-- **Estado:** Aceptada; decisión permanente de acceso local. API de Hermes y controles aún deben validarse en runtime.
+- **Estado:** Aceptada; decisión permanente de acceso local. La revisión de componentes confirma que no hay una frontera reutilizable de Hermes Webapp con dependencias/licencias seguras; el runtime construido mantiene la UI upstream excluida.
 - **Fecha:** 2026-12-06.
 
 ## Contexto
@@ -26,7 +26,7 @@ El dashboard legado está deprecado. La gateway documenta HTTP + SSE, API compat
 
 ## Consecuencias
 
-- No hay interfaz web operativa en esta fase; la única operación de chat disponible será CLI si Hermes llega a instalarse.
+- No hay interfaz web operativa. El smoke runtime confirma que el CLI clásico se deniega bajo `locked-v1`; una interfaz de chat ZAUR requiere su API allowlist y sus autorizaciones de servidor en una fase posterior.
 - La interfaz ZAUR es producto propio, no un skin de capacidades inseguras.
 - Antes de implementarla hay que probar el gateway en el pin exacto, obtener lista de APIs/campos y diseñar autenticación, autorización, CSRF, Origin, Host, SSRF y DNS rebinding en backend. La prueba de red desde otro dispositivo se debe ejecutar en Linux real.
 - React/TypeScript/Vite pueden usarse si resultan adecuados; no son decisiones cerradas ni hay infraestructura frontend creada.

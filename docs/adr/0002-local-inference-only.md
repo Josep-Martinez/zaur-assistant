@@ -15,5 +15,5 @@ Ollama local es la única ruta de inferencia. No configurar proveedor remoto, pr
 
 - Si Ollama no está disponible, la operación de IA falla con explicación; tareas deterministas pueden seguir funcionando.
 - Selección de modelo, cuantización, contexto y concurrencia requiere benchmark en el hardware destino.
-- La política cubre todas las rutas de inferencia, incluidos proveedores/modelos auxiliares, clasificadores y llamadas de resumen. En el SHA fijado, el proveedor principal explícito `custom` más `fallback_providers: []` bloquea la cadena built-in de descubrimiento cloud para auxiliares `auto`; el endpoint interpolado aún debe verificarse como local.
+- La política cubre todas las rutas de inferencia, incluidos proveedores/modelos auxiliares, clasificadores y llamadas de resumen. En el SHA fijado, el proveedor principal explícito `custom` más `fallback_providers: []` bloquea la cadena built-in de descubrimiento cloud para auxiliares `auto`. La imagen runtime resolvió `http://127.0.0.1:11434/v1`, sin fallback; no se probó egress de producción ni Hermes→Ollama.
 - Las pruebas deben detectar URL de proveedor no local, intentos auxiliares a proveedores comerciales y fallos de Ollama sin fallback. Complementar la lectura de configuración con bloqueo/observación de egress y pruebas negativas en el runtime exacto.
