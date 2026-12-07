@@ -70,6 +70,11 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         builder, runtime = stages
         self.assertIn("COPY --chown=10001:10001 engine/ /opt/zaur/engine/", builder)
         self.assertIn(
+            "COPY --chown=10001:10001 scripts/stage_hermes_payload.py /opt/zaur/scripts/stage_hermes_payload.py",
+            builder,
+        )
+        self.assertNotIn("stage_hermes_payload.py", runtime)
+        self.assertIn(
             "COPY --from=hermes-builder --chown=10001:10001 /opt/hermes-agent/ /opt/hermes-agent/",
             runtime,
         )

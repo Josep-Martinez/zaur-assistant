@@ -51,6 +51,7 @@ COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/conta
 COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py
 COPY --chown=10001:10001 scripts/config_audit.py /opt/zaur/scripts/config_audit.py
 COPY --chown=10001:10001 scripts/check_hermes_runtime_artifacts.py /opt/zaur/scripts/check_hermes_runtime_artifacts.py
+COPY --chown=10001:10001 scripts/stage_hermes_payload.py /opt/zaur/scripts/stage_hermes_payload.py
 COPY --chown=10001:10001 scripts/install-hermes.sh /opt/zaur/scripts/install-hermes.sh
 COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
 
