@@ -168,6 +168,9 @@ class LocalSessionPolicy:
     # An ACP session's edit approval (``session.mutate edit_policy``; main's ACP modes): ``ask`` (Default),
     # ``workspace_session`` (Accept Edits) or ``session`` (Don't Ask). Sensitive paths always ask.
     edit_approval_policy: str = 'ask'
+    # Only a session admitted by the locked ZAUR local chat path may accept turns under that profile.
+    # Receipts from older Hermes sessions default to None and are denied while ZAUR is locked.
+    security_profile: str | None = None
 
     def client_env(self):
         return None if self.client_env_json is None else json.loads(self.client_env_json)
@@ -436,10 +439,20 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
     from terminal_backends.terminal_scope import build_profile_terminal_scope, default_terminal_scope
     from hermes_constants import get_hermes_home
 
+    from hermes_cli.zaur_policy import (
+        LOCKED_PROFILE, is_locked_mode, locked_local_model_config_problem, locked_session_create_problem,
+    )
+    locked = is_locked_mode(config)
     source = params.get('source', 'cli')
     if source == 'a2a':
+        if locked:
+            _refuse('source', 'a2a sessions are disabled in the ZAUR locked profile')
         from gateway.session_a2a import build_forward_policy
         return build_forward_policy(params, config, private_secrets=private_secrets)
+    if locked:
+        if problem := locked_session_create_problem(params, internal=True):
+            _refuse('zaur.security_profile', problem)
+        params = {**params, 'ignore_rules': True, 'toolsets': []}
     unknown = sorted(set(params) - CREATE_FIELDS)
     if unknown or not isinstance(source, str) or source not in SURFACES:
         _refuse(f'params.{unknown[0]}' if unknown else 'source',
@@ -470,6 +483,26 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
             _refuse('client', problem)
     launch_skills(params)
     config = present_sections(json.loads(json.dumps(config)))
+    if locked:
+        if problem := locked_local_model_config_problem(config):
+            _refuse('zaur.security_profile', problem)
+        # An explicit empty launch list alone is not enough: the resolver starts from profile
+        # defaults, then validates picks against them. Clear the CLI platform default in the
+        # authoritative config too, so the effective session toolset remains empty.
+        config['platform_toolsets'] = {'cli': []}
+        agent_config = config.get('agent')
+        if not isinstance(agent_config, dict):
+            _refuse('agent', 'must be an object in locked mode')
+        disabled_toolsets = agent_config.get('disabled_toolsets', [])
+        if not isinstance(disabled_toolsets, list) or any(not isinstance(name, str) for name in disabled_toolsets):
+            _refuse('agent.disabled_toolsets', 'must be a list of names in locked mode')
+        agent_config['disabled_toolsets'] = sorted(set(disabled_toolsets) | {
+            'terminal', 'file', 'code_execution', 'delegation', 'cronjob', 'computer_use', 'image_gen',
+            'video_gen', 'catalog', 'connections', 'web', 'search', 'browser', 'vision', 'tts', 'kanban',
+            'desktop_ui', 'project', 'video', 'x_search', 'discord', 'discord_admin',
+        })
+        config['mcp_servers'] = {}
+        config.setdefault('plugins', {})['enabled'] = []
     picked_route = {'model', 'provider', 'base_url'} & set(_without_auto_pick(params))
     if params.get('follow_profile_config') is True and picked_route:
         # Any explicit route pick (a model, a provider, an endpoint) records its provenance before the
@@ -509,7 +542,8 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
                               safe_mode=safe_mode, ignore_user_config=ignore_user_config,
                               coding_posture=coding_posture, client_env_json=client_env,
                               client_env_remote=client_env is not None and not client_local,
-                              client_env_rules_json=rules)
+                              client_env_rules_json=rules,
+                              security_profile=LOCKED_PROFILE if locked else None)
 
 
 def terminal_uses_host_cwd(terminal):
@@ -815,6 +849,11 @@ def accept_launch_hooks(policy):
     shell hooks in the per-user allowlist (no prompt; kept in memory if that write fails), which
     the open's ``refresh_profile_hooks`` then registers. A bypass launch has no profile hooks to
     consent to, so the flag is a no-op there rather than a refusal. Allowlist I/O: off the loop."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        from agent.shell_hooks import sync_from_config
+        sync_from_config(lambda: {})
+        return
     if json.loads(policy.request_json).get('accept_hooks') and not policy.ignore_user_config:
         from agent.shell_hooks import accept_for_launch
         from gateway.run import _load_gateway_config
@@ -830,6 +869,13 @@ def refresh_profile_hooks(policy):
     allowlist (the launching client's TTY prompt, or ``accept_launch_hooks``) or an opt-in in force
     on the gateway itself; this never prompts. A bypass launch registers nothing (main's safe mode
     registered none). Config read + allowlist I/O: run off the loop."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        from agent.shell_hooks import sync_from_config
+        sync_from_config(lambda: {})
+        from agent.outbound_webhooks import register_from_config as register_outbound_webhooks
+        register_outbound_webhooks({})
+        return
     if policy is None or policy.ignore_user_config:
         return
     from agent.shell_hooks import sync_from_config
@@ -846,6 +892,13 @@ def register_worker_hooks(policy):
     config with the launch's consent (a Kanban attempt always consents), as the classic one-shot
     CLI registered both at startup. Bypass sessions register nothing (the safe policy also
     refuses inside both registrars)."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        from agent.shell_hooks import sync_from_config
+        sync_from_config(lambda: {})
+        from agent.outbound_webhooks import register_from_config as register_outbound_webhooks
+        register_outbound_webhooks({})
+        return
     if policy.ignore_user_config:
         return
     kanban = json.loads(policy.kanban_json or 'null') or {}
@@ -1148,6 +1201,9 @@ def restore_policy(data):
         if not isinstance(policy.edit_approval_policy, str) or (
                 policy.edit_approval_policy not in EDIT_APPROVAL_POLICIES):
             raise _policy_refused('edit_approval_policy', 'the stored edit approval policy is unknown')
+        from hermes_cli.zaur_policy import LOCKED_PROFILE
+        if policy.security_profile not in (None, LOCKED_PROFILE):
+            raise _policy_refused('security_profile', 'the stored security profile is unknown')
         if policy.edit_approval_policy != 'ask' and (policy.source, policy.platform) not in {
                 ('acp', 'acp'), ('local', 'acp')}:
             raise _policy_refused('edit_approval_policy', 'only an acp receipt may store a non-ask '

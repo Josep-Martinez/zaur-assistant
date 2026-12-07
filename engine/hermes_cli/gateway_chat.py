@@ -183,6 +183,26 @@ async def _resume_latest(client, args):
 
 
 async def run_gateway_chat(args, emitter=None):
+    from hermes_cli.zaur_policy import is_locked_mode, refuse_locked_launcher
+
+    locked = is_locked_mode()
+    if locked:
+        # This client is a transport for a narrow prompt path in ZAUR. It must not offer a
+        # caller-selected route, toolset, preload, bypass, or inherited behavior flag.
+        requested = _requested_policy(args)
+        inherited = env_launch_flags()
+        unsafe = sorted(set(requested) | set(inherited))
+        if unsafe:
+            from hermes_cli.gateway_client import GatewayClientError
+            raise GatewayClientError("ZAUR locked profile rejects chat launch overrides: " + ", ".join(unsafe))
+        if getattr(args, "resume", None) or getattr(args, "continue_last", None):
+            from hermes_cli.gateway_client import GatewayClientError
+            raise GatewayClientError("ZAUR locked profile only permits a fresh local session")
+        requested_source = getattr(args, "source", None)
+        if requested_source not in (None, "cli", "oneshot"):
+            from hermes_cli.gateway_client import GatewayClientError
+            raise GatewayClientError("ZAUR locked profile only permits local cli/oneshot sessions")
+
     from hermes_cli.gateway_chat_view import GatewayChatView
     query = getattr(args, "query", None) or getattr(args, "q", None)
     oneshot_prompt = getattr(args, "oneshot", None)
@@ -223,22 +243,26 @@ async def run_gateway_chat(args, emitter=None):
             # an explicit ``--source`` always wins. A remote gateway predating the label stores ``cli``.
             sources = contract.get("sources", [])
             from agent.session_source import create_surface
-            source = create_surface(getattr(args, "source", None) or ("oneshot" if oneshot and "oneshot" in sources else "cli"))
+            requested_source = getattr(args, "source", None) or ("oneshot" if oneshot and "oneshot" in sources else "cli")
+            source = create_surface(requested_source)
             if source not in sources:
                 raise GatewayClientError(f"Gateway does not support source {source!r}")
             parameters = contract.get("parameters", [])
-            policy = _requested_policy(args)
+            # Do not forward even benign-looking creation fields: the locked server fixes the
+            # route, agent capabilities, context loading, and execution limits from its config.
+            policy = {} if locked else _requested_policy(args)
             policy.pop("source", None)
-            if create_if_missing:
+            if create_if_missing and not locked:
                 policy["title"] = title
-            policy.update(env_launch_flags())
-            policy.update(client_env_policy(parameters))
-            cwd = await asyncio.to_thread(_caller_cwd, args)
-            if "cwd" in parameters:
+            if not locked:
+                policy.update(env_launch_flags())
+                policy.update(client_env_policy(parameters))
+            cwd = None if locked else await asyncio.to_thread(_caller_cwd, args)
+            if not locked and "cwd" in parameters:
                 policy["cwd"] = cwd
-            elif getattr(args, "in_dir", None):
+            elif not locked and getattr(args, "in_dir", None):
                 raise GatewayClientError("Gateway does not support --in / caller cwd; update the gateway")
-            else:
+            elif not locked:
                 print("Warning: this gateway cannot preserve caller cwd; it uses its configured execution directory.", file=sys.stderr)
             missing = sorted(set(policy) - set(parameters))
             if missing:

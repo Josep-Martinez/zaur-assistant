@@ -4,6 +4,7 @@ import contextlib
 import datetime
 import json
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -169,6 +170,257 @@ def test_ws_ready_advertises_heartbeat_and_ping_is_inline(monkeypatch):
         "result": {"ok": True},
         "id": "heartbeat-1",
     }
+
+
+@pytest.mark.parametrize("raw_frame, expected_id, expected_code, expected_message", [
+    ("[]", None, -32600, "Invalid Request"),
+    ('{"jsonrpc":"1.0","id":"old-version","method":"gateway.ping","params":{}}',
+     "old-version", -32600, "Invalid Request"),
+    ('{"jsonrpc":"2.0","id":"bad-method","method":[],"params":{}}',
+     "bad-method", -32600, "Invalid Request"),
+    ('{"jsonrpc":"2.0","id":"bad-response","error":"not-an-error-object"}',
+     "bad-response", -32600, "Invalid Request"),
+    ('{"jsonrpc":"2.0","id":NaN,"method":"gateway.ping"}', None, -32700, "parse error"),
+    ('{"jsonrpc":"2.0","id":Infinity,"method":"gateway.ping"}', None, -32700, "parse error"),
+    ('{"jsonrpc":"2.0","id":-Infinity,"method":"gateway.ping"}', None, -32700, "parse error"),
+    ('{"jsonrpc":"2.0","id":1,"method":"gateway.ping","params":{"x":NaN}}',
+     None, -32700, "parse error"),
+    ('{"jsonrpc":"2.0","id":1,"method":"gateway.ping","params":[{"x":-Infinity}]}',
+     None, -32700, "parse error"),
+    ('{"jsonrpc":"2.0","id":1,"result":{"x":Infinity}}', None, -32700, "parse error"),
+    ('{"jsonrpc":"2.0","id":1,"error":{"code":1,"message":"bad","data":{"x":NaN}}}',
+     None, -32700, "parse error"),
+])
+def test_ws_rejects_malformed_jsonrpc_before_heartbeat_or_dispatch(
+        monkeypatch, raw_frame, expected_id, expected_code, expected_message):
+    sent = []
+    inbound = iter([raw_frame])
+    monkeypatch.setattr(server, "_WS_ORPHAN_REAP_GRACE_S", 0)
+    monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
+    monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
+    monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
+    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
+    monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
+    monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "unregister_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_release_wake_for_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_close_sessions_for_transport", lambda *_a, **_kw: (0, 0))
+    monkeypatch.setattr(server, "dispatch", lambda *_a, **_kw: pytest.fail("invalid frame reached dispatch"))
+
+    class FakeWS:
+        async def accept(self):
+            pass
+
+        async def send_text(self, line):
+            sent.append(json.loads(line))
+
+        async def receive_text(self):
+            try:
+                return next(inbound)
+            except StopIteration:
+                raise ws_mod._WebSocketDisconnect()
+
+        async def close(self):
+            pass
+
+    asyncio.run(ws_mod.handle_ws(FakeWS()))
+
+    assert sent[1] == {
+        "jsonrpc": "2.0", "error": {"code": expected_code, "message": expected_message}, "id": expected_id,
+    }
+
+
+@pytest.mark.parametrize("reply_path", ["returned", "transport_write"])
+def test_ws_notification_dispatches_effect_but_suppresses_inline_and_worker_reply(
+        monkeypatch, reply_path):
+    sent, dispatched = [], []
+    inbound = iter([json.dumps({
+        "jsonrpc": "2.0", "method": "synthetic.notification", "params": {"effect": "run"},
+    })])
+    monkeypatch.setattr(server, "_WS_ORPHAN_REAP_GRACE_S", 0)
+    monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
+    monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
+    monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
+    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
+    monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
+    monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "unregister_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_release_wake_for_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_close_sessions_for_transport", lambda *_a, **_kw: (0, 0))
+
+    def dispatch(req, transport):
+        dispatched.append(req)
+        response = {"jsonrpc": "2.0", "id": None, "result": {"effect": "done"}}
+        if reply_path == "transport_write":
+            assert transport.write(response)
+            return None
+        return response
+
+    monkeypatch.setattr(server, "dispatch", dispatch)
+
+    class FakeWS:
+        async def accept(self):
+            pass
+
+        async def send_text(self, line):
+            sent.append(json.loads(line))
+
+        async def receive_text(self):
+            try:
+                return next(inbound)
+            except StopIteration:
+                raise ws_mod._WebSocketDisconnect()
+
+        async def close(self):
+            pass
+
+    asyncio.run(ws_mod.handle_ws(FakeWS()))
+
+    assert dispatched == [{
+        "jsonrpc": "2.0", "method": "synthetic.notification", "params": {"effect": "run"},
+    }]
+    assert len(sent) == 1 and sent[0]["method"] == "event"
+    assert sent[0]["params"]["type"] == "gateway.ready"
+
+
+def test_ws_ping_notification_has_no_heartbeat_reply(monkeypatch):
+    sent = []
+    inbound = iter([json.dumps({"jsonrpc": "2.0", "method": "gateway.ping"})])
+    monkeypatch.setattr(server, "_WS_ORPHAN_REAP_GRACE_S", 0)
+    monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
+    monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
+    monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
+    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
+    monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
+    monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "unregister_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_release_wake_for_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_close_sessions_for_transport", lambda *_a, **_kw: (0, 0))
+    monkeypatch.setattr(server, "dispatch", lambda *_a, **_kw: pytest.fail("gateway.ping must stay inline"))
+
+    class FakeWS:
+        async def accept(self):
+            pass
+
+        async def send_text(self, line):
+            sent.append(json.loads(line))
+
+        async def receive_text(self):
+            try:
+                return next(inbound)
+            except StopIteration:
+                raise ws_mod._WebSocketDisconnect()
+
+        async def close(self):
+            pass
+
+    asyncio.run(ws_mod.handle_ws(FakeWS()))
+
+    assert len(sent) == 1 and sent[0]["params"]["type"] == "gateway.ready"
+
+
+def test_ws_notification_deferred_async_writes_suppress_replies_but_keep_events_and_requests(monkeypatch):
+    sent = []
+    completed = asyncio.Event()
+    inbound = iter([json.dumps({
+        "jsonrpc": "2.0", "method": "synthetic.deferred", "params": {"effect": "run"},
+    })])
+    monkeypatch.setattr(server, "_WS_ORPHAN_REAP_GRACE_S", 0)
+    monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
+    monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
+    monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
+    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
+    monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
+    monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "unregister_live_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_release_wake_for_transport", lambda _transport: None)
+    monkeypatch.setattr(server, "_close_sessions_for_transport", lambda *_a, **_kw: (0, 0))
+
+    class FakeAuthority:
+        actor = SimpleNamespace(profile_id="synthetic")
+
+        def __init__(self, transport):
+            self.transport = transport
+            self.dispatched = []
+
+        def awaits_profile_start(self, _req, _held):
+            return None
+
+        async def close(self):
+            pass
+
+        async def dispatch(self, req):
+            self.dispatched.append(req)
+
+            async def deferred_reply():
+                # Like DeferredReply.start(), this task inherits the notification dispatch context,
+                # then answers after dispatch has returned and restored its parent context.
+                await asyncio.sleep(0)
+                response = {"jsonrpc": "2.0", "id": None, "result": {"effect": "done"}}
+                error_response = {"jsonrpc": "2.0", "id": None,
+                                  "error": {"code": 5030, "message": "deferred failure"}}
+                assert await self.transport.write_async(response)
+                assert await self.transport.write_many_async([
+                    response,
+                    error_response,
+                    {"jsonrpc": "2.0", "method": "event", "params": {"type": "deferred.event"}},
+                    {"jsonrpc": "2.0", "id": "server-request", "method": "host.prompt", "params": {}},
+                ])
+                assert await self.transport.write_many_if_current_async([
+                    response,
+                    error_response,
+                    {"jsonrpc": "2.0", "method": "event", "params": {"type": "guarded.event"}},
+                    {"jsonrpc": "2.0", "id": "guarded-request", "method": "host.prompt", "params": {}},
+                ], lambda: True)
+                completed.set()
+
+            asyncio.create_task(deferred_reply())
+            return None
+
+    authorities = []
+
+    def make_authority(_ws, transport, *_args, **_kwargs):
+        authority = FakeAuthority(transport)
+        authorities.append(authority)
+        return authority
+
+    monkeypatch.setattr(ws_mod, "_authority_connection", make_authority)
+    monkeypatch.setattr(server, "_skin_home_for", lambda _profile: None)
+
+    class FakeWS:
+        async def accept(self):
+            pass
+
+        async def send_text(self, line):
+            sent.append(json.loads(line))
+
+        async def receive_text(self):
+            try:
+                return next(inbound)
+            except StopIteration:
+                await asyncio.wait_for(completed.wait(), timeout=2)
+                raise ws_mod._WebSocketDisconnect()
+
+        async def close(self):
+            pass
+
+    asyncio.run(ws_mod.handle_ws(FakeWS()))
+
+    assert authorities[0].dispatched == [{
+        "jsonrpc": "2.0", "method": "synthetic.deferred", "params": {"effect": "run"},
+    }]
+    assert [frame["params"]["type"] for frame in sent
+            if frame.get("method") == "event" and frame.get("params", {}).get("type") != "gateway.ready"] == [
+        "deferred.event", "guarded.event",
+    ]
+    assert [frame.get("id") for frame in sent if frame.get("method") == "host.prompt"] == [
+        "server-request", "guarded-request",
+    ]
+    assert all("result" not in frame and "error" not in frame for frame in sent[1:])
 
 
 def _slow_dispatch_harness(monkeypatch):

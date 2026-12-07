@@ -203,6 +203,19 @@ class GatewayDashboardMount:
     async def __call__(self, scope, receive, send):
         if scope["type"] not in {"http", "websocket"}:
             return
+        # ``hermes gateway run`` serves the native, ticketed session WebSocket through
+        # GatewayRuntimeAPI, but its other paths fall through to this mount. In ZAUR that
+        # fallback must never import or expose Hermes' dashboard API (including PTY and
+        # filesystem routes), even when a caller reaches the gateway directly.
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode():
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 4403})
+            else:
+                await send({"type": "http.response.start", "status": 404,
+                            "headers": [(b"content-length", b"0")]})
+                await send({"type": "http.response.body", "body": b""})
+            return
         try:
             web = await self.ensure()
         except Exception:
@@ -365,6 +378,9 @@ async def start_gateway_api(runner, *, host: str = "127.0.0.1", port: int = 0, w
 def warm_gateway_dashboard(runner) -> None:
     """Mount the dashboard in the background once the gateway is READY (supervised gateways, whose
     clients — Desktop, the dashboard SPA — call its routes right away). Never raises."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return
     handle = getattr(runner, "session_api", None)
     mount = getattr(handle, "app", None)
     if not isinstance(mount, GatewayDashboardMount) or mount.loaded:

@@ -9,8 +9,10 @@ import asyncio
 import collections
 import contextlib
 import concurrent.futures
+import contextvars
 import json
 import logging
+import math
 import socket
 import threading
 import time
@@ -24,6 +26,28 @@ from tui_gateway.transport import serialize_frame
 from tui_gateway.ws_legacy_fallback import dispatch_legacy, legacy_fallback_allowed
 
 _log = logging.getLogger(__name__)
+_suppress_notification_responses: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "hermes_ws_suppress_notification_responses", default=False
+)
+
+
+def _valid_jsonrpc_id(value: Any) -> bool:
+    return (value is None or type(value) in (str, int)
+            or (type(value) is float and math.isfinite(value)))
+
+
+def _reject_json_constant(value: str) -> None:
+    """Python's JSON decoder accepts NaN/Infinity extensions that JSON-RPC forbids."""
+    raise ValueError(f"{value} is not a valid JSON constant")
+
+
+def _is_jsonrpc_response_frame(frame: Any) -> bool:
+    return (isinstance(frame, dict) and frame.get("jsonrpc") == "2.0" and "method" not in frame
+            and ("result" in frame or "error" in frame))
+
+
+def _suppress_notification_response(frame: Any) -> bool:
+    return _suppress_notification_responses.get() and _is_jsonrpc_response_frame(frame)
 
 # Scale-to-zero: tell the (separate) gateway process a dashboard/desktop/TUI client is attached via
 # the mtime of a marker file it reads in its idle predicate (gateway/scale_to_zero.py). Clients ping
@@ -123,6 +147,46 @@ def _answers_open_request(req: Any) -> bool:
     from tui_gateway.server_requests import is_response_frame
     return isinstance(req, dict) and (req.get("method") in _WS_ANSWER_METHODS or is_response_frame(req))
 
+
+def _jsonrpc_frame_problem(frame: Any) -> str | None:
+    """Validate the WebSocket JSON-RPC envelope before heartbeats or dispatch can use it."""
+    if not isinstance(frame, dict):
+        return "request frame must be an object"
+    if frame.get("jsonrpc") != "2.0":
+        return "jsonrpc must be '2.0'"
+
+    def valid_id(value: Any) -> bool:
+        return _valid_jsonrpc_id(value)
+
+    if "method" in frame:
+        if not isinstance(frame["method"], str):
+            return "method must be a string"
+        if "result" in frame or "error" in frame:
+            return "request cannot contain a response member"
+        if "id" in frame and not valid_id(frame["id"]):
+            return "request id must be a string, number, or null"
+        params = frame.get("params", _NO_PARAMS)
+        if params is not _NO_PARAMS and not isinstance(params, (dict, list)):
+            return "params must be an object or array"
+        return None
+
+    # A peer response must carry an id and exactly one of result/error. Error objects have the
+    # required JSON-RPC code/message fields; otherwise they must not settle an open server request.
+    if "id" not in frame or not valid_id(frame["id"]):
+        return "response id must be present and valid"
+    has_result, has_error = "result" in frame, "error" in frame
+    if has_result == has_error:
+        return "response must contain exactly one of result or error"
+    if has_error:
+        error = frame["error"]
+        if (not isinstance(error, dict) or type(error.get("code")) is not int
+                or not isinstance(error.get("message"), str)):
+            return "response error must contain an integer code and string message"
+    return None
+
+
+_NO_PARAMS = object()
+
 # Per-token streaming frames are coalesced: buffered and flushed as a batch on a short timer instead
 # of waking the loop once per token (each wakeup competes with the agent turn for the GIL). Keep this
 # set to genuinely high-frequency, display-only events — anything a client must see promptly
@@ -183,6 +247,9 @@ class WSTransport:
     def write(self, obj: dict) -> bool:
         if self._closed:
             return False
+        if _suppress_notification_response(obj):
+            _log.debug("ws suppressed response to notification peer=%s", self._peer)
+            return True
         line = serialize_frame(obj, self._peer, _log)
         on_loop = self._on_loop()
         # Streamed token: buffer it and arm the flush timer; the worker returns immediately.
@@ -251,6 +318,9 @@ class WSTransport:
         ahead of it in the SAME batch so nothing slips between."""
         if self._closed:
             return False
+        if _suppress_notification_response(obj):
+            _log.debug("ws suppressed async response to notification peer=%s", self._peer)
+            return True
         with self._token_lock:
             batch, self._pending_tokens = self._pending_tokens, []
             batch.append(serialize_frame(obj, self._peer, _log))
@@ -265,6 +335,11 @@ class WSTransport:
         """Recheck the batch's owner at each send without gating other producers' buffered tokens."""
         if self._closed:
             return False
+        if _suppress_notification_responses.get():
+            kept = [frame for frame in frames if not _is_jsonrpc_response_frame(frame)]
+            if len(kept) != len(frames):
+                _log.debug("ws suppressed async batch response(s) to notification peer=%s", self._peer)
+            frames = kept
         with self._token_lock:
             batch, self._pending_tokens = self._pending_tokens, []
             unguarded_prefix = len(batch)
@@ -493,19 +568,27 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: 
         nonlocal dispatch_crashes
         req_id = req.get("id") if isinstance(req, dict) else None
         req_method = req.get("method") if isinstance(req, dict) else None
+        is_notification = isinstance(req, dict) and "method" in req and "id" not in req
         # dispatch() may schedule long handlers on the pool; it returns None then and the worker
         # writes the response itself via transport.write (a separate thread, so that is the safe
-        # path). Inline handlers return the response dict, written here from the loop.
+        # path). Inline handlers return the response dict, written here from the loop. The context
+        # marker follows worker context copies so transport.write can suppress only the RPC reply;
+        # events and server→client requests produced by a notification still reach the peer.
+        suppress_token = _suppress_notification_responses.set(is_notification)
         try:
-            resp = await _dispatch_request(authority_connection, req, req_method, transport)
-        # health: allow BLE001 -- dispatch boundary: logs the traceback (_log.exception) and answers -32603
-        except Exception:
-            dispatch_crashes += 1
-            _log.exception("ws dispatch crash peer=%s id=%s method=%s", peer, req_id, req_method)
-            await _reply(_error(-32603, "internal error", req_id), "send_failed_after_dispatch_crash",
-                         "ws dispatch-crash reply send failed peer=%s id=%s method=%s", peer, req_id, req_method)
-            return
-        if resp is not None:
+            try:
+                resp = await _dispatch_request(authority_connection, req, req_method, transport)
+            # health: allow BLE001 -- dispatch boundary: logs the traceback (_log.exception) and answers -32603
+            except Exception:
+                dispatch_crashes += 1
+                _log.exception("ws dispatch crash peer=%s id=%s method=%s", peer, req_id, req_method)
+                if not is_notification:
+                    await _reply(_error(-32603, "internal error", req_id), "send_failed_after_dispatch_crash",
+                                 "ws dispatch-crash reply send failed peer=%s id=%s method=%s", peer, req_id, req_method)
+                return
+        finally:
+            _suppress_notification_responses.reset(suppress_token)
+        if resp is not None and not is_notification:
             await _reply(resp, "send_failed_after_response",
                          "ws response send failed peer=%s id=%s method=%s", peer, req_id, req_method)
 
@@ -706,17 +789,26 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: 
                 continue
             messages += 1
             try:
-                req = json.loads(line)
-            except json.JSONDecodeError as exc:
+                req = json.loads(line, parse_constant=_reject_json_constant)
+            except ValueError as exc:
                 parse_errors += 1
                 _log.warning("ws parse error peer=%s index=%d error=%s payload=%r", peer, messages, exc, line[:_WS_LOG_PAYLOAD_PREVIEW])
                 await _reply(_error(-32700, "parse error", None), "send_failed_after_parse_error",
                              "ws parse-error reply send failed peer=%s", peer)
                 continue
+            if (problem := _jsonrpc_frame_problem(req)) is not None:
+                req_id = req.get("id") if isinstance(req, dict) else None
+                if not _valid_jsonrpc_id(req_id):
+                    req_id = None
+                _log.warning("ws invalid JSON-RPC frame peer=%s index=%d reason=%s", peer, messages, problem)
+                await _reply(_error(-32600, "Invalid Request", req_id), "send_failed_after_invalid_request",
+                             "ws invalid-request reply send failed peer=%s", peer)
+                continue
             if isinstance(req, dict) and req.get("method") == "gateway.ping":
-                req_id = req.get("id")
-                await _reply({"jsonrpc": "2.0", "result": {"ok": True}, "id": req_id}, "send_failed_after_heartbeat",
-                             "ws heartbeat reply send failed peer=%s id=%s", peer, req_id)
+                if "id" in req:
+                    req_id = req["id"]
+                    await _reply({"jsonrpc": "2.0", "result": {"ok": True}, "id": req_id}, "send_failed_after_heartbeat",
+                                 "ws heartbeat reply send failed peer=%s id=%s", peer, req_id)
                 continue
             await _queue_request(req)
     except _SendFailed:

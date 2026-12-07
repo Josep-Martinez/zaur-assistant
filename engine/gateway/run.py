@@ -1731,6 +1731,10 @@ async def _discover_gateway_mcp_tools(config: object) -> None:
     complete browser OAuth). Single-profile gateways keep the unscoped call; under multiplex, run
     once per served profile in its ``_profile_runtime_scope`` (#95518), renewing a startup-watchdog
     progress lease and logging start/end per profile (#160479)."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        logger.info("Gateway MCP startup discovery disabled by the ZAUR locked security profile")
+        return
     from hermes_startup_watchdog import report_startup_progress
     from tools.mcp.oauth import suppress_interactive_oauth
     from tools.mcp.common import _core as _mcp_core
@@ -4240,13 +4244,15 @@ def _start_gateway_housekeeping(
     from gateway.run_profile_reconcile import _mcp_config_reconciler, profile_scoped_chore
     from gateway.run_housekeeping_disk import housekeeping_media_caches, maybe_post_auto_prune_prompt
     from hermes_cli.plugins_idle_tasks import IdleTaskFence
+    from hermes_cli.zaur_policy import is_locked_mode
+    cron_enabled = not is_locked_mode()
     chores: list[tuple[int, str, Any]] = [
         # First every tick: re-stamp ``updated_at`` in gateway_state.json so it is a real heartbeat.
         # ``hermes gateway status`` / ``/api/status`` warn when it ages past 2x ``interval`` with the
         # PID alive — the thread (or a chore blocked on the loop) wedged (#113372). Runs first so a
         # wedged chore stops the NEXT stamp instead of a slow one delaying this tick's.
         (1, "Runtime heartbeat", _write_runtime_status_quiet)]
-    if adapters is not None or runner is not None:
+    if cron_enabled and (adapters is not None or runner is not None):
         # Restart-safe cron workers run outside the gateway cgroup and queue their final send for
         # whichever gateway is live; drained here (not the scheduler tick) so external providers get it too.
         chores.append((1, DRAIN_LABEL, lambda: _drain_restart_safe_cron_deliveries(adapters, loop, runner)))
@@ -4256,9 +4262,9 @@ def _start_gateway_housekeeping(
         (60, "Paste sweep", _housekeeping_paste_sweep)]
     # Low disk + auto-prune undecided: ask on the home channel (two syscalls; snoozed per post).
     chores.append((1, "Auto-prune low-disk prompt", lambda: maybe_post_auto_prune_prompt(runner, loop)))
-    if cron_provider is not None:
+    if cron_enabled and cron_provider is not None:
         chores.append((5, "Misfire catch-up sweep", lambda: _housekeeping_misfire_catch_up(cron_provider, adapters, loop)))
-    if cron_thread is not None:
+    if cron_enabled and cron_thread is not None:
         # The ticker's own guards keep its loop alive; this is the outer layer for a thread that has
         # already ended (#111010). Runs every tick so the outage is bounded by one housekeeping interval.
         chores.append((1, "Cron ticker supervisor", cron_thread.restart_if_dead))
@@ -4283,7 +4289,7 @@ def _start_gateway_housekeeping(
     # Between ticks the queue file is watched so a worker's send goes out when it is queued,
     # not up to ``interval`` later (#117307); the tick's drain above remains the fallback.
     queue_watch = None
-    if adapters is not None or runner is not None:
+    if cron_enabled and (adapters is not None or runner is not None):
         def served_homes() -> list:
             return [home for _name, home in _handoff_watch_scopes(runner)] if runner is not None else [None]
 

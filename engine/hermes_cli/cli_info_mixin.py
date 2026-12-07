@@ -568,6 +568,10 @@ class CLIInfoMixin:
 
         if not is_bang_command(text):
             return False
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode():
+            self._console_print("[bold red]ZAUR locked security profile: shell commands are disabled.[/]")
+            return True
         if not bang_shell_enabled():
             # Gateway / cron / API: no composer, no human at a keyboard, and those users already
             # have shells — route normally rather than becoming remote execution.

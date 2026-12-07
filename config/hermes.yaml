@@ -1,5 +1,9 @@
 # Configuration shared by Docker development and native Linux.
 # Values that change by environment arrive through the service environment.
+zaur:
+  # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.
+  security_profile: locked-v1
+
 model:
   provider: custom
   default: "${ZAUR_MODEL_NAME}"
@@ -10,7 +14,7 @@ fallback_providers: []
 
 agent:
   # Apply across CLI sessions and every gateway platform preset.
-  # Cron scheduling remains available to the gateway; agent-managed jobs do not.
+  # In locked-v1, the gateway scheduler, cron routes, and agent-managed jobs are all disabled.
   disabled_toolsets:
     - terminal
     - file
@@ -35,6 +39,10 @@ agent:
     - discord
     - discord_admin
 
+# The v1 chat transport is text only; all model toolsets stay unavailable.
+platform_toolsets:
+  cli: []
+
 security:
   allow_lazy_installs: false
 
@@ -44,9 +52,8 @@ webapp:
 plugins:
   enabled: []
 
-# No MCP servers are configured in the ZAUR profile. This does not disable
-# MCP servers supplied by a bundled Hermes plugin; inspect the effective
-# runtime tool list before enabling any connector or using personal data.
+# No MCP servers are configured in the ZAUR profile. locked-v1 also disables
+# MCP discovery, registration, and reconciliation, including bundled servers.
 mcp_servers: {}
 
 skills:
@@ -64,3 +71,12 @@ skills:
 
 memory:
   write_approval: true
+
+# A migrated profile cannot silently turn approvals off; the runtime enforces this too.
+approvals:
+  mode: manual
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false

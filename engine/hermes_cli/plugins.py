@@ -20,6 +20,7 @@ import re
 import sys
 import threading
 import types
+from collections import Counter
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -231,6 +232,8 @@ class LoadedPlugin:
 
     manifest: PluginManifest
     module: Optional[types.ModuleType] = None
+    imported: bool = False  # plugin Python code completed an import (including a hosted import)
+    initialized: bool = False  # this loader completed the plugin's initialization path
     tools_registered: list[str] = field(default_factory=list)
     hooks_registered: list[str] = field(default_factory=list)
     middleware_registered: list[str] = field(default_factory=list)
@@ -240,6 +243,106 @@ class LoadedPlugin:
     load_failed: bool = False  # its import or register() raised or overran its deadline
     # Bundled platform recorded as a not-yet-imported loader (see _register_deferred_platform).
     deferred: bool = False
+
+
+_PLUGIN_AUDIT_CATEGORY_KINDS: dict[str, frozenset[str]] = {
+    "tools": frozenset({"tool"}),
+    "hooks": frozenset({"hook"}),
+    "middleware": frozenset({"middleware"}),
+    "slash_commands": frozenset({"command"}),
+    "cli_commands": frozenset({"cli_command"}),
+    "approvals": frozenset({"approval_transport"}),
+    "skills": frozenset({"skill"}),
+    "providers": frozenset({
+        "browser_page_backend", "browser_provider", "dashboard_auth_provider", "delegation_provider",
+        "image_gen_provider", "login_backend", "secret_source", "terminal_environment_provider",
+        "transcription_provider", "tts_provider", "video_gen_provider", "web_search_provider",
+    }),
+    "context_engines": frozenset({"context_engine"}),
+    "context_references": frozenset({"context_reference"}),
+    "platform_adapters": frozenset({"platform"}),
+    "platform_handlers": frozenset({"slack_action_handler"}),
+    "admin_rpc_methods": frozenset({"rpc_method"}),
+    "mcp_servers": frozenset({"portable_mcp"}),
+    "automation_blueprints": frozenset({"automation_blueprint"}),
+    "auxiliary_tasks": frozenset({"auxiliary_task"}),
+    "system_prompt_sections": frozenset({"system_prompt_section"}),
+    "locales": frozenset({"locale"}),
+    "session_environment_entries": frozenset({"session_env"}),
+    "background_tasks": frozenset({"background_task"}),
+    "unload_callbacks": frozenset({"on_unload"}),
+}
+_PLUGIN_AUDIT_INTERNAL_REGISTRATION_KINDS = frozenset({"tool_override_policy"})
+
+
+def _log_zaur_plugin_runtime_audit(manager: Any) -> None:
+    """Log only observable lifecycle and registration counts; never emit plugin-controlled values."""
+    plugins = list(manager._plugins.values())
+    registrations = [
+        registration
+        for owned in manager._ownership_ledger.values()
+        for registration in owned
+        if registration.active and registration.kind not in _PLUGIN_AUDIT_INTERNAL_REGISTRATION_KINDS
+    ]
+    registration_kinds = Counter(registration.kind for registration in registrations)
+    category_counts = {
+        category: sum(registration_kinds[kind] for kind in kinds)
+        for category, kinds in _PLUGIN_AUDIT_CATEGORY_KINDS.items()
+    }
+    # register_platform_handler() is observable in this manager list but does not create a ledger handle.
+    category_counts["platform_handlers"] += sum(
+        len(handlers) for handlers in manager._platform_handler_factories.values()
+    )
+    event_subscriptions = sum(len(subscriptions) for subscriptions in manager._subscriptions.values())
+    known_kinds = set().union(*_PLUGIN_AUDIT_CATEGORY_KINDS.values())
+    other_registrations = sum(
+        count for kind, count in registration_kinds.items() if kind not in known_kinds
+    )
+    declared_plugin_dependencies = sum(len(plugin.manifest.requires_plugins or []) for plugin in plugins)
+    declared_python_dependencies = sum(len(plugin.manifest.python_dependencies or []) for plugin in plugins)
+    logger.info(
+        "ZAUR plugin runtime audit discovered=%d imported=%d initialized=%d deferred=%d load_failures=%d "
+        "tracked_active_registrations=%d registered_tools=%d registered_hooks=%d registered_middleware=%d "
+        "registered_slash_commands=%d registered_cli_commands=%d registered_approvals=%d "
+        "registered_skills=%d registered_providers=%d registered_context_engines=%d "
+        "registered_context_references=%d registered_platform_adapters=%d registered_platform_handlers=%d "
+        "registered_admin_rpc_methods=%d registered_mcp_servers=%d registered_automation_blueprints=%d "
+        "registered_auxiliary_tasks=%d registered_system_prompt_sections=%d registered_locales=%d "
+        "registered_session_environment_entries=%d registered_background_tasks=%d registered_unload_callbacks=%d "
+        "registered_event_subscriptions=%d registered_other=%d declared_plugin_dependencies=%d "
+        "declared_python_dependencies=%d",
+        len(plugins),
+        sum(plugin.imported for plugin in plugins),
+        sum(plugin.initialized for plugin in plugins),
+        sum(plugin.deferred for plugin in plugins),
+        sum(plugin.load_failed for plugin in plugins),
+        len(registrations),
+        category_counts["tools"],
+        category_counts["hooks"],
+        category_counts["middleware"],
+        category_counts["slash_commands"],
+        category_counts["cli_commands"],
+        category_counts["approvals"],
+        category_counts["skills"],
+        category_counts["providers"],
+        category_counts["context_engines"],
+        category_counts["context_references"],
+        category_counts["platform_adapters"],
+        category_counts["platform_handlers"],
+        category_counts["admin_rpc_methods"],
+        category_counts["mcp_servers"],
+        category_counts["automation_blueprints"],
+        category_counts["auxiliary_tasks"],
+        category_counts["system_prompt_sections"],
+        category_counts["locales"],
+        category_counts["session_environment_entries"],
+        category_counts["background_tasks"],
+        category_counts["unload_callbacks"],
+        event_subscriptions,
+        other_registrations,
+        declared_plugin_dependencies,
+        declared_python_dependencies,
+    )
 
 
 def _resolve_hook_callback_timeout() -> float:
@@ -626,6 +729,9 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         if manifests:
             logger.info("Plugin discovery complete: %d found, %d enabled", len(self._plugins),
                         sum(1 for p in self._plugins.values() if p.enabled))
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode():
+            _log_zaur_plugin_runtime_audit(self)
 
     def _gate_manifest(
         self, manifest: PluginManifest, disabled: set[str], enabled: Optional[set[str]],

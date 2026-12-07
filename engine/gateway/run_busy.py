@@ -1459,6 +1459,9 @@ class GatewayBusySessionMixin:
     async def _slash_access_reply(self, source: SessionSource, canonical: str, args: str) -> Optional[str]:
         """The denial when no key of ``invocation_keys`` admits ``/<canonical> <args>``, else None. A
         decision only: an admitted command then runs through the hooks and its handler as usual."""
+        from hermes_cli.zaur_policy import is_slash_command_allowed
+        if not is_slash_command_allowed(canonical):
+            return "Slash command disabled by the ZAUR locked security profile."
         from gateway.slash_access import invocation_keys
         denials = [self._check_slash_access(source, key) for key in invocation_keys(canonical, args)]
         return None if None in denials else denials[0]

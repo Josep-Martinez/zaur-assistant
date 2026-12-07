@@ -311,6 +311,11 @@ def _get_approval_mode() -> str:
     room MEMBER's profile: under the profile route's own mark the stricter of the two modes governs.
     The routed profile's own mode is never loosened by the member's, and a turn another installation
     dispatched never runs at ``off`` (the catalog refuses an ``off`` room policy for that reason)."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        # ZAUR writes to memory/skills stay behind a native approval even if a migrated profile
+        # or a config edit says ``approvals.mode: off``.
+        return "manual"
     mode = None
     try:
         from gateway.hosted_room_execution_policy import current_room_execution_policy, profile_routed

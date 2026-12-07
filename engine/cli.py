@@ -1166,6 +1166,10 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
         _base_word = cmd_lower.split()[0].lstrip("/")
         _cmd_def = _resolve_cmd(_base_word)
         canonical = _cmd_def.name if _cmd_def else _base_word
+        from hermes_cli.zaur_policy import is_locked_mode, is_slash_command_allowed
+        if is_locked_mode() and not is_slash_command_allowed(canonical):
+            _cprint("ZAUR locked security profile: this slash command is disabled.")
+            return True
         if not redispatch and self._slash_metrics_surface:
             from hermes_cli.observability.shared_metrics_events import record_slash_command
             record_slash_command(command=canonical, surface=self._slash_metrics_surface)

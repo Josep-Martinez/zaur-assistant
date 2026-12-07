@@ -152,8 +152,9 @@ def offer_consent_if_undecided(config: dict | None = None) -> None:
     record, so this one call covers Quick, Full, Blank Slate, Portal and ``--quick``."""
     from hermes_cli.config import is_managed
     from hermes_cli.setup import is_noninteractive
+    from hermes_cli.zaur_policy import is_locked_mode
 
-    if is_managed() or is_noninteractive() or not sys.stdin.isatty():
+    if is_locked_mode(config) or is_managed() or is_noninteractive() or not sys.stdin.isatty():
         return
     state = _current_state()
     if state["decided"]:
@@ -170,6 +171,7 @@ def offer_consent_before_chat(args: Any) -> None:
     a Desktop-spawned pane (the app shows its own strip)."""
     from hermes_cli.config import is_managed
     from hermes_cli.setup import is_noninteractive
+    from hermes_cli.zaur_policy import is_locked_mode
 
     if any(getattr(args, name, None) for name in ("query", "query_file", "oneshot", "oneshot_exit")):
         return
@@ -177,7 +179,7 @@ def offer_consent_before_chat(args: Any) -> None:
         return
     if os.environ.get("HERMES_DESKTOP") or is_noninteractive():
         return
-    if not (sys.stdin.isatty() and sys.stdout.isatty()) or is_managed():
+    if is_locked_mode() or not (sys.stdin.isatty() and sys.stdout.isatty()) or is_managed():
         return
     try:
         state = _current_state()

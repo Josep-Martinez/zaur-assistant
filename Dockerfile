@@ -1,16 +1,17 @@
 ARG UBUNTU_IMAGE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
-FROM ${UBUNTU_IMAGE}
+
+# Keep only the libraries required to run the service in the shared base. The
+# builder adds tools needed to stage and install Hermes; the final target does
+# not inherit those packages or the vendored source tree.
+FROM ${UBUNTU_IMAGE} AS runtime-base
 
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
-        curl \
-        git \
-    libatomic1 \
+        libatomic1 \
         python3 \
-        python3-pip \
         python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
@@ -18,6 +19,8 @@ RUN groupadd --gid 10001 zaur \
     && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/zaur \
         --shell /bin/bash --no-log-init zaur \
     && install -d -o 10001 -g 10001 \
+        /home/zaur/.local/bin \
+        /opt/zaur/config \
         /opt/zaur/scripts \
         /opt/hermes-agent \
         /var/lib/zaur/hermes \
@@ -25,26 +28,66 @@ RUN groupadd --gid 10001 zaur \
         /var/lib/zaur/credentials \
         /var/lib/zaur/cache
 
-COPY --chown=10001:10001 config/hermes.yaml /opt/zaur/config/hermes.yaml
-COPY --chown=10001:10001 engine/ /opt/zaur/engine/
-COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/container-entrypoint.sh
-COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py
-COPY --chown=10001:10001 scripts/config_audit.py /opt/zaur/scripts/config_audit.py
-COPY --chown=10001:10001 scripts/install-hermes.sh /opt/zaur/scripts/install-hermes.sh
-COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
-
-USER 10001:10001
-WORKDIR /opt/zaur
-
 ENV HOME=/home/zaur \
     HERMES_HOME=/var/lib/zaur/hermes \
     PATH=/home/zaur/.local/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+FROM runtime-base AS hermes-builder
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# The upstream installer uses uv only to bootstrap PM. Keep its interpreter
+# under HERMES_HOME so PM's selected runtime symlink remains valid after the
+# builder stage is discarded and a new named volume is seeded.
+ENV UV_PYTHON_INSTALL_DIR=/var/lib/zaur/hermes/tools/uv-bootstrap-python
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        curl \
+        git \
+        python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --chown=10001:10001 config/hermes.yaml /opt/zaur/config/hermes.yaml
+COPY --chown=10001:10001 engine/ /opt/zaur/engine/
+COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/container-entrypoint.sh
+COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py
+COPY --chown=10001:10001 scripts/config_audit.py /opt/zaur/scripts/config_audit.py
+COPY --chown=10001:10001 scripts/check_hermes_runtime_artifacts.py /opt/zaur/scripts/check_hermes_runtime_artifacts.py
+COPY --chown=10001:10001 scripts/stage_hermes_payload.py /opt/zaur/scripts/stage_hermes_payload.py
+COPY --chown=10001:10001 scripts/install-hermes.sh /opt/zaur/scripts/install-hermes.sh
+COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
+
+USER 10001:10001
+WORKDIR /opt/zaur
+
 RUN ./scripts/install-hermes.sh \
         --install-dir /opt/hermes-agent \
-        --hermes-home /var/lib/zaur/hermes
+        --hermes-home /var/lib/zaur/hermes \
+    && python3 ./scripts/check_hermes_runtime_artifacts.py
+
+# Final image: copy only the filtered install and its launcher. The upstream
+# source stays in the builder stage and remains intact in the repository.
+FROM runtime-base AS runtime
+
+COPY --from=hermes-builder --chown=10001:10001 /opt/hermes-agent/ /opt/hermes-agent/
+COPY --from=hermes-builder --chown=10001:10001 /home/zaur/.local/bin/hermes /home/zaur/.local/bin/hermes
+# Hermes launchers and PM records resolve their pinned tools and venv through
+# HERMES_HOME. Keep both trees at the same absolute paths. Compose's new named
+# data volume is initialized from these synthetic build artifacts on first use.
+COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/tools/ /var/lib/zaur/hermes/tools/
+COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/installs/ /var/lib/zaur/hermes/installs/
+COPY --chown=10001:10001 config/hermes.yaml /opt/zaur/config/hermes.yaml
+COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/container-entrypoint.sh
+COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py
+COPY --chown=10001:10001 scripts/config_audit.py /opt/zaur/scripts/config_audit.py
+COPY --chown=10001:10001 scripts/check_hermes_runtime_artifacts.py /opt/zaur/scripts/check_hermes_runtime_artifacts.py
+COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
+
+USER 10001:10001
+WORKDIR /opt/zaur
 
 ENTRYPOINT ["/opt/zaur/scripts/container-entrypoint.sh"]
 CMD ["hermes", "gateway", "run"]

@@ -53,6 +53,18 @@ def resolve_send_config(config: dict | None) -> SendConfig:
     global _warned_send_without_collection
 
     raw = config if isinstance(config, dict) else {}
+    # ZAUR's locked profile never collects or sends upstream shared metrics, even if a migrated or
+    # manually edited config contains a prior opt-in. Keep this policy at the final send resolver so
+    # every sender path, including install/update receipts, fails closed.
+    try:
+        from hermes_cli.zaur_policy import is_locked_mode
+
+        if is_locked_mode(raw):
+            return SendConfig(enabled=False, send=False, endpoint=DEFAULT_ENDPOINT)
+    except ImportError:
+        # This resolver is also shipped in upstream Hermes without ZAUR's policy module.
+        pass
+
     telemetry = raw.get("telemetry")
     telemetry = telemetry if isinstance(telemetry, dict) else {}
     shared = telemetry.get("shared_metrics")

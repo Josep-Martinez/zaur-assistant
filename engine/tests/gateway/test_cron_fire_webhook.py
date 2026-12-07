@@ -114,6 +114,29 @@ async def test_valid_fire_reservation_blocks_drain_before_body_and_task(adapter,
 
 
 @pytest.mark.asyncio
+async def test_locked_profile_rejects_cron_fire_before_verifier_or_provider(adapter, monkeypatch):
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    monkeypatch.setattr(
+        "plugins.cron_providers.chronos.verify.get_fire_verifier",
+        lambda: pytest.fail("locked cron fire must be rejected before verifier access"),
+    )
+    monkeypatch.setattr(
+        "cron.scheduler_provider.resolve_cron_scheduler",
+        lambda: pytest.fail("locked cron fire must be rejected before provider resolution"),
+    )
+
+    app = _create_app(adapter)
+    async with TestClient(TestServer(app)) as cli:
+        response = await cli.post(
+            "/api/cron/fire", headers={"Authorization": "Bearer good"}, json={"job_id": "synthetic"},
+        )
+        data = await response.json()
+
+    assert response.status == 403
+    assert data == {"error": "Cron is disabled by the ZAUR locked security profile"}
+
+
+@pytest.mark.asyncio
 async def test_admission_failure_is_retryable_and_never_dispatches(adapter, monkeypatch):
     class FailingProvider(_SpyProvider):
         def claim_fire(self, job_id):

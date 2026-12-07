@@ -11,14 +11,14 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 ## Estado de esta versión
 
 - Hermes Agent estable `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
-- El perfil no declara plugins de usuario ni servidores MCP y requiere aprobación nativa para writes de memoria y skills. Hermes puede cargar plugins bundled; la lista runtime aún debe comprobarse. El nombre inválido `messaging` fue retirado del conjunto de toolsets.
-- El instalador ZAUR ya está preparado para copiar el código local de `engine/` y ejecutar únicamente la etapa upstream de dependencias, sin clonar Hermes ni construir sus interfaces. Omite Chromium y CUA; el cierre Python `all` sigue instalado por compatibilidad y su footprint no se midió.
+- La Fase 1B se completó para el alcance de infraestructura de desarrollo el 7 de diciembre. El runner canónico Hermes pasó 138 regresiones de gates y RPC y 116 pruebas de telemetría; la suite raíz pasó 71/71. El gateway arrancó en Compose con `locked-v1`; el CLI clásico se denegó, el `PluginManager` descubrió 55 manifests sin importar ni inicializar plugins generales y la resolución efectiva produjo cero schemas CLI. El subsistema de proveedores cargó solo la excepción local `custom`.
+- El staging de fuente limpia medido contiene 11.588 archivos seleccionados para runtime y 97.874.220 bytes de código/contenido fuente. El árbol staged ocupa 99.557.527 bytes en 11.590 archivos físicos al incluir `zaur-runtime-payload.json` (1.683.078 bytes) y `.zaur-vendor.json` (229 bytes). La fuente medida contiene 28.336 archivos y 277.048.110 bytes. Estas cifras no representan dependencias instaladas ni tamaño de imagen. El manifiesto de la imagen runtime construida contiene 11.594 archivos. La fuente permanece en el repo; no se redujo el extra Python `all` ni se midió el tamaño de las dependencias instaladas o del disco ocupado.
 - Ollama fijado en `v0.40.21` para instalaciones Linux; no se instala ni actualiza Ollama en macOS.
-- Docker Compose ofrece una ruta simulada para probar el protocolo, sin modelo, y otra ruta opcional al Ollama local.
-- El Webapp de Hermes está desactivado: su espacio de trabajo permite ejecutar comandos y acceder a archivos del usuario del proceso. ZAUR necesita una UI propia respaldada por permisos de servidor.
-- El runtime macOS de usuario está preparado, pero no se ha instalado ni arrancado en este equipo.
-- Hermes está presente en `engine/` con un manifiesto de procedencia y un verificador contra el árbol GitHub fijado. Los cinco archivos antes ignorados ya están rastreados. Las 44 diferencias iniciales eran exactamente archivos PowerShell con CRLF: al compararlos con el índice local, las 44 pasan tras normalizar EOL, sin diferencias de contenido restantes ni de modo. Se corrigió el verificador; falta repetir el cotejo automatizado contra GitHub porque esta sesión no tiene red. GitHub no verificó la firma del commit. La inspección y sus límites están documentados en la auditoría.
-- No se instala Hermes en esta fase. Los cambios al instalador están escritos pero no ejecutados; la descarga de Hermes upstream se ha retirado. La preparación futura de dependencias todavía necesita acceso a los paquetes fijados.
+- El build real ARM64 creó `zaur-hermes:dev`, `zaur-llm-gateway:dev` y `zaur-backup:dev`; `ZAUR_COMPOSE_START=true scripts/compose-smoke.sh` pasó health, usuario 10001, rootfs de solo lectura, capacidades, límites, red interna, ausencia de puertos y mounts de host, relay mock y persistencia sintética. Se corrigió el destino del Python bootstrap de uv para conservar la generación PM en el volumen de runtime. La inferencia local directa con el modelo ya instalado `qwen3.5:4b` respondió `4` con `OLLAMA_NO_CLOUD=1`; Hermes→Ollama no se probó y la Fase 1C permanece sin iniciar, pendiente de revisión del usuario.
+- La Webapp actual de Hermes está desactivada. Se revisó el renderer de Desktop/Webapp y no se extrajo UI: sus componentes dependen del workspace compartido, del estado y API del Desktop y de bridges de host; no hay una frontera reutilizable revisada para ZAUR. El Dashboard legacy tampoco es una base adecuada. La futura web requiere un API allowlist propio en servidor.
+- El gateway se ejecutó dentro de la imagen construida. En una inspección aislada, con red desactivada y rootfs de solo lectura, el proveedor efectivo fue `custom`, `openai` no se descubrió, el endpoint fue `127.0.0.1:11434`, el fallback quedó vacío y no se configuraron MCP ni toolsets CLI.
+- Hermes está presente en `engine/` con un manifiesto de procedencia y un verificador. El 7 de diciembre el verificador oficial pasó en una copia limpia temporal contra GitHub: 28.327 archivos upstream, 57 deltas ZAUR (9 adiciones), 44 finales CRLF normalizados y 28.336 archivos / 277.048.110 bytes verificados. El checkout vivo contiene archivos ignorados de entorno que impiden usarlo directamente como staging/verificación limpia; no se borraron. Esto tampoco verifica la autoría criptográfica del commit, que GitHub marca como no verificada.
+- El primer smoke posterior al build encontró que el Python PM seleccionado apuntaba a `/tmp`, ruta que no sobrevivía al builder. Se movió `UV_PYTHON_INSTALL_DIR` a `/var/lib/zaur/hermes/tools/uv-bootstrap-python` y se añadió una regresión; el segundo build y smoke pasaron. Esto no valida instalación nativa Linux/macOS, hardware AMD64 ni el confinamiento del sistema operativo.
 - CodeRabbit y las automatizaciones GitHub de Hermes no forman parte de ZAUR. `engine/.github/` se eliminó; toda la infraestructura GitHub se administra en `.github/` de la raíz. El workflow unificado ya está preparado, pero no se ha ejecutado en GitHub. Hermes aún contiene rutas y código de revisión/webhook, por lo que no se configurarán credenciales hasta bloquear y probar esas rutas en runtime.
 - ZAUR Web será una interfaz administrativa solo local. Frontend, backend, gateway administrativo y Ollama escucharán únicamente en loopback o sockets Unix. No habrá acceso desde LAN/Internet, túneles, proxies inversos externos ni Tailscale. Las conexiones salientes de conectores autorizados no abren acceso al panel; los canales de mensajería tienen controles de identidad independientes.
 - La seguridad se trabaja desde el inicio. La publicación y el uso de cuentas personales requieren además completar la Fase 9 del roadmap con pruebas de ejecución, pentest controlado, confinamiento efectivo, recuperación y al menos 72 horas de operación continua.
@@ -31,16 +31,16 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 | Docker de desarrollo | Docker Engine/Desktop y Compose v2; Ubuntu 24.04 fijado, ARM64 o AMD64 |
 | Linux nativo experimental | Ubuntu 24.04 o Linux Mint 22.3, systemd, AMD64 o ARM64; requiere privilegios para instalar servicios |
 
-La compatibilidad real de Mint, systemd, Docker, ambos procesadores y el servidor Ollama sigue pendiente. Política, configuración, secretos, YAML, Compose estático, sintaxis Bash y dry-run del instalador pasan. El usuario ejecutó la suite antes de la última corrección: 38 de 39 pruebas pasaron y falló el fixture del proxy Ollama, que ya se corrigió; hay que repetir las 41 pruebas actuales fuera de este sandbox porque aquí `socket.bind` está bloqueado. `actionlint`, ShellCheck, Ruff y `ty` no están instalados en esta sesión; el daemon Docker y Ollama tampoco son accesibles desde ella. El detalle está en [testing-and-ci.md](docs/testing-and-ci.md). Ningún workflow se ejecutó en GitHub.
+En esta ejecución (7 de diciembre) pasaron la suite raíz (71/71), 138 regresiones Hermes canónicas, 116 pruebas de telemetría compartida, 10 pruebas de layout Docker, 1 de limpieza de instalación y 6 de payload. El build creó las tres imágenes ARM64 y el smoke Compose pasó después de corregir el intérprete PM que faltaba en el volumen inicial. El gateway inició; la auditoría dinámica de la imagen confirmó cero plugins importados/inicializados/habilitados, cero schemas CLI efectivos, `custom` como proveedor y endpoint loopback sin fallback. La inferencia directa con `qwen3.5:4b` y `OLLAMA_NO_CLOUD=1` respondió `4`; no se descargó ningún modelo. La Fase 1C sigue sin iniciar. La revisión de Webapp concluye que no hay una frontera reutilizable de componentes segura; no se reutilizó UI upstream. La licencia de assets y el SBOM exacto de distribución siguen pendientes antes de distribuir, y el aislamiento nativo Linux/macOS sigue fuera de esta validación. Consulta [testing-and-ci.md](docs/testing-and-ci.md) para evidencia, comandos y límites.
 
 ## Uso en Docker
 
-Las imágenes se construyen desde el código Hermes que ya está dentro de `engine/`. El build todavía necesita acceso a Internet para Ubuntu y para las dependencias fijadas del runtime; no clona Hermes upstream. En este equipo el daemon Docker no está accesible desde la sesión de desarrollo.
+El Dockerfile instala Hermes en `hermes-builder`; la imagen final copia el runtime y sus artefactos fijados, no el árbol fuente ni las interfaces excluidas. Se construyeron las tres imágenes ARM64 y el smoke Compose pasó tras corregir la ubicación del Python PM para volúmenes nuevos. Necesita acceso a los paquetes fijados; no clona Hermes upstream. El smoke es de desarrollo en Docker Desktop y no valida Linux nativo ni el aislamiento del sistema operativo.
 
 ```bash
 ./zaur dev up mock       # proxy de inferencia simulado; no ejecuta un modelo
 ./zaur dev smoke         # consulta de prueba contra el simulador
-./zaur dev chat          # chat en terminal
+./zaur dev chat          # denegado por locked-v1; todavía no hay interfaz de chat ZAUR
 ./zaur dev status
 ./zaur dev logs
 ./zaur dev stop          # detiene los contenedores
@@ -49,13 +49,7 @@ Las imágenes se construyen desde el código Hermes que ya está dentro de `engi
 ./zaur dev audit-tools   # muestra herramientas efectivas de Hermes
 ```
 
-Para usar Ollama de macOS, inicia primero el servidor nativo y confirma que escucha solo en loopback. Comprueba que ya exista un modelo; ZAUR no descarga ninguno:
-
-```bash
-./zaur dev up ollama NOMBRE_DEL_MODELO
-```
-
-Compose no publica puertos. El relay escucha en loopback y Hermes comparte su namespace de red para usar ese endpoint. El relay solo permite las rutas OpenAI compatibles que necesita Hermes y dirige Ollama a `host.docker.internal:11434`. El acceso real desde Docker Desktop debe probarse; no se afirma aquí que haya funcionado.
+La Fase 1C aún no se ha iniciado. Hermes no ha completado una conversación mediante Ollama desde Compose; el modo Ollama del relay devolvió HTTP 503 en evidencia anterior. No abras el bind del servidor a LAN para sortearlo. La inferencia local directa de esta ejecución usó solo el modelo existente `qwen3.5:4b` con `OLLAMA_NO_CLOUD=1`.
 
 ## Instalación nativa
 
@@ -65,14 +59,14 @@ En macOS, primero se puede validar la detección sin modificar el sistema:
 ./install.sh --dry-run
 ```
 
-La instalación experimental guarda el código y los datos en `~/Library/Application Support/ZAUR`. El instalador ya consume el código local de `engine/`; esta versión adaptada no se ha ejecutado. No necesita descargar el repositorio Hermes, aunque la preparación de Python y sus dependencias puede descargar paquetes fijados. No se ejecutó instalación en esta fase, no se instalaron dependencias en este Mac, no se descargaron modelos ni se conectaron cuentas:
+La instalación experimental guarda el código y los datos en `~/Library/Application Support/ZAUR`. El instalador consume el árbol local y su staging filtrado; no se ha validado una instalación limpia nativa de macOS. No necesita descargar el repositorio Hermes, pero la preparación de Python y dependencias puede descargar paquetes fijados. No se instalaron modelos ni se conectaron cuentas:
 
 ```bash
 ./install.sh
-ZAUR_MODEL_NAME=NOMBRE_DE_MODELO_PREINSTALADO ./zaur macos chat
+ZAUR_MODEL_NAME=qwen3.5:4b ./zaur macos chat
 ```
 
-El registro en `launchd` es opcional y requiere indicar un modelo que ya esté instalado en Ollama: `ZAUR_MODEL_NAME=NOMBRE_DE_MODELO_PREINSTALADO ./install.sh --enable-launchd`. Eso inicia un gateway sin canales y sin Webapp; el proceso corre como el usuario macOS y **no es un límite de seguridad suficiente para contenido personal hostil**.
+El registro en `launchd` es opcional y requiere indicar un modelo que ya esté instalado en Ollama: `ZAUR_MODEL_NAME=qwen3.5:4b ./install.sh --enable-launchd`. ZAUR no descarga el modelo. Eso inicia un gateway sin canales y sin Webapp; el proceso corre como el usuario macOS y **no es un límite de seguridad suficiente para contenido personal hostil**.
 
 En Ubuntu/Mint, el instalador nativo configura un usuario de servicio, permisos, Ollama en loopback y systemd. No lo ejecutes sobre este Mac:
 

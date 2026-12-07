@@ -44,7 +44,7 @@ async def handle_update_job(adapter, request: web.Request) -> web.Response:
     """PATCH /api/jobs/{job_id}: a rejected value is a 400 ``{"error": ...}`` as on POST, never a 500."""
     from gateway.platforms import api_server as facade
     job_id, err = adapter._cron_request_guard(request, need_job_id=True)
-    if err:
+    if err is not None:
         return err
     try:
         body = await request.json()

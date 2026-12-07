@@ -24,6 +24,9 @@ def handlers(connection):
 
 
 async def shell_exec(connection, ref, params):
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        raise AuthorityRefusal('permission_denied', detail='shell.exec is disabled by the ZAUR locked security profile')
     command = params.get('command')
     if (set(params) - {'session_id', 'profile', 'command'} or not isinstance(ref.session_id, str)
             or not ref.session_id or not isinstance(command, str) or not command.strip()):

@@ -766,7 +766,7 @@ def _admit_api_agent_request(handler):
             self._check_run_auth(request, permission="dispatch")
             if _api_runs._uses_room_run_auth(self, request)
             else self._check_auth(request))
-        if auth_err:
+        if auth_err is not None:
             return auth_err
         draining = self._draining_response()
         if draining is not None:
@@ -794,7 +794,7 @@ def _require_auth(handler):
     @wraps(handler)
     async def _wrapped(self, request, *args, **kwargs):
         auth_err = self._check_auth(request)
-        if auth_err:
+        if auth_err is not None:
             return auth_err
         return await handler(self, request, *args, **kwargs)
     return _wrapped
@@ -2570,7 +2570,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """POST /api/sessions -- create an empty Hermes session row. Existence check, insert and
         title handling run as ONE off-loop write so concurrent same-id creates can't both 201."""
         body, err = await self._read_json_body(request)
-        if err:
+        if err is not None:
             return err
         from gateway.platforms.api_server_bot_chat import create_peer_bot_chat
         if (bot_chat := await create_peer_bot_chat(self, body)) is not None:
@@ -2622,7 +2622,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     async def _handle_get_session(self, request: web.Request) -> web.Response:
         """GET /api/sessions/{session_id}."""
         session, err = await self._get_existing_session_or_404(request.match_info["session_id"])
-        if err:
+        if err is not None:
             return err
         return web.json_response({"object": "hermes.session", "session": self._session_response(session)})
 
@@ -2631,10 +2631,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """PATCH /api/sessions/{session_id} — update client-safe session metadata."""
         session_id = request.match_info["session_id"]
         session, err = await self._get_existing_session_or_404(session_id)
-        if err:
+        if err is not None:
             return err
         body, err = await self._read_json_body(request)
-        if err:
+        if err is not None:
             return err
         # pinned/archived/unread are durable desktop-sidebar flags.
         unknown = sorted(set(body) - {"title", "end_reason", "pinned", "archived", "hidden", "unread"})
@@ -2675,7 +2675,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """DELETE /api/sessions/{session_id}."""
         session_id = request.match_info["session_id"]
         _session, err = await self._get_existing_session_or_404(session_id)
-        if err:
+        if err is not None:
             return err
         store = self._store_beside(await self._ensure_store_async())
         if store is None:
@@ -2712,7 +2712,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """GET /api/sessions/{session_id}/messages."""
         session_id = request.match_info["session_id"]
         _, err = await self._get_existing_session_or_404(session_id)
-        if err:
+        if err is not None:
             return err
         store = self._store_beside(await self._ensure_store_async())
         resolved_id = await store.aio.lineage.resolve_resume_target(session_id)
@@ -2748,10 +2748,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """POST /api/sessions/{session_id}/fork: branch through the storage interface."""
         source_id = request.match_info["session_id"]
         source, err = await self._get_existing_session_or_404(source_id)
-        if err:
+        if err is not None:
             return err
         body, err = await self._read_json_body(request)
-        if err:
+        if err is not None:
             return err
         sessions = (store := self._store_beside(await self._ensure_store_async())).aio.sessions
         fork_id = str(body.get("id") or body.get("session_id") or f"api_{int(time.time())}_{uuid.uuid4().hex[:8]}").strip()
@@ -2797,10 +2797,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             return None, key_err
         session_id = request.match_info["session_id"]
         session, err = await self._get_existing_session_or_404(session_id)
-        if err:
+        if err is not None:
             return None, err
         body, err = await self._read_json_body(request)
-        if err:
+        if err is not None:
             return None, err
         user_message, err = _session_chat_user_message(body)
         if err is not None:
@@ -3230,10 +3230,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """POST /api/sessions/{session_id}/model — backend-ack a Browser model lock."""
         session_id = request.match_info["session_id"]
         _, err = await self._get_existing_session_or_404(session_id)
-        if err:
+        if err is not None:
             return err
         body, err = await self._read_json_body(request)
-        if err:
+        if err is not None:
             return err
         runtime_request = self._session_runtime_request_from_body(body)
         runtime_request["require_model_lock"] = True
@@ -3269,8 +3269,12 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     ) -> tuple:
         """Shared /api/jobs prelude: auth → (drain) → cron available → (job_id). Returns (job_id, err)."""
         auth_err = self._check_auth(request)
-        if auth_err:
+        if auth_err is not None:
             return None, auth_err
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode():
+            return None, web.json_response(
+                {"error": "Cron is disabled by the ZAUR locked security profile"}, status=403)
         if check_draining:
             draining = self._draining_response()
             if draining is not None:
@@ -3306,12 +3310,12 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
 
     async def _job_lookup_or_mutate(self, request: web.Request, fn, *, notify: bool) -> web.Response:
         job_id, err = self._cron_request_guard(request, need_job_id=True)
-        return err if err else self._job_response(fn, job_id, notify=notify)
+        return err if err is not None else self._job_response(fn, job_id, notify=notify)
 
     async def _handle_list_jobs(self, request: web.Request) -> web.Response:
         """GET /api/jobs — list all cron jobs."""
         _, err = self._cron_request_guard(request)
-        if err:
+        if err is not None:
             return err
         try:
             include_disabled = request.query.get("include_disabled", "").lower() in {"true", "1"}
@@ -3322,7 +3326,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     async def _handle_create_job(self, request: web.Request) -> web.Response:
         """POST /api/jobs — create a new cron job."""
         _, err = self._cron_request_guard(request)
-        if err:
+        if err is not None:
             return err
         try:
             body = await request.json()
@@ -3338,7 +3342,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             if not schedule:
                 return web.json_response({"error": "Schedule is required"}, status=400)
             prompt_err = self._validate_cron_prompt(prompt)
-            if prompt_err:
+            if prompt_err is not None:
                 return prompt_err
             if repeat is not None and (not isinstance(repeat, int) or repeat < 1):
                 return web.json_response({"error": "Repeat must be a positive integer"}, status=400)
@@ -3373,7 +3377,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     async def _handle_delete_job(self, request: web.Request) -> web.Response:
         """DELETE /api/jobs/{job_id} — delete a cron job."""
         job_id, err = self._cron_request_guard(request, need_job_id=True)
-        if err:
+        if err is not None:
             return err
         try:
             if not _cron_remove(job_id):
@@ -3394,7 +3398,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     async def _handle_run_job(self, request: web.Request) -> web.Response:
         """POST /api/jobs/{job_id}/run — trigger immediate execution."""
         job_id, err = self._cron_request_guard(request, need_job_id=True, check_draining=True)
-        if err:
+        if err is not None:
             return err
         # Optional transient per-run context (standalone `hermes cron run` /
         # cronjob(action='run', prompt=...)) — same cap + scan as a stored prompt.
@@ -3406,7 +3410,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             if raw_prompt is not None:
                 extra_prompt = str(raw_prompt)
                 prompt_err = self._validate_cron_prompt(extra_prompt)
-                if prompt_err:
+                if prompt_err is not None:
                     return prompt_err
                 extra_prompt = extra_prompt or None
         return self._job_response(
@@ -3416,6 +3420,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         """POST /api/cron/fire — Chronos fire webhook (NAS -> agent), authenticated by a
         NAS-minted JWT via the pluggable verifier, NOT API_SERVER_KEY. 202 + background run so
         a long turn never trips NAS's timeout; the store CAS claim guards double-fire on retry."""
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode():
+            return web.json_response(
+                {"error": "Cron is disabled by the ZAUR locked security profile"}, status=403)
         # Startup-wait budget starts here so a slow JWKS fetch cannot outlast the forwarder timeout.
         received_at = asyncio.get_running_loop().time()
         from plugins.cron_providers.chronos.verify import fire_verification_settings, get_fire_verifier

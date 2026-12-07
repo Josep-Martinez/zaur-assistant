@@ -481,6 +481,9 @@ async def execute_command(connection, ref, params, *, dispatch=False):
         return {'type': 'exec', 'output': notice}
     definition = resolve_command(name)
     canonical = definition.name if definition else name
+    from hermes_cli.zaur_policy import is_slash_command_allowed
+    if not is_slash_command_allowed(canonical):
+        raise AuthorityRefusal('unsupported_command', detail='disabled by the ZAUR locked security profile')
     verdict = command_verdict(canonical, arg) if definition else None
 
     fired = []

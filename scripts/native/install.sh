@@ -128,7 +128,7 @@ ZAUR_CONFIG_FILE=/var/lib/zaur/config/config.yaml
 ZAUR_CREDENTIALS_FILE=/var/lib/zaur/credentials/.env
 ZAUR_DEFAULT_CONFIG_FILE=/opt/zaur/current/config/hermes.yaml
 ZAUR_LLM_BASE_URL=http://127.0.0.1:11434/v1
-ZAUR_MODEL_NAME=SET_LOCAL_MODEL_NAME
+ZAUR_MODEL_NAME=qwen3.5:4b
 EOF
     chmod 0600 /etc/zaur/runtime.env
 fi

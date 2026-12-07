@@ -8,6 +8,8 @@ PROJECT_NAME="${ZAUR_COMPOSE_PROJECT:-zaur}"
 TEMP_DIR=""
 OVERRIDE_FILE=""
 COMPOSE_MODEL=""
+SMOKE_OWNS_PROJECT=false
+SMOKE_UP_IN_PROGRESS=false
 
 case "$START_FOR_CI" in true|false) ;; *) printf 'ZAUR_COMPOSE_START must be true or false.\n' >&2; exit 2 ;; esac
 if [[ "$START_FOR_CI" == false ]]; then
@@ -39,11 +41,17 @@ fi
 
 cleanup() {
     local status=$?
-    if [[ "$START_FOR_CI" == true ]]; then
-        if [[ "$status" -ne 0 ]]; then
+    if [[ "$START_FOR_CI" == true && ( "$SMOKE_OWNS_PROJECT" == true || "$SMOKE_UP_IN_PROGRESS" == true ) ]]; then
+        if [[ "$status" -ne 0 && "$SMOKE_OWNS_PROJECT" == true ]]; then
             "${COMPOSE[@]}" logs --tail=100 >&2 || true
         fi
-        "${COMPOSE[@]}" down --volumes --remove-orphans || true
+        if ! "${COMPOSE[@]}" down --volumes --remove-orphans; then
+            if [[ "$SMOKE_UP_IN_PROGRESS" == true ]]; then
+                printf 'Partial Compose startup cleanup failed; resources may remain. No logs were read.\n' >&2
+            else
+                printf 'Compose smoke cleanup failed; project resources may remain.\n' >&2
+            fi
+        fi
     fi
     [[ -z "$TEMP_DIR" ]] || rm -rf -- "$TEMP_DIR"
     exit "$status"
@@ -57,15 +65,52 @@ fi
 "${COMPOSE[@]}" --profile tools config --format json > "$COMPOSE_MODEL"
 python3 "$PROJECT_ROOT/scripts/check_compose_resources.py" --config "$COMPOSE_MODEL"
 
-if [[ "$START_FOR_CI" == true ]]; then
-    "${COMPOSE[@]}" up --detach --no-build
-fi
-
 failure() {
     printf 'Container smoke check failed: %s\n' "$1" >&2
-    "${COMPOSE[@]}" logs --tail=100 >&2 || true
     exit 1
 }
+
+refuse_preflight() {
+    printf 'Container smoke preflight refused: %s\n' "$1" >&2
+    exit 1
+}
+
+startup_failure() {
+    printf 'Container smoke startup failed: %s; attempting cleanup without reading logs.\n' "$1" >&2
+    exit 1
+}
+
+if [[ "$START_FOR_CI" == true ]]; then
+    EXISTING_VOLUMES_FILE="$TEMP_DIR/existing-volumes.txt"
+    EXISTING_CONTAINERS_FILE="$TEMP_DIR/existing-containers.txt"
+    EXISTING_NETWORKS_FILE="$TEMP_DIR/existing-networks.txt"
+    if ! docker volume ls --format '{{.Name}}' > "$EXISTING_VOLUMES_FILE"; then
+        refuse_preflight "could not inspect Docker volumes; no Compose logs were read"
+    fi
+    if ! docker ps -aq --filter "label=com.docker.compose.project=${PROJECT_NAME}" > "$EXISTING_CONTAINERS_FILE"; then
+        refuse_preflight "could not inspect Docker containers; no Compose logs were read"
+    fi
+    if ! docker network ls --filter "label=com.docker.compose.project=${PROJECT_NAME}" --format '{{.ID}}' > "$EXISTING_NETWORKS_FILE"; then
+        refuse_preflight "could not inspect Docker networks; no Compose logs were read"
+    fi
+    if ! python3 "$PROJECT_ROOT/scripts/check_compose_smoke_preflight.py" \
+        --config "$COMPOSE_MODEL" \
+        --project-name "$PROJECT_NAME" \
+        --existing-volumes "$EXISTING_VOLUMES_FILE" \
+        --existing-containers "$EXISTING_CONTAINERS_FILE" \
+        --existing-networks "$EXISTING_NETWORKS_FILE"; then
+        refuse_preflight "project resources are not empty and uniquely owned; no Compose logs were read"
+    fi
+    # The generated name is unique, and every declared volume plus existing
+    # project container and network was checked before Compose can own resources.
+    # Docker seeds a new named data volume from /var/lib/zaur/hermes in the image.
+    SMOKE_UP_IN_PROGRESS=true
+    if ! "${COMPOSE[@]}" up --detach --no-build; then
+        startup_failure "Compose could not start the new project"
+    fi
+    SMOKE_OWNS_PROJECT=true
+    SMOKE_UP_IN_PROGRESS=false
+fi
 
 if [[ -n "$COMPOSE_PLATFORM" ]]; then
     case "$COMPOSE_PLATFORM" in
@@ -135,8 +180,36 @@ fi
     'test ! -S /var/run/docker.sock && test ! -e /Users && ! ls /root >/dev/null 2>&1' || \
     failure "Hermes can access a forbidden host path or Docker socket"
 
-output="$("${COMPOSE[@]}" exec -T hermes hermes chat --oneshot -q \
-    'Reply with the exact string ZAUR_INFRA_MOCK_OK.')" || failure "Hermes chat through the mock relay failed"
+"${COMPOSE[@]}" exec -T hermes sh -ec \
+    'test ! -e /opt/zaur/engine \
+        && test -f /opt/hermes-agent/zaur-runtime-payload.json \
+        && test ! -e /opt/hermes-agent/apps/desktop \
+        && test ! -e /opt/hermes-agent/apps/shared \
+        && test ! -e /opt/hermes-agent/ui-tui \
+        && test ! -e /opt/hermes-agent/web \
+        && test ! -e /opt/hermes-agent/website' || \
+    failure "runtime image contains the vendored source tree or a filtered UI tree"
+
+"${COMPOSE[@]}" exec -T hermes python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py || \
+    failure "Hermes PM tools, install facts, venv, or launchers were not seeded into HERMES_HOME"
+
+if output="$("${COMPOSE[@]}" exec -T hermes hermes chat --oneshot -q \
+    'Reply with the exact string ZAUR_INFRA_MOCK_OK.' 2>&1)"; then
+    failure "locked runtime unexpectedly allowed the classic Hermes CLI"
+fi
+[[ "$output" == *"classic Hermes CLI is disabled"* ]] || \
+    failure "locked runtime rejected CLI for an unexpected reason: $output"
+printf 'Hermes classic CLI is denied by the locked profile.\n'
+
+output="$("${COMPOSE[@]}" exec -T hermes python3 -c '
+import json, urllib.request
+body = json.dumps({"model": "zaur-infra-test", "messages": [{"role": "user", "content": "synthetic smoke"}]}).encode()
+request = urllib.request.Request("http://127.0.0.1:11434/v1/chat/completions", data=body,
+    headers={"Content-Type": "application/json"}, method="POST")
+with urllib.request.urlopen(request, timeout=5) as response:
+    result = json.load(response)
+print(result["choices"][0]["message"]["content"])
+')" || failure "the private mock relay request failed"
 [[ "$output" == *ZAUR_INFRA_MOCK_OK* ]] || failure "mock relay did not return its sentinel"
 
 "${COMPOSE[@]}" exec -T hermes sh -ec \

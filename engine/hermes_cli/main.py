@@ -1473,6 +1473,19 @@ _CHAT_PASSTHROUGH = (
 def cmd_chat(args):
     """Run interactive chat CLI."""
     from hermes_cli.stream_json import stream_json_requested
+    from hermes_cli.zaur_policy import is_locked_mode, refuse_locked_launcher
+
+    if is_locked_mode():
+        # The stream-json client is still available, but its session route and capabilities are
+        # fixed server-side. Never let launch flags or inherited state bypass that profile.
+        for name in ("HERMES_YOLO_MODE", "HERMES_ACCEPT_HOOKS"):
+            os.environ.pop(name, None)
+        if getattr(args, "yolo", False):
+            refuse_locked_launcher("--yolo")
+        if getattr(args, "accept_hooks", False):
+            refuse_locked_launcher("--accept-hooks")
+        if _bypass_chat_launch(args):
+            refuse_locked_launcher("safe-mode/ignore-user-config chat bypass")
     # stream-json and the --safe-mode / --ignore-user-config bypass keep the transport client; the
     # classic CLI (interactive, -q/-Q) is main's HermesCLI with a gateway-backed agent (gateway_agent.py).
     if stream_json_requested(args) or _bypass_chat_launch(args):
@@ -1483,7 +1496,12 @@ def cmd_chat(args):
     _guard_noninteractive_user_config(args)
     use_tui = _resolve_use_tui(args)
     if use_tui:
+        refuse_locked_launcher("the interactive TUI")
         _refuse_unforwarded_tui_flags(args)
+    else:
+        # The classic CLI has a separate slash/quick-command dispatcher and a `!cmd` path. It has
+        # no ZAUR UI contract, so locked mode admits chat only through the gateway-backed stream API.
+        refuse_locked_launcher("the classic Hermes CLI")
 
     _resolve_chat_session_args(args, use_tui)
 
@@ -2421,6 +2439,13 @@ def cmd_dashboard(args):
     _token_file = getattr(args, "ssh_session_token_file", None)
     _dashboard_lifecycle_flags(args, _token_file)
 
+    # A ZAUR operator may inspect or stop a legacy listener during cleanup; do not permit a new
+    # Dashboard or serve listener, whose API exposes host administration.
+    if not (getattr(args, "status", False) or getattr(args, "stop", False)):
+        from hermes_cli.zaur_policy import refuse_locked_launcher
+
+        refuse_locked_launcher("the Hermes dashboard/serve listener")
+
     # `serve` is the headless backend: no UI build, no SPA mount, neutral
     # ready sentinel. Resolved once and threaded through the re-exec, the
     # build gate, and start_server.
@@ -2629,6 +2654,17 @@ def _chat_runs_at_gateway(args) -> bool:
 
 def _prepare_agent_startup(args) -> None:
     """Discover plugins/MCP/hooks for commands that can run an agent turn."""
+    from hermes_cli.zaur_policy import is_locked_mode, refuse_locked_launcher
+
+    if is_locked_mode():
+        # Strip shell-inherited bypasses before importing approval/hooks code, which freezes some
+        # of these values at import time. Explicit flags are refused by the locked launcher gate.
+        for name in ("HERMES_YOLO_MODE", "HERMES_ACCEPT_HOOKS"):
+            os.environ.pop(name, None)
+        if getattr(args, "yolo", False):
+            refuse_locked_launcher("--yolo")
+        if getattr(args, "accept_hooks", False):
+            refuse_locked_launcher("--accept-hooks")
     # --yolo chokepoint: HERMES_YOLO_MODE must be set before any discovery
     # below imports approval.gate, which freezes _YOLO_MODE_FROZEN at import.
     # main() sets it earlier too, but other launchers (Termux fast-CLI) reach
@@ -2800,6 +2836,39 @@ def _promote_top_level_resume(args) -> None:
     """Top-level --resume/--continue with no subcommand is a chat shortcut."""
     if (args.resume or args.continue_last) and args.command is None:
         args.command = "chat"
+
+
+def _guard_locked_cli_launcher(argv: list[str]) -> None:
+    """Reject locked-mode webapp, serve and TUI launches before fast-path dispatch."""
+    # Keep argparse's help output available without entering any launcher.
+    if "-h" in argv or "--help" in argv:
+        return
+    from hermes_cli._parser import command_argv
+
+    from hermes_cli.zaur_policy import is_locked_mode, refuse_locked_launcher
+
+    if not is_locked_mode():
+        return
+    # The environment equivalents are not allowed to survive into imports that freeze approval
+    # state or consent to hooks. A command-line request remains an explicit error.
+    for name in ("HERMES_YOLO_MODE", "HERMES_ACCEPT_HOOKS"):
+        os.environ.pop(name, None)
+    if "--yolo" in argv:
+        refuse_locked_launcher("--yolo")
+    if "--accept-hooks" in argv:
+        refuse_locked_launcher("--accept-hooks")
+
+    positional = command_argv(argv)
+    command = positional[0] if positional else None
+    operation = None
+    if command in {"serve", "webapp", "desktop", "gui"}:
+        operation = f"hermes {command}"
+    elif command == "dashboard" and not ({"--status", "--stop"} & set(argv)):
+        operation = "the Hermes dashboard listener"
+    elif command in {None, "chat"} and _wants_tui_early(argv):
+        operation = "the interactive TUI"
+    if operation:
+        refuse_locked_launcher(operation)
 
 
 def _try_fast_serve_launch() -> bool:
@@ -3205,6 +3274,7 @@ def _default_to_chat(args) -> None:
 
 def main():
     """Main entry point for hermes CLI."""
+    _guard_locked_cli_launcher(sys.argv[1:])
     _set_process_title()
     _warn_if_unsupervised_pid1()
     _advertise_agent_env()

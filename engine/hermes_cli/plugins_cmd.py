@@ -941,7 +941,9 @@ def _category_active_names() -> set:
 
 def _plugin_status(name: str, enabled: set, disabled: set, key: str = "", *, source: str = "",
                    dir_path=None, active: frozenset | set = frozenset()) -> str:
-    """User-facing activation state for a plugin name or key. Mirrors ``gate_manifest``: an explicit
+    """User-facing activation state for a plugin name or key. In ZAUR locked mode, ``enabled`` means
+    allowlisted by policy; it is not evidence that the plugin was imported, initialized or active.
+    Mirrors ``gate_manifest``: an explicit
     disable wins, then the allow-list, then the activations that need no list entry — bundled
     backends/platforms and model providers from any source (*source* + *dir_path*) and category-selected providers
     (*active*, see :func:`_category_active_names`)."""
@@ -949,6 +951,14 @@ def _plugin_status(name: str, enabled: set, disabled: set, key: str = "", *, sou
     names = plugin_identity(key or name, name)  # the loader's rule (``gate_manifest``)
     if plugin_listed(names, disabled):
         return "disabled"
+    from hermes_cli.zaur_policy import is_locked_mode, plugin_is_allowed
+    if is_locked_mode():
+        if not plugin_listed(names, enabled):
+            return "not enabled"
+        return "enabled" if any(
+            plugin_is_allowed(identity_name) for identity_name in sorted(names)
+            if identity_name in enabled
+        ) else "not enabled"
     if plugin_listed(names, enabled) or names & active:
         return "enabled"
     if dir_path is not None and _default_on(dir_path, source):

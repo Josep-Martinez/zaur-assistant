@@ -147,6 +147,27 @@ def _sync_auth_registry() -> None:
             logger.debug("%s sync skipped: %s", module, exc)
 
 
+def _log_zaur_provider_runtime_audit() -> None:
+    """Log provider counts by source after locked-mode registration completes, without names."""
+    try:
+        from hermes_cli.zaur_policy import is_locked_mode
+
+        if not is_locked_mode():
+            return
+        profiles = tuple(_REGISTRY.values())
+        source_counts: dict[str, int] = {}
+        for profile in profiles:
+            source = _SOURCES.get(profile.name, "unknown")
+            source_counts[source] = source_counts.get(source, 0) + 1
+        sources = ",".join(f"{source}:{count}" for source, count in sorted(source_counts.items())) or "<none>"
+        logger.info(
+            "ZAUR model-provider runtime audit profiles=%d sources=%s",
+            len(profiles), sources,
+        )
+    except Exception as exc:  # pragma: no cover — diagnostics must not alter provider discovery
+        logger.debug("ZAUR model-provider runtime audit unavailable: %s", type(exc).__name__)
+
+
 def _safe_worker() -> bool:
     from agent.safe_worker_policy import safe_worker_enabled
     return safe_worker_enabled()
@@ -639,6 +660,62 @@ def _plugin_disabled(plugin_dir: Path) -> bool:
     return True
 
 
+def _zaur_provider_plugin_allowed(plugin_dir: Path, source: str) -> bool:
+    """Apply ZAUR's locked allowlist before a model-provider module is imported.
+
+    Hermes normally imports every bundled model-provider module so users can select among them. ZAUR
+    blocks that discovery path. Its one built-in exception is the bundled ``custom`` provider when
+    the active config selects it, points at the fixed local Ollama OpenAI endpoint, and has no fallback.
+    User and entry-point plugins never receive that exception.
+    """
+    from hermes_cli.zaur_policy import is_locked_mode, plugin_is_allowed
+
+    try:
+        from hermes_cli.config import load_config
+
+        config = load_config()
+    except Exception:
+        config = None
+    if not is_locked_mode(config):
+        return True
+    if not isinstance(config, dict):
+        return False
+
+    from hermes_cli.plugin_identity import plugin_identity, plugin_listed
+
+    manifest_name = _manifest_field(plugin_dir, "name") or plugin_dir.name
+    key = f"model-providers/{plugin_dir.name}" if plugin_dir.parent.name == "model-providers" else plugin_dir.name
+    identity = plugin_identity(key, manifest_name)
+    if source == "bundled" and plugin_dir.name == "custom":
+        identity = identity | {"custom"}
+    plugins = config.get("plugins")
+    if not isinstance(plugins, dict):
+        return False
+    enabled = plugins.get("enabled")
+    disabled = plugins.get("disabled", [])
+    if (not isinstance(enabled, list) or not all(isinstance(item, str) for item in enabled)
+            or not isinstance(disabled, list) or not all(isinstance(item, str) for item in disabled)):
+        return False
+    if plugin_listed(identity, disabled):
+        return False
+
+    model = config.get("model")
+    if not isinstance(model, dict):
+        model = {}
+    if (source == "bundled" and plugin_dir.name == "custom"
+            and plugin_dir.parent.name == "model-providers"
+            and model.get("provider") == "custom"
+            and model.get("base_url") == "http://127.0.0.1:11434/v1"
+            and config.get("fallback_providers") == []):
+        return True
+
+    if not plugin_listed(identity, enabled):
+        return False
+    # Keep the central ZAUR check at the import boundary while evaluating the exact alias the
+    # operator enabled. A disabled alias above always wins over a different enabled alias.
+    return any(plugin_is_allowed(name, config) for name in sorted(identity) if name in enabled)
+
+
 def _plugin_recalled(plugin_dir: Path) -> bool:
     """Whether the catalog removal list names this plugin, so its import-time code never runs: a plugin
     recalled after it was installed stops loading here as it does in the general loader (``gate_manifest``),
@@ -669,6 +746,12 @@ def _import_plugin_dir(plugin_dir: Path, source: str, *, home_key: str = "") -> 
     ``source`` is "bundled" or "user"; it is recorded per registered profile (``_SOURCES``).
     """
     if not (plugin_dir / "__init__.py").exists():
+        return
+    if not _zaur_provider_plugin_allowed(plugin_dir, source):
+        logger.debug("Skipping provider plugin %s under ZAUR locked policy", plugin_dir.name)
+        layer = _REGISTRATION_TARGET.get()
+        if layer is not None:
+            layer.errors[plugin_dir.name] = "blocked by ZAUR locked policy — identity is not explicitly allowed"
         return
     if source != "bundled" and _plugin_disabled(plugin_dir):
         logger.debug("Skipping disabled provider plugin %s (plugins.disabled)", plugin_dir.name)
@@ -830,12 +913,15 @@ def _discover_entry_point_providers() -> None:
     # in ``plugins.enabled`` load, and ``plugins.disabled`` always wins.
     try:
         from hermes_cli.plugins import _get_disabled_plugins, _get_enabled_plugins
+        from hermes_cli.zaur_policy import plugin_is_allowed
 
         enabled = _get_enabled_plugins()  # None = nothing enabled yet (opt-in default)
         disabled = _get_disabled_plugins()
     except Exception:  # pragma: no cover — config layer unavailable
         enabled, disabled = None, set()
-    if not enabled:
+    # ``None`` means no usable opt-in list. Treat it as empty in locked mode and normal mode alike;
+    # besides failing closed, this avoids a malformed/missing list reaching membership checks below.
+    if not isinstance(enabled, set) or not enabled:
         return
 
     group = "hermes_agent.plugins"
@@ -851,7 +937,7 @@ def _discover_entry_point_providers() -> None:
         return
 
     for ep in group_eps:
-        if ep.name not in enabled or ep.name in disabled:
+        if ep.name not in enabled or ep.name in disabled or not plugin_is_allowed(ep.name):
             logger.debug(
                 "entry-point provider %r skipped: not enabled in config", ep.name
             )
@@ -927,6 +1013,10 @@ def bundled_profiles() -> list[ProviderProfile]:
             init = child / "__init__.py"
             if not init.exists():
                 continue
+            # This catalog path executes every bundled provider in a private module instead of using
+            # ``_import_plugin_dir``. Apply the same import policy before touching its code.
+            if not _zaur_provider_plugin_allowed(child, "bundled"):
+                continue
             name = f"_hermes_provider_catalog_{child.name.replace('-', '_')}"
             spec = importlib.util.spec_from_file_location(name, init, submodule_search_locations=[str(child)])
             if spec is None or spec.loader is None:
@@ -967,6 +1057,7 @@ def _discover_providers() -> None:
         # hermes_cli.auth may have been imported by a plugin during discovery and snapshotted a
         # partial profile list — hand it the complete one (no-op unless auth is already loaded).
         _sync_auth_registry()
+    _log_zaur_provider_runtime_audit()
 
 
 def _bundled_plugin_dirs() -> list[Path]:
@@ -1016,6 +1107,11 @@ def _run_discovery_steps() -> None:
 
         for _importer, modname, _ispkg in pkgutil.iter_modules(_pkg.__path__):
             if modname.startswith("_") or modname == "base":
+                continue
+            from hermes_cli.zaur_policy import is_locked_mode, plugin_is_allowed
+
+            if is_locked_mode() and not plugin_is_allowed(modname):
+                logger.debug("Skipping legacy provider module %s under ZAUR locked policy", modname)
                 continue
             try:
                 importlib.import_module(f"providers.{modname}")

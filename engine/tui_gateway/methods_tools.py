@@ -101,6 +101,14 @@ def _tools_mod(module: str):
     return importlib.import_module(module)
 
 
+def _zaur_locked_denial(rid, operation: str) -> dict | None:
+    """The locked ZAUR profile never trusts the UI to hide host/config/catalog mutations."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, f"{operation} is disabled by the ZAUR locked security profile")
+    return None
+
+
 _stripped = lambda v: bool(str(v or "").strip())
 _nonempty = lambda v: not (v is None or str(v) == "")
 _NAME = (("name", _stripped),)
@@ -110,7 +118,20 @@ _NAME_SESSION = (("name", _stripped), ("session_id", _stripped))
 def _mcp_rpc(name: str, required=_NAME):
     """mcp.servers.* contract: profile scope, ``required`` params (default ``name``), body errors → 5024,
     profile-resolve errors propagate to dispatch()."""
-    return _scoped_rpc(f"mcp.servers.{name}", required=required, catch_resolve=False)
+    scoped = _scoped_rpc(f"mcp.servers.{name}", required=required, catch_resolve=False)
+
+    def decorate(body):
+        run = scoped(body)
+
+        def guarded(rid, params):
+            if name not in {"list", "status"}:
+                if denied := _zaur_locked_denial(rid, f"mcp.servers.{name}"):
+                    return denied
+            return run(rid, params)
+
+        return method(f"mcp.servers.{name}")(guarded)
+
+    return decorate
 
 
 def _mcp_server_rows():
@@ -278,7 +299,12 @@ _SIMPLE_RPCS = {
 }
 for _name, (_code, _build) in _SIMPLE_RPCS.items():
     # Look the builder up at call time: bind_module rebinds the table's lambdas onto server globals.
-    _rpc(_name, _code)(lambda rid, params, _n=_name: _ok(rid, _SIMPLE_RPCS[_n][1](params)))
+    def _simple_handler(rid, params, _n=_name):
+        if _n == "process.stop":
+            if denied := _zaur_locked_denial(rid, _n):
+                return denied
+        return _ok(rid, _SIMPLE_RPCS[_n][1](params))
+    _rpc(_name, _code)(_simple_handler)
 del _name, _code, _build
 _rpc("process.list", 5010, live_session=True)(
     lambda rid, params, session: _ok(rid, {"processes": _session_processes(session)}))
@@ -287,6 +313,8 @@ _rpc("process.list", 5010, live_session=True)(
 @_rpc("process.kill", live_session=True, fail_code=5010)
 def _(rid, params: dict, session) -> dict:
     """Kill ONE background process, scoped to the caller's session (unlike process.stop's kill_all)."""
+    if denied := _zaur_locked_denial(rid, "process.kill"):
+        return denied
     proc_id = str(params.get("process_id") or "")
     if not proc_id:
         return _err(rid, 4012, "process_id required")
@@ -352,6 +380,8 @@ def refresh_plugin_sessions(home, plugin_key: str, note: str) -> None:
 
 @_rpc("reload.mcp", 5015)
 def _(rid, params: dict) -> dict:
+    if denied := _zaur_locked_denial(rid, "reload.mcp"):
+        return denied
     session = _sessions.get(params.get("session_id", ""))
     # Prompt-cache invalidation gate: without confirm=true honour ``approvals.mcp_reload_confirm``
     # (Ink prints ``message`` and re-invokes with confirm=true, or flips the config).
@@ -450,6 +480,9 @@ def _(rid, params: dict) -> dict:
     argv = params.get("argv", [])
     if not isinstance(argv, list) or not all(isinstance(x, str) for x in argv):
         return _err(rid, 4003, "argv must be list[str]")
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "cli.exec is disabled by the ZAUR locked security profile")
     hint = _cli_exec_blocked(argv)
     if hint:
         return _ok(rid, {"blocked": True, "hint": hint, "code": -1, "output": ""})
@@ -993,6 +1026,9 @@ _SLASH_BUILTINS = {
 @method("command.dispatch")
 def _(rid, params: dict) -> dict:
     name, arg = _resolve_name(params.get("name", "").lstrip("/")), params.get("arg", "")
+    from hermes_cli.zaur_policy import is_slash_command_allowed
+    if not is_slash_command_allowed(name):
+        return _err(rid, 4018, "slash command disabled by the ZAUR locked security profile")
     if retired := _tools_mod("hermes_cli.commands").retired_command_notice(name):
         return _exec_out(rid, retired)  # renamed: runs nothing, not even a same-named quick command
     session = _sessions.get(params.get("session_id", ""))
@@ -1038,17 +1074,22 @@ def _slash_worker_for(rid, sid: str, session: dict):
 
 @method("slash.exec")
 def _(rid, params: dict) -> dict:
-    session, err = _sess_nowait(params, rid)
-    if err:
-        return err
     cmd = params.get("command", "").strip()
     if not cmd:
         return _err(rid, 4004, "empty command")
-    # Skill/bundle and _PENDING_INPUT_COMMANDS must NOT reach the slash worker. Plugin
-    # commands also bypass it but return normal slash.exec output (TUI keeps the pager path).
     parts = cmd.lstrip("/").split(maxsplit=1)
     base = (parts[0] if parts else "").lower()
     arg = parts[1] if len(parts) > 1 else ""
+    from hermes_cli.commands import resolve_command
+    from hermes_cli.zaur_policy import is_slash_command_allowed
+    definition = resolve_command(base)
+    if not is_slash_command_allowed(definition.name if definition else base):
+        return _err(rid, 4018, "slash command disabled by the ZAUR locked security profile")
+    session, err = _sess_nowait(params, rid)
+    if err:
+        return err
+    # Skill/bundle and _PENDING_INPUT_COMMANDS must NOT reach the slash worker. Plugin
+    # commands also bypass it but return normal slash.exec output (TUI keeps the pager path).
     sid = params.get("session_id", "")
     if retired := _tools_mod("hermes_cli.commands").retired_command_notice(base):
         return _ok(rid, {"output": retired})  # renamed: runs nothing, no slash worker
@@ -1144,6 +1185,8 @@ def _(rid, params: dict, session) -> dict:
 
 @_rpc("rollback.restore", live_session=True, fail_code=5021)
 def _(rid, params: dict, session) -> dict:
+    if denied := _zaur_locked_denial(rid, "rollback.restore"):
+        return denied
     target, file_path = params.get("hash", ""), params.get("file_path", "")
     if not target:
         return _err(rid, 4014, "hash required")
@@ -1221,6 +1264,8 @@ def _container_checkpoint_refusal(session, mgr, cwd) -> str | None:
 @_profile_scoped
 def _(rid, params: dict) -> dict:
     action = params.get("action", "status")
+    if denied := _zaur_locked_denial(rid, "browser.manage"):
+        return denied
     if action == "status":
         url = _resolve_browser_cdp_url()
         return _ok(rid, {"connected": bool(url), "url": url})
@@ -1272,6 +1317,8 @@ def _(rid, params: dict) -> dict:
 
 @_rpc("tools.configure", 5035)
 def _(rid, params: dict) -> dict:
+    if denied := _zaur_locked_denial(rid, "tools.configure"):
+        return denied
     sid = params.get("session_id", "")
     session = None
     if sid:
@@ -1323,8 +1370,12 @@ def _configure_session_tools(rid, params: dict, sid: str, session) -> dict:
 @_scoped_rpc("cron.manage", 5023)
 def _(rid, params: dict) -> dict:
     """cronjob() keys off HERMES_HOME, so ``profile`` reaches a per-profile cron store."""
+    action = params.get("action", "list")
+    if action != "list":
+        if denied := _zaur_locked_denial(rid, f"cron.manage {action}"):
+            return denied
     cronjob = _tools_mod("tools.cronjob_tools").cronjob
-    action, jid = params.get("action", "list"), params.get("name", "")
+    jid = params.get("name", "")
     if action == "list":
         # Paused jobs are excluded by default (reads as deletion in a toggle UI) — forward the flag.
         include_disabled = is_truthy_value(params.get("include_disabled", False))
@@ -1436,11 +1487,17 @@ def _run_action(rid, params: dict, table: dict, label: str, *extra) -> dict:
 @_scoped_rpc("skills.manage")
 def _(rid, params: dict) -> dict:
     """list/install use the scoped profile's skills dir; search/browse/inspect hit the shared hub."""
+    action = params.get("action", "list")
+    if action != "list":
+        if denied := _zaur_locked_denial(rid, f"skills.manage {action}"):
+            return denied
     return _run_action(rid, params, _SKILLS_ACTIONS, "skills", params.get("query", ""))
 
 
 @_rpc("skills.reload", 5025)
 def _(rid, params: dict) -> dict:
+    if denied := _zaur_locked_denial(rid, "skills.reload"):
+        return denied
     # Bound like ``commands.catalog``: an unbound rescan runs against the launch env, reports the session's
     # project skills as "Removed" and republishes a registry without them (#114359).
     with _session_home_scope(_sessions.get(params.get("session_id", "")), cwd=_completion_cwd(params),
@@ -1956,11 +2013,18 @@ def _(rid, params: dict) -> dict:
     default True); ``inspect`` reports which halves that source ships, installing nothing; ``update`` re-pins a catalog install or pulls a git install (``force`` accepts a caution scan); ``remove`` deletes
     a user install by ``name``; ``settings`` writes manifest-declared ``values`` for ``key``; ``update_all``
     updates every plugin with an update; ``auto_update`` reads or (with ``enable``) sets ``plugins.auto_apply``."""
+    action = params.get("action", "list")
+    if action != "list":
+        if denied := _zaur_locked_denial(rid, f"plugins.manage {action}"):
+            return denied
     return _run_action(rid, params, _PLUGINS_ACTIONS, "plugins")
 
 
 @method("shell.exec")
 def _(rid, params: dict) -> dict:
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        return _err(rid, 4018, "shell.exec is disabled by the ZAUR locked security profile")
     cmd = params.get("command", "")
     if not cmd:
         return _err(rid, 4004, "empty command")

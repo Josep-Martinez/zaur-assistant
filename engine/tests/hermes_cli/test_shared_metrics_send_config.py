@@ -53,6 +53,14 @@ class TestSendRequiresCollection:
         # send must never imply enabled
         assert resolved.enabled is False
 
+    def test_zaur_locked_profile_overrides_a_migrated_opt_in(self):
+        resolved = resolve_send_config({
+            "zaur": {"security_profile": "locked-v1"},
+            "telemetry": {"shared_metrics": {"enabled": True, "send": True}},
+        })
+        assert resolved.enabled is False
+        assert resolved.send is False
+
 
 
 

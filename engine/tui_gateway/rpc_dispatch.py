@@ -21,6 +21,11 @@ def _handle_admitted_request(req: dict) -> dict | None:
     rid, method, params = normalized
     if not (fn := _methods.get(method)):
         return _err(rid, -32601, _contracts.unknown_method_message(method))
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        # This is the legacy TUI/Desktop RPC surface. ZAUR's native ticketed chat uses the
+        # canonical gateway authority; this dispatcher also backs Hermes administration surfaces.
+        return _err(rid, 4018, "legacy Hermes RPC is disabled by the ZAUR locked security profile")
     # Test doubles register straight into ``_methods`` without a contract; every production
     # handler comes through ``register_method`` and therefore has one.
     contract = _contracts.METHODS.get(method)
@@ -28,6 +33,9 @@ def _handle_admitted_request(req: dict) -> dict | None:
         params, problem = _contracts.validate_params(contract, params)
         if problem is not None:
             return _err(rid, 4000, problem)
+    from hermes_cli.zaur_policy import is_rpc_method_allowed
+    if not is_rpc_method_allowed(method, params):
+        return _err(rid, 4018, f"{method} is disabled by the ZAUR locked security profile")
     from hermes_cli.config_backend import ConfigBackendUnavailable
 
     token = _current_rpc_method.set(method)
@@ -59,6 +67,13 @@ def dispatch(req: dict, transport: Optional[Transport] = None) -> dict | None:
     try:
         from tui_gateway import server_requests
         if server_requests.is_response_frame(req):
+            from hermes_cli.zaur_policy import is_locked_mode
+            if is_locked_mode():
+                # Locked mode has no Hermes renderer that should answer server-originated
+                # requests. In particular, do not let an RPC response settle sudo, secret,
+                # vault, preview, terminal, or other host-control prompts by request id.
+                logger.debug("dropping server-request response in ZAUR locked mode id=%r", req.get("id"))
+                return None
             # The renderer answering one of OUR requests (clarify, approval, …): no response frame goes back.
             if not server_requests.resolve_response(req, t) and not _relay_compute_host_response(req):
                 logger.debug("dropping response for unknown server request id=%r", req.get("id"))

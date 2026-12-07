@@ -262,6 +262,28 @@ def plugins_in_both_lists() -> list[str]:
     return [key for key, manifest in winners.items() if gate_manifest(manifest, disabled, enabled).error == IN_BOTH_LISTS]
 
 
+def zaur_locked_manifest_allowed(manifest: PluginManifest) -> bool:
+    """Whether ZAUR's locked profile explicitly permits a plugin identity.
+
+    Hermes keeps its bundled backend/platform defaults outside ZAUR. In the locked ZAUR profile every
+    plugin import is opt-in, including bundled plugins and entry points. Check all loader-recognized
+    aliases so the allowlist and denylist retain Hermes's normal identity semantics.
+    """
+    from hermes_cli.zaur_policy import is_locked_mode, plugin_is_allowed
+
+    if not is_locked_mode():
+        return True
+    identity = manifest_identity(manifest)
+    # A disable under any accepted alias wins over an enable under another alias.
+    if plugin_listed(identity, _get_disabled_plugins()):
+        return False
+    enabled = _get_enabled_plugins()
+    if not isinstance(enabled, set) or not plugin_listed(identity, enabled):
+        return False
+    # The helper is the deterministic policy boundary; only ask it about the exact listed alias.
+    return any(plugin_is_allowed(name) for name in sorted(identity) if name in enabled)
+
+
 def gate_manifest(
     manifest: PluginManifest, disabled: set[str], enabled: Optional[set[str]]
 ) -> ManifestGate:
@@ -293,6 +315,12 @@ def gate_manifest(
                 "wins and it will not load — remove it from one of the two lists",
             )
         return _placeholder("disabled via config", logging.DEBUG, "Skipping disabled plugin '%s'")
+    if not zaur_locked_manifest_allowed(manifest):
+        return _placeholder(
+            "blocked by ZAUR locked policy — identity is not explicitly allowed",
+            logging.DEBUG,
+            "Skipping plugin '%s' (blocked by ZAUR locked policy)",
+        )
     # Exclusive plugins (memory providers) have their own activation path; record only.
     if manifest.kind == "exclusive":
         return _placeholder(

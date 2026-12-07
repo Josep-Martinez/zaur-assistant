@@ -34,6 +34,23 @@ class ConfigAuditTests(unittest.TestCase):
         self.assertTrue(any("fallback_providers" in error for error in errors))
         self.assertTrue(any("unexpected network endpoint" in error for error in errors))
 
+    def test_zaur_locked_security_profile_is_required(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        for altered_text in (
+            original.replace("security_profile: locked-v1\n", "security_profile: off\n"),
+            original.replace(
+                "zaur:\n  # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.\n"
+                "  security_profile: locked-v1\n\n",
+                "",
+            ),
+        ):
+            with self.subTest(altered=altered_text[:80]):
+                with tempfile.TemporaryDirectory() as directory:
+                    altered = Path(directory) / "config.yaml"
+                    altered.write_text(altered_text)
+                    errors = audit_config(altered)
+                self.assertTrue(any("security profile" in error for error in errors))
+
     def test_missing_disabled_capability_is_rejected(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         altered_text = original.replace("    - terminal\n", "")
@@ -90,6 +107,49 @@ class ConfigAuditTests(unittest.TestCase):
         self.assertTrue(
             any("must not declare MCP servers" in error for error in errors)
         )
+
+    def test_shell_hooks_outbound_webhooks_and_auto_accept_are_rejected(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        for extra in (
+            "hooks:\n  on_session_start:\n    - command: /tmp/hook.sh\n",
+            "hooks:\n  outbound:\n    - url: https://example.invalid/hook\n      events: [on_session_end]\n",
+            "hooks_auto_accept: true\n",
+        ):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
+                altered = Path(directory) / "config.yaml"
+                altered.write_text(original + "\n" + extra)
+                errors = audit_config(altered)
+            self.assertTrue(any("shell hooks" in error for error in errors))
+
+    def test_shared_metrics_must_be_explicitly_disabled(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered_text = original.replace(
+            "telemetry:\n  shared_metrics:\n    enabled: false\n    send: false\n",
+            "telemetry:\n  shared_metrics:\n    enabled: true\n    send: true\n",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / "config.yaml"
+            altered.write_text(altered_text)
+            errors = audit_config(altered)
+        self.assertTrue(any("shared metrics" in error for error in errors))
+
+    def test_local_cli_toolsets_must_start_empty(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered_text = original.replace("platform_toolsets:\n  cli: []", "platform_toolsets:\n  cli: [terminal]")
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / "config.yaml"
+            altered.write_text(altered_text)
+            errors = audit_config(altered)
+        self.assertTrue(any("empty toolset" in error for error in errors))
+
+    def test_approvals_must_start_manual(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered_text = original.replace("approvals:\n  mode: manual", "approvals:\n  mode: off")
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / "config.yaml"
+            altered.write_text(altered_text)
+            errors = audit_config(altered)
+        self.assertTrue(any("manual" in error for error in errors))
 
 
 if __name__ == "__main__":

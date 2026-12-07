@@ -1,5 +1,6 @@
 """Authenticated WS projection of the gateway authority; no TUI execution fallback."""
 import asyncio
+import json
 import logging
 import re
 from dataclasses import asdict
@@ -329,8 +330,16 @@ class AuthorityConnection:
         return handlers
 
     async def dispatch(self, request):
+        if not isinstance(request, dict):
+            return {'jsonrpc': '2.0', 'id': None, 'error': {
+                'code': -32600, 'message': 'Invalid Request'}}
         from gateway.session_server_requests import is_response_frame
         if is_response_frame(request):
+            from hermes_cli.zaur_policy import is_locked_mode
+            if is_locked_mode():
+                # The locked runtime has no Hermes UI client. Never settle a pending
+                # server→client request (including sudo, secret, vault and preview) by id.
+                return None
             # A viewer answering one of the owner's server→client requests (the sudo prompt): a
             # response gets no reply (JSON-RPC), and only a viewer entitled to respond on that
             # session settles it.
@@ -338,11 +347,22 @@ class AuthorityConnection:
             return None
         rid = request.get('id')
         method = request.get('method')
-        params = request.get('params') or {}
+        if not isinstance(method, str):
+            # JSON-RPC method names are strings. Reject malformed frames before policy checks,
+            # presence tracking, contract-map lookups, or handler dispatch can hash the value.
+            return {'jsonrpc': '2.0', 'id': rid, 'error': {
+                'code': -32600, 'message': 'Invalid Request'}}
+        params = request.get('params', {})
         if not isinstance(params, dict):
             # Every handler indexes params as a mapping; refuse the frame before ``.get``.
             return {'jsonrpc': '2.0', 'id': rid, 'error': {
                 'code': 4001, 'message': 'invalid_params', 'data': {'reason': 'invalid_params'}}}
+        from hermes_cli.zaur_policy import is_rpc_method_allowed
+        if not is_rpc_method_allowed(method, params):
+            exc = AuthorityRefusal('permission_denied', detail='disabled by the ZAUR locked security profile')
+            _log_refusal(getattr(self.actor, 'profile_id', None), method, exc)
+            return {'jsonrpc': '2.0', 'id': rid, 'error': {
+                'code': 4001, 'message': exc.reason, 'data': _refusal_data(exc)}}
         from gateway.drain_control import ws_method_refused_while_draining
         if self._operator is True and ws_method_refused_while_draining(getattr(self.authority, 'runner', None), method):
             # An interactive socket reaches a draining owner only in a restart's after-turn wait:
@@ -384,6 +404,23 @@ class AuthorityConnection:
         original_params = dict(params)
         contract = contract or METHODS.get(method)
         authority = self.authority
+        from hermes_cli.zaur_policy import is_locked_mode
+        if is_locked_mode() and 'session_id' in params:
+            # Every attachment or session-scoped RPC is gated against its durable receipt before
+            # first-read adoption can import legacy history, before handlers can restore a runtime,
+            # and before the request can make that session live in this authority.
+            if not isinstance(params['session_id'], str) or not params['session_id'].strip():
+                exc = AuthorityRefusal('permission_denied', detail='session id is invalid under locked-v1')
+            else:
+                try:
+                    self._require_locked_chat_session(ref)
+                    exc = None
+                except AuthorityRefusal as refusal:
+                    exc = refusal
+            if exc is not None:
+                _log_refusal(getattr(self.actor, 'profile_id', None), method, exc)
+                return {'jsonrpc': '2.0', 'id': rid, 'error': {
+                    'code': 4001, 'message': exc.reason, 'data': _refusal_data(exc)}}
         if (isinstance(ref.session_id, str) and ref.session_id and not getattr(authority, 'retiring', False)
                 and ref.profile_id == getattr(authority, 'profile_id', None)
                 and ref.session_id not in getattr(authority, 'sessions', {ref.session_id: None})):
@@ -544,6 +581,12 @@ class AuthorityConnection:
         from gateway.session_local_title import resolve_titled_session, title_new_session
         from gateway.session_policy import BYPASS_FIELDS
         from gateway.session_runtime_workers import tracked_write
+        from hermes_cli.zaur_policy import is_locked_mode, locked_session_create_problem
+        if is_locked_mode():
+            if problem := locked_session_create_problem(params):
+                raise AuthorityRefusal('permission_denied', detail=problem)
+            if title is not None:
+                raise AuthorityRefusal('permission_denied', detail='session titles are disabled')
         store = authority_persistence(self.authority)
         # Bot Mode's forever-chat mint: born hidden from the sidebar. `follow_profile_config` stays in
         # the frozen request: the policy re-reads the profile's current route every turn.
@@ -680,6 +723,7 @@ class AuthorityConnection:
                 'scope': 'live'}
 
     async def resume(self, ref, params):
+        self._require_locked_chat_session(ref)
         from gateway.session_local_inventory import snapshot_info
         replay_from = self.replay_cursors.pop(ref.session_id, None)
         reconnect = ref.session_id in self.reconnects
@@ -845,6 +889,7 @@ class AuthorityConnection:
         return {**replay, 'open_requests': open_requests(stream, ref.session_id)}
 
     async def submit(self, ref, params):
+        self._require_locked_chat_session(ref)
         if self._voice_stop_replay(ref, params) or await self._typed_voice_stop(ref, params):
             self._record_voice_stop(ref, params)
             return {'voice_stopped': True}
@@ -912,6 +957,7 @@ class AuthorityConnection:
         """The admission a ``prompt.submit``-shaped request asks for (``prompt.replace_queued`` too)."""
         if ref.session_id not in self.subscriptions:
             raise AuthorityRefusal('permission_denied')
+        self._require_locked_chat_session(ref)
         forbidden = set(params) - {'session_id', 'text', 'submission_id', 'input_id', 'queued', 'attachments', 'finite', 'unattended',
                                    'surface', 'voice_context', 'interrupted', 'voice_turn', 'display_kind', 'title_preview',
                                    'turn_author', 'api_text', 'model_override', 'clarify_batch'}
@@ -932,6 +978,43 @@ class AuthorityConnection:
             # The owner stamps the turn with the connection's announced label; the wire cannot.
             payload['client'] = self.client
         return Submission(request_id, ref, payload, 'queue')
+
+    def _require_locked_chat_session(self, ref):
+        """Refuse legacy or migrated session receipts under ZAUR's local-only profile."""
+        from hermes_cli.zaur_policy import (
+            LOCKED_PROFILE, is_locked_mode, locked_local_model_config_problem,
+        )
+        if not is_locked_mode():
+            return
+        try:
+            store = authority_persistence(self.authority)
+            try:
+                receipt = store.bindings.receipt(ref.session_id)
+            except Exception:
+                # Compression/reset children keep the receipt on their logical owner. Resolve that
+                # owner from durable lineage marks only; do not adopt or restore the session here.
+                row = store.sessions.get(ref.session_id)
+                owner_id = getattr(row, 'chat_id', None) if row is not None else None
+                if not isinstance(owner_id, str) or not owner_id:
+                    raise
+                marks = store.bindings.binding_marks(owner_id, lineage_of=ref.session_id)
+                if not marks.policy or marks.lineage_owner != owner_id:
+                    raise
+                receipt = store.bindings.receipt(owner_id)
+            from gateway.session_policy import restore_policy
+            policy = restore_policy(receipt.policy)
+            config = json.loads(policy.config_json)
+            request = json.loads(policy.request_json)
+        except Exception as exc:
+            raise AuthorityRefusal('permission_denied', detail='session policy is unavailable') from exc
+        if (policy.security_profile != LOCKED_PROFILE or policy.toolsets or not policy.ignore_rules
+                or policy.safe_mode or policy.ignore_user_config or policy.client_env_json is not None
+                or policy.credential_ref is not None
+                or policy.skills_prompt is not None or request.get('yolo') is True
+                or request.get('accept_hooks') is True or request.get('editor') is not None
+                or request.get('source') not in {'cli', 'oneshot'}
+                or locked_local_model_config_problem(config) is not None):
+            raise AuthorityRefusal('permission_denied', detail='session was not created under locked-v1 policy')
 
     async def mutate(self, ref, params):
         from gateway.session_mutations import mutate_session

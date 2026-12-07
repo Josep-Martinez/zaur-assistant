@@ -139,6 +139,7 @@ class TestCreateJob:
                 assert call_kwargs["origin"]["forwarded_for"] == "203.0.113.11"
                 assert call_kwargs["origin"]["user_agent"] == "cron-client"
 
+
     @pytest.mark.asyncio
     async def test_a_job_created_through_the_dashboard_peer_route_names_its_creator(self, adapter):
         """The dashboard's /api/peer route signs a peer pass holder's calls with the Portal user it
@@ -618,3 +619,17 @@ class TestCronPromptScanParity:
                 assert "Blocked" in data["error"] or "threat" in data["error"].lower()
                 mock_create.assert_not_called()
 
+
+@pytest.mark.asyncio
+async def test_locked_profile_rejects_jobs_api_before_cron_mutation(monkeypatch, adapter):
+    monkeypatch.setenv("ZAUR_DEFAULT_CONFIG_FILE", "/synthetic/zaur.yaml")
+    app = _create_app(adapter)
+    create_job = MagicMock(side_effect=AssertionError("locked request reached cron create"))
+    async with TestClient(TestServer(app)) as cli:
+        with patch(f"{_MOD}._CRON_AVAILABLE", True), patch(f"{_MOD}._cron_create", create_job):
+            response = await cli.post("/api/jobs", json={"name": "blocked", "schedule": "* * * * *"})
+            data = await response.json()
+
+    assert response.status == 403
+    assert data == {"error": "Cron is disabled by the ZAUR locked security profile"}
+    create_job.assert_not_called()

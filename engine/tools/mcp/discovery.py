@@ -554,6 +554,12 @@ def _log_summary(prefix: str, names, **lazy) -> None:
 def register_mcp_servers(servers: dict[str, dict]) -> list[str]:
     """Connect ``{name: config}`` servers and register their tools; idempotent for connected
     names, ``enabled: false`` skipped without disconnecting. Returns every MCP tool name."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        # Locked ZAUR sessions are created without tools; in particular, do not allow an
+        # explicit reload or a caller bypassing gateway startup to spawn an MCP child.
+        logger.info("MCP registration disabled by the ZAUR locked security profile")
+        return []
     from agent.safe_worker_policy import safe_worker_enabled
     if safe_worker_enabled():
         # A troubleshooting worker never spawns MCP processes; nor may it borrow tools
@@ -624,6 +630,12 @@ def discover_mcp_tools(allowed_mcp_names: Optional[list[str]] = None) -> list[st
     list simply don't match); ``None`` spawns every configured server. Used by
     ``hermes -z -t <toolsets>`` to skip cold-starting servers the caller doesn't need (10-60s
     each); it only affects which servers start, not which names ``-t`` validation can see."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        # Gateway startup runs discovery before the first local session.create. Locked-v1 does
+        # not expose MCP tools, so defer no child startup to an unowned/anonymous boot phase.
+        logger.info("MCP discovery disabled by the ZAUR locked security profile")
+        return []
     from agent.safe_worker_policy import safe_worker_enabled
     if safe_worker_enabled():
         return []
@@ -683,6 +695,11 @@ def reconcile_mcp_servers_with_config() -> dict[str, list[str]]:
     (schema-cache) server loses its cached tools; one still mid-connect cannot be torn down yet and
     is reported under ``"pending"`` so the caller retries. Returns
     ``{"removed": [...], "added": [...], "pending": [...]}``; a no-op when nothing changed."""
+    from hermes_cli.zaur_policy import is_locked_mode
+    if is_locked_mode():
+        # Housekeeping calls reconciliation after startup too. Keep this path from reading an
+        # MCP config or reaching discovery once the locked profile has disabled MCP entirely.
+        return {"removed": [], "added": [], "pending": []}
     with _owner_secret_scope():
         servers = _config._load_mcp_config()
     wanted = {name for name, cfg in servers.items() if mcp_server_enabled(cfg)}

@@ -315,12 +315,22 @@ def stage_local_session(authority, actor, params, *, trusted_policy=None, truste
         raise AuthorityRefusal('profile_mismatch')
     if 'session:create' not in actor.capabilities:
         raise AuthorityRefusal('permission_denied')
+    from hermes_cli.zaur_policy import is_locked_mode, locked_session_create_problem
+    locked = is_locked_mode()
+    if locked:
+        if problem := locked_session_create_problem(params):
+            raise AuthorityRefusal('permission_denied', detail=problem)
+        # Keep session creation on the profile-configured local route, with no model tools and no
+        # workspace/memory/rules injected from a caller-controlled directory.
+        params = {**params, 'source': params.get('source', 'cli'), 'ignore_rules': True, 'toolsets': []}
     from gateway.session_policy import build_policy, BYPASS_FIELDS, FOLLOW_ADOPTED, LOCAL_DESKTOP_CHAT
     from gateway.run import _resolve_gateway_model
     from dataclasses import replace
     private_secrets = dict(trusted_secrets or {})
     client_key = params.get('api_key')  # the client's own; an alias's key is the owner's expansion
     if trusted_policy is not None:
+        if locked:
+            raise AuthorityRefusal('permission_denied', detail='prebuilt session policies are disabled')
         policy = trusted_policy
     elif any(params.get(name) is True for name in BYPASS_FIELDS):
         policy = _bypass_policy(params, private_secrets=private_secrets, client_local=client_local)
