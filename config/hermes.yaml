@@ -13,6 +13,9 @@ model:
 fallback_providers: []
 
 agent:
+  # Ollama's OpenAI-compatible endpoint uses this value to disable Qwen's default
+  # thinking mode and preserve tokens for the user-visible answer.
+  reasoning_effort: none
   # Apply across CLI sessions and every gateway platform preset.
   # In locked-v1, the gateway scheduler, cron routes, and agent-managed jobs are all disabled.
   disabled_toolsets:

@@ -34,6 +34,15 @@ class ConfigAuditTests(unittest.TestCase):
         self.assertTrue(any("fallback_providers" in error for error in errors))
         self.assertTrue(any("unexpected network endpoint" in error for error in errors))
 
+    def test_local_qwen_openai_compatibility_disables_default_thinking(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered_text = original.replace("  reasoning_effort: none\n", "")
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / "config.yaml"
+            altered.write_text(altered_text)
+            errors = audit_config(altered)
+        self.assertTrue(any("reasoning_effort: none" in error for error in errors))
+
     def test_zaur_locked_security_profile_is_required(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         for altered_text in (

@@ -42,6 +42,7 @@ def audit_config(path: Path) -> list[str]:
         "provider: custom",
         'default: "${ZAUR_MODEL_NAME}"',
         'base_url: "${ZAUR_LLM_BASE_URL}"',
+        "reasoning_effort: none",
         "fallback_providers: []",
         "allow_lazy_installs: false",
         "enabled: false",
