@@ -138,7 +138,12 @@ jobs:
         run: |
           bash scripts/run_tests.sh \
             tests/agent/ tests/approval/ tests/cron/ tests/gateway/ \
-            tests/persistence_sqlite/ tests/security/ tests/tools/ -q
+            tests/persistence_sqlite/ tests/security/ tests/tools/ \
+            tests/tui_gateway/test_tui_gateway_ws.py \
+            tests/hermes_cli/test_zaur_plugin_policy.py \
+            tests/hermes_cli/test_relay_shared_metrics_runtime.py \
+            tests/hermes_cli/test_shared_metrics_update_stop_reasons.py \
+            tests/hermes_cli/test_shared_metrics_desktop.py -q
 
   dependency-audit:
     name: Dependencies and licenses

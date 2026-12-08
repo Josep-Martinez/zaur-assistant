@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "website@0.0.0",
-  "documentNamespace": "http://spdx.org/spdxdocs/website-0.0.0-0184719d-176a-44db-996a-7dc6eab0b3ca",
+  "documentNamespace": "http://spdx.org/spdxdocs/website-0.0.0-ab4033c6-6444-4dcd-a4bf-debbff61abdc",
   "creationInfo": {
-    "created": "2026-12-06T20:26:50.710Z",
+    "created": "2026-12-07T23:42:11.292Z",
     "creators": [
       "Tool: npm/cli-11.20.0"
     ]
@@ -13765,10 +13765,10 @@
     },
     {
       "name": "dompurify",
-      "SPDXID": "SPDXRef-Package-dompurify-3.4.17",
-      "versionInfo": "3.4.17",
+      "SPDXID": "SPDXRef-Package-dompurify-3.5.0",
+      "versionInfo": "3.5.0",
       "packageFileName": "node_modules/dompurify",
-      "downloadLocation": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz",
+      "downloadLocation": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz",
       "filesAnalyzed": false,
       "homepage": "NOASSERTION",
       "licenseDeclared": "(MPL-2.0 OR Apache-2.0)",
@@ -13776,13 +13776,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/dompurify@3.4.17"
+          "referenceLocator": "pkg:npm/dompurify@3.5.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "07fa52958547439f24a88483ff20e3b89d727f3237e26d60178940a1dd9bc1246188de0ae429771fc01fee1a81d8f9932fdd75b5d12e7679d79f9167851a33d3"
+          "checksumValue": "2d80b466413c3f5578d89b11613c0c7667bfd844fc4a939ce4003678e1633ff21a76f45dd9fc224f84d5cf9be47f2d17531d76692d946919139df54f34ebfdbf"
         }
       ]
     },
@@ -16870,10 +16870,10 @@
     },
     {
       "name": "http-proxy-middleware",
-      "SPDXID": "SPDXRef-Package-http-proxy-middleware-2.0.10",
-      "versionInfo": "2.0.10",
+      "SPDXID": "SPDXRef-Package-http-proxy-middleware-2.0.12",
+      "versionInfo": "2.0.12",
       "packageFileName": "node_modules/http-proxy-middleware",
-      "downloadLocation": "https://registry.npmjs.org/http-proxy-middleware/-/http-proxy-middleware-2.0.10.tgz",
+      "downloadLocation": "https://registry.npmjs.org/http-proxy-middleware/-/http-proxy-middleware-2.0.12.tgz",
       "filesAnalyzed": false,
       "homepage": "NOASSERTION",
       "licenseDeclared": "MIT",
@@ -16881,13 +16881,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/http-proxy-middleware@2.0.10"
+          "referenceLocator": "pkg:npm/http-proxy-middleware@2.0.12"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "44acd158d3f1519a9bba4dc10b99865496c19d682bf9d8849e325ec483b2b456c1cc3cbcf056e1fd8bc1af70ec36b9758d801f8d67e901312fd0d3b7e450ee3d"
+          "checksumValue": "5e5b21683d494e987ed48b63d81fa6fb3ad568c2a6758904fb8e7653eb1c1c2b1080bd9e5e98c69624e61cb662f0bcb9ff0f3a202f591ab3984eecd3c9433102"
         }
       ]
     },
@@ -28807,10 +28807,10 @@
     },
     {
       "name": "ws",
-      "SPDXID": "SPDXRef-Package-ws-8.22.0",
-      "versionInfo": "8.22.0",
+      "SPDXID": "SPDXRef-Package-ws-8.23.0",
+      "versionInfo": "8.23.0",
       "packageFileName": "node_modules/webpack-dev-server/node_modules/ws",
-      "downloadLocation": "https://registry.npmjs.org/ws/-/ws-8.22.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
       "filesAnalyzed": false,
       "homepage": "NOASSERTION",
       "licenseDeclared": "MIT",
@@ -28818,13 +28818,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/ws@8.22.0"
+          "referenceLocator": "pkg:npm/ws@8.23.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "61d82073df3bf913b40275ad67fed6abd16d36f72b2f56ff44ed2e77d9968d43e00ebb00030412179d6c9b6866d57a1f6d4ff88e4a4612c2c5b1967153ed433a"
+          "checksumValue": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
         }
       ]
     },
@@ -29083,10 +29083,10 @@
     },
     {
       "name": "ws",
-      "SPDXID": "SPDXRef-Package-ws-7.5.13",
-      "versionInfo": "7.5.13",
+      "SPDXID": "SPDXRef-Package-ws-7.5.14",
+      "versionInfo": "7.5.14",
       "packageFileName": "node_modules/ws",
-      "downloadLocation": "https://registry.npmjs.org/ws/-/ws-7.5.13.tgz",
+      "downloadLocation": "https://registry.npmjs.org/ws/-/ws-7.5.14.tgz",
       "filesAnalyzed": false,
       "homepage": "NOASSERTION",
       "licenseDeclared": "MIT",
@@ -29094,13 +29094,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/ws@7.5.13"
+          "referenceLocator": "pkg:npm/ws@7.5.14"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "aec288eb10c11557f8affc7c5f20a118ad38411fd71eba31b3f8d47285afb4464cf133d4fd7fee218f41d42b12cd8c2cf5925bffa6db06eedd3e1156d34080a0"
+          "checksumValue": "bbd3a2da743c4999d35007fab292cb285e53caaa06dcd6dbadde1a8ba4a3a383f6e1bc9c0dec2142ab4d3088386c5a67a47fd30f8aa4e08b805614f41c822aba"
         }
       ]
     },
@@ -37889,7 +37889,7 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-types.trusted-types-2.0.7",
-      "relatedSpdxElement": "SPDXRef-Package-dompurify-3.4.17",
+      "relatedSpdxElement": "SPDXRef-Package-dompurify-3.5.0",
       "relationshipType": "OPTIONAL_DEPENDENCY_OF"
     },
     {
@@ -39254,32 +39254,32 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-types.express-4.17.25",
-      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-types.http-proxy-1.17.17",
-      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-http-proxy-1.18.1",
-      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-is-glob-4.0.3",
-      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-is-plain-obj-3.0.0",
-      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-micromatch-4.0.8",
-      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "relatedSpdxElement": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -40253,7 +40253,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-dompurify-3.4.17",
+      "spdxElementId": "SPDXRef-Package-dompurify-3.5.0",
       "relatedSpdxElement": "SPDXRef-Package-mermaid-11.17.2",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -45168,7 +45168,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-ws-7.5.13",
+      "spdxElementId": "SPDXRef-Package-ws-7.5.14",
       "relatedSpdxElement": "SPDXRef-Package-webpack-bundle-analyzer-4.10.2",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -45298,7 +45298,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-http-proxy-middleware-2.0.10",
+      "spdxElementId": "SPDXRef-Package-http-proxy-middleware-2.0.12",
       "relatedSpdxElement": "SPDXRef-Package-webpack-dev-server-5.2.6",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -45353,7 +45353,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-ws-8.22.0",
+      "spdxElementId": "SPDXRef-Package-ws-8.23.0",
       "relatedSpdxElement": "SPDXRef-Package-webpack-dev-server-5.2.6",
       "relationshipType": "DEPENDENCY_OF"
     },

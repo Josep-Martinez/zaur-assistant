@@ -11,18 +11,18 @@
   },
   "signature_verified_by_github": false,
   "latest_git_object_verification": {
-    "verified_on": "2026-12-07",
+    "verified_on": "2026-12-08",
     "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28327,
     "excluded_upstream_files": 74,
-    "verified_local_deltas": 58,
+    "verified_local_deltas": 70,
     "authorized_local_additions": 9,
-    "local_modifications": 49,
+    "local_modifications": 61,
     "verified_files": 28336,
-    "verified_bytes": 277048108,
+    "verified_bytes": 277050806,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,8 +34,9 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": "/tmp/zaur-phase1a-vendor-recheck.log",
-    "post_verification_delta": "apps/desktop/src/styles.css, con blob upstream cotejado y hash local incluido en local_deltas, pasó la repetición oficial completa desde un archive temporal con .gitattributes y .git."
+    "artifacts": "/tmp/zaur-phase1a-vendor-final.log; /tmp/zaur-phase1a-vendor-final-result.json",
+    "post_verification_delta": "Actualizaciones lock-only de PNPM, website, bridge opcional y Nix/node-gyp; el último delta Nix corrige advisories altos de build con versiones dentro del rango semver, sin ejecutar scripts ni activar componentes.",
+    "verified_upstream_files": 28327
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -77,6 +78,13 @@
       "local_sha256": "e4140e6884f49de41376ca1678fc293cc9ed87bb2f6ed1beab6ffb897459e878",
       "mode": "100644",
       "reason": "Restringe la ejecución de hooks de shell bajo locked-v1."
+    },
+    {
+      "path": "agent/system_prompt.py",
+      "upstream_git_blob_sha1": "581824d7fb8c42a3b98434149688dcf86412fded",
+      "local_sha256": "3a692aafddff09390ab56a4f8cff6f34033a1718f70736268f14ce27f5def460",
+      "mode": "100644",
+      "reason": "Canonicaliza alias de filesystem al comparar la identidad del workspace y evita que una reanudación en el mismo directorio vuelva a sondear Git."
     },
     {
       "path": "approval/context.py",
@@ -303,6 +311,20 @@
       "reason": "Implementa las políticas locked-v1 y las allowlists de capacidades específicas de ZAUR."
     },
     {
+      "path": "nix/node-gyp-11-4-0-package-lock.json",
+      "upstream_git_blob_sha1": "4fde9f730ea581eb034f9b0387ac7558b9af8e06",
+      "local_sha256": "24b888c05143bc04f4754969afcf5f2d7794aa8caf3e6c1f14a80e750a3d4ff3",
+      "mode": "100644",
+      "reason": "Actualiza solo js-yaml y brace-expansion a versiones corregidas dentro de sus rangos semver en el lock Nix de node-gyp; cambios de build, regenerados con npm 11.20.0 sin scripts ni instalación."
+    },
+    {
+      "path": "optional-skills/finance/dcf-model/requirements.txt",
+      "upstream_git_blob_sha1": "0040dc4ada7b9ed59c3f588a75828417bce68332",
+      "local_sha256": "602bb70fda57a14d6b1842d3d251d8ccc37ebeddc25218dc6eb968ce8f8ed88a",
+      "mode": "100644",
+      "reason": "Fija versiones corregidas para dos avisos OSV en la habilidad DCF opcional; comprobación OSV posterior: cero hallazgos."
+    },
+    {
       "path": "plugins/memory/__init__.py",
       "upstream_git_blob_sha1": "ffd3b57be41cd2255c287f0ddc65dae26419630e",
       "local_sha256": "0d20547defe73b901ce9aa4a3582b2988f2649f326f4923d89f15b8b643ff491",
@@ -310,11 +332,46 @@
       "reason": "Restringe el plugin de memoria al perfil local y autorizado de ZAUR."
     },
     {
+      "path": "pnpm-lock.yaml",
+      "upstream_git_blob_sha1": "3234caa5cfc33e3eefe061a87451aae82275aab5",
+      "local_sha256": "45a918a85d51cd18eae6a17d2f54c9cd9c0caae579c96aabbe976be46536fa46",
+      "mode": "100644",
+      "reason": "Regenerado mediante pnpm 12.15.0 en modo lockfile-only; contiene actualizaciones auditadas de dompurify, react-router y ws, sin instalar artefactos."
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "upstream_git_blob_sha1": "6917b2c605f3ef16f6b2c7a616d526c0ba3215db",
+      "local_sha256": "b130216d424874ab97ba32ef26bdcbcadbe790822ebc47fa53f04674434a2ebc",
+      "mode": "100644",
+      "reason": "Actualiza overrides dirigidos para dompurify, react-router y ws tras OSV; conserva cuarentena pnpm de 14 días y no fija releases recientes de cross-spawn/websocket-driver."
+    },
+    {
       "path": "providers/__init__.py",
       "upstream_git_blob_sha1": "1d74e2d07f18dbc8821bfdc6d7b26abc1b045378",
       "local_sha256": "a7a2f1b642d1c8a47fafee9441906ff433d9a47250b4a9707bb98ee3dbbc9b75",
       "mode": "100644",
       "reason": "Restringe la selección de proveedores a los endpoints locales admitidos."
+    },
+    {
+      "path": "scripts/whatsapp-bridge/package-lock.json",
+      "upstream_git_blob_sha1": "4cfd3bbb9c54cecbe74519082309dd8a31a1daa3",
+      "local_sha256": "3f372bc35e8545a464c014755018a03dbffe0a6ec00e9d0958bacdecd9748673",
+      "mode": "100644",
+      "reason": "Regenerado mediante npm 11.20.0 en modo package-lock-only para fijar ws 8.23.0 tras el advisory OSV."
+    },
+    {
+      "path": "scripts/whatsapp-bridge/package.json",
+      "upstream_git_blob_sha1": "92670ad8369a708afa836919aed3a9df5f3061c9",
+      "local_sha256": "90613d93fa30a903699e2c789687eebb5ceeee374656f1582feb6ac09b6887bf",
+      "mode": "100644",
+      "reason": "Fija ws 8.23.0 en el bridge opcional para cerrar GHSA-37g9-w4hg-h9qr; versión con más de 14 días al corte. Lock-only, el bridge permanece desactivado y no se probó su integración."
+    },
+    {
+      "path": "tests/agent/test_compaction_prompt_rebuild.py",
+      "upstream_git_blob_sha1": "c6f4545d5ef78aa92194330be6e0a66cdc8f060a",
+      "local_sha256": "6f90a839e3c37f58aa23dd7134b17a686a381a5d714122dbe69a980a349228da",
+      "mode": "100644",
+      "reason": "Regresión para rutas symlink equivalentes y expectativas portables de rutas canónicas en snapshots de workspace."
     },
     {
       "path": "tests/approval/test_zaur_locked_approval.py",
@@ -415,6 +472,13 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/tools/test_memory_tool.py",
+      "upstream_git_blob_sha1": "d970906c2f6b9c25ebf98356ff183861a60385e2",
+      "local_sha256": "06fc753d6696cea2d33999bbd4aa994ec6607bb11d3eb21948cc9f8cda769981",
+      "mode": "100644",
+      "reason": "Regresión ZAUR: una indisponibilidad sintética del módulo de aprobación no debe permitir persistir una escritura de memoria."
+    },
+    {
       "path": "tests/tui_gateway/test_tui_gateway_ws.py",
       "upstream_git_blob_sha1": "36f151ae9040538624b0639a98af74b9d93e6bed",
       "local_sha256": "b7c67f42e98a8612ae6856147648da6052db2672f5c22102d9e731d1a6de77a4",
@@ -427,6 +491,13 @@
       "local_sha256": "5d6d451bcc95466cc6004e71425446334d9ab0d0b5e75d3e777ab29050ac12ea",
       "mode": "100644",
       "reason": "Bloquea descubrimiento, registro y reconciliación MCP en locked-v1."
+    },
+    {
+      "path": "tools/memory_tool.py",
+      "upstream_git_blob_sha1": "c3756355fd74217dcd58144dd0d934bb945af263",
+      "local_sha256": "4fe0d10e61e9be163de2a05bc3e09cb26ee756c4377216ccff3e8711c3d38364",
+      "mode": "100644",
+      "reason": "Falla cerrada si el gate nativo de aprobación de memoria no se puede importar; añade una denegación y regresión de escritura sintética."
     },
     {
       "path": "tui_gateway/methods_complete.py",
@@ -469,8 +540,29 @@
       "local_sha256": "e701b4784f0a7f964b65532b4501fbfdf44669ebe0dfd382de1ec5b79c189e74",
       "mode": "100644",
       "reason": "Valida envelopes JSON-RPC de WebSocket antes del despacho al gateway."
+    },
+    {
+      "path": "uv.lock",
+      "upstream_git_blob_sha1": "0d75c397564bb61dcfa12b51030d8458fa9625ac",
+      "local_sha256": "100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457",
+      "mode": "100644",
+      "reason": "Actualiza únicamente filelock y semver a versiones corregidas para avisos OSV; sus locks se regeneraron con uv y el escaneo posterior confirmó que ambos avisos desaparecieron."
+    },
+    {
+      "path": "website/package-lock.json",
+      "upstream_git_blob_sha1": "3c8137aba241aef79336354e82e037fab0c55fd2",
+      "local_sha256": "24fe519d0729188860270ee6723de1e3568e4bc4fea2617c6cf7bde0cfda8977",
+      "mode": "100644",
+      "reason": "Regenerado con npm 11.20.0 en modo package-lock-only para reflejar los overrides compatibles del website."
+    },
+    {
+      "path": "website/package.json",
+      "upstream_git_blob_sha1": "50228a3e717e8f2fee16c08d4822c37fa3d732e0",
+      "local_sha256": "22f8a796b22629f6115d5408693d6992d571f17767c1a735c680057eff84c99a",
+      "mode": "100644",
+      "reason": "Actualiza overrides de website para dompurify, http-proxy-middleware y ws tras revisión de advisories; no afirma compatibilidad visual ni build ejecutado."
     }
   ],
-  "verified_on": "2026-12-06",
+  "verified_on": "2026-12-08",
   "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. Intentional local modifications and additions must appear in local_deltas with the pinned upstream blob ID when applicable, the exact local SHA-256 and Git mode, and a reason. The verifier rejects unlisted changes, stale hashes or modes, and deletions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
 }

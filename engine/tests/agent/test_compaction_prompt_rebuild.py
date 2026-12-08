@@ -237,6 +237,8 @@ class TestWorkspaceSnapshotPinnedAcrossCompaction(unittest.TestCase):
         old_cwd = os.getcwd()
         try:
             repo = _init_repo(tmp / "proj", "init commit")
+            repo_alias = tmp / "proj-alias"
+            repo_alias.symlink_to(repo, target_is_directory=True)
             os.chdir(repo)
             agent = self._pin_agent()
             with patch("agent.prompt_builder.load_soul_md", return_value=""), \
@@ -246,7 +248,9 @@ class TestWorkspaceSnapshotPinnedAcrossCompaction(unittest.TestCase):
                 self.assertIn("Status: clean", p1)
                 (repo / "untracked.txt").write_text("wip\n")
                 invalidate_system_prompt(agent)
-                with patch("agent.system_prompt.resolve_context_cwd", return_value=repo):
+                # The launch cwd and the explicitly bound TUI cwd may name the same workspace
+                # through different symlink paths (including macOS /var/tmp aliases).
+                with patch("agent.system_prompt.resolve_context_cwd", return_value=repo_alias):
                     self.assertEqual(build_system_prompt(agent), p1)
         finally:
             os.chdir(old_cwd)
@@ -279,7 +283,7 @@ class TestWorkspaceSnapshotPinnedAcrossCompaction(unittest.TestCase):
             with patch("agent.prompt_builder.load_soul_md", return_value=""), env(other), \
                  patch("agent.system_prompt.resolve_context_cwd", return_value=other):
                 moved = self._pin_agent(_cached_system_prompt=None, _session_db=db)
-                self.assertIn(f"- Root: {other}", build_system_prompt(moved))
+                self.assertIn(f"- Root: {other.resolve()}", build_system_prompt(moved))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -300,7 +304,7 @@ class TestWorkspaceSnapshotPinnedAcrossCompaction(unittest.TestCase):
                        return_value=f"Host: x\nUser home directory: /h\nCurrent working directory: {repo}"), \
                  patch("agent.system_prompt.resolve_context_cwd", return_value=repo):
                 resumed = self._pin_agent(_cached_system_prompt=None, _session_db=db)
-                self.assertIn(f"- Root: {repo}", build_system_prompt(resumed))
+                self.assertIn(f"- Root: {repo.resolve()}", build_system_prompt(resumed))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
