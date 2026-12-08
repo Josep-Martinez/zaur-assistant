@@ -398,7 +398,7 @@ primitives assume:
    on `going_idle`.
 7. **Suspend only while every messaging connection is relay-fronted — and
    re-check that at suspend time, not just at boot.** A directly connected
-   platform (Photon iMessage's gRPC stream, BlueBubbles, a bot token dialled from
+   platform (an iMessage gRPC stream, BlueBubbles, a bot token dialled from
    the gateway itself) holds a socket the connector cannot buffer or poke for, so
    a suspend with one live loses its inbound and never wakes. The gate counts the
    enabled launch-profile platforms AND the live adapters of every served

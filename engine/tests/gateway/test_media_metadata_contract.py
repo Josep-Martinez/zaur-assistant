@@ -33,7 +33,7 @@ def _accepts_metadata(method) -> bool:
 @pytest.mark.parametrize(
     "module_name, class_name",
     [
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter"),
+        ("tests.gateway.synthetic_whatsapp_adapter", "SyntheticWhatsAppAdapter"),
         ("plugins.platforms.email.adapter", "EmailAdapter"),
     ],
 )

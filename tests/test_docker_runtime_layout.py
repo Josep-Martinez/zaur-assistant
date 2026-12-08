@@ -40,6 +40,7 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         ]
         self.assertIn("engine/.venv/", patterns)
         self.assertIn("engine/website/node_modules/", patterns)
+        self.assertIn("/engine/**/node_modules/", patterns)
 
         def is_ignored(relative_path: str) -> bool:
             ignored = False
@@ -59,6 +60,10 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         self.assertTrue(
             is_ignored("engine/website/node_modules/.bin/docusaurus"),
             "locally installed website dependencies, including symlinks, must be excluded",
+        )
+        self.assertTrue(
+            is_ignored("engine/ui-tui/node_modules/undici"),
+            "all nested installed Node dependencies, including unlisted workspaces, must be excluded",
         )
         self.assertFalse(
             is_ignored("engine/gateway/run.py"),

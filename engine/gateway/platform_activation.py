@@ -13,7 +13,7 @@ configuring that platform, so they materialize only names with *activation evide
 * an env var (process env, the profile ``.env``, or the active secret scope) under the platform's
   prefix (``TELEGRAM_*``, ``GOOGLE_CHAT_*``) or named in its manifest ``requires_env``
   (``TWILIO_*`` for sms);
-* a credential-pool record for it in the profile ``auth.json`` (Photon stores project creds there).
+* a credential-pool record for it in the profile ``auth.json``.
 
 The rule over-approximates on purpose: a false positive costs one import, a false negative would
 leave a configured platform down. Any lookup by name (``platform_registry.get``) still imports a

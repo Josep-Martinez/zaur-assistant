@@ -14,6 +14,7 @@ import asyncio
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from typing import BinaryIO
 import json
 import os
 from pathlib import Path
@@ -31,12 +32,16 @@ EXPECTED_PROVIDER = "custom"
 GATEWAY_PROTOCOL = "hermes-gateway-v1"
 TICKET_PROTOCOL_PREFIX = "hermes-gateway-ticket."
 MAX_PROMPT_CHARS = 20_000
+MAX_PROMPT_BYTES = 20_000
 MAX_RESPONSE_CHARS = 200_000
 MAX_EVENT_BACKLOG = 512
 MAX_FRAME_BYTES = 2 * 1024 * 1024
 START_TIMEOUT_SECONDS = 90
 RPC_TIMEOUT_SECONDS = 15
 TURN_TIMEOUT_SECONDS = 180
+ISOLATED_INFERENCE_PROFILE = "macos-isolated-docker"
+NORMAL_INFERENCE_PORT = 11434
+ISOLATED_INFERENCE_PORT = 11435
 
 
 class ZaurChatError(Exception):
@@ -129,6 +134,13 @@ def _validate_local_inference_config(env: Mapping[str, str]) -> str:
             "ZAUR_MODEL_NAME must name the model selected in central ZAUR configuration"
         )
     endpoint = env.get("ZAUR_LLM_BASE_URL", "").strip()
+    profile = env.get("ZAUR_INFERENCE_PROFILE", "").strip()
+    if profile == "":
+        expected_port = NORMAL_INFERENCE_PORT
+    elif profile == ISOLATED_INFERENCE_PROFILE:
+        expected_port = ISOLATED_INFERENCE_PORT
+    else:
+        raise ZaurChatError("ZAUR_INFERENCE_PROFILE is not an authorized local profile")
     try:
         parts = urlsplit(endpoint)
         port = parts.port
@@ -137,7 +149,7 @@ def _validate_local_inference_config(env: Mapping[str, str]) -> str:
     if (
         parts.scheme != "http"
         or parts.hostname != "127.0.0.1"
-        or port != 11434
+        or port != expected_port
         or parts.username is not None
         or parts.password is not None
         or parts.path != "/v1"
@@ -145,7 +157,7 @@ def _validate_local_inference_config(env: Mapping[str, str]) -> str:
         or parts.fragment
     ):
         raise ZaurChatError(
-            "ZAUR_LLM_BASE_URL must be the local Ollama endpoint on 127.0.0.1:11434/v1"
+            f"ZAUR_LLM_BASE_URL must use the authorized loopback endpoint on 127.0.0.1:{expected_port}/v1"
         )
     return model
 
@@ -770,6 +782,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prompt", help="send one prompt through ZAUR Engine")
     mode.add_argument(
+        "--prompt-stdin",
+        action="store_true",
+        help="read one prompt from stdin without exposing it in process arguments",
+    )
+    mode.add_argument(
         "--interactive", action="store_true", help="keep one session for multiple turns"
     )
     parser.add_argument(
@@ -801,6 +818,9 @@ async def _main_async(args: argparse.Namespace) -> int:
         raise ZaurChatError(
             "live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly"
         )
+    prompt = args.prompt
+    if args.prompt_stdin:
+        prompt = read_prompt_stdin(sys.stdin.buffer)
     async with open_live_session(
         timeout_seconds=min(START_TIMEOUT_SECONDS, args.timeout),
         resume_session_key=args.resume_session,
@@ -866,11 +886,28 @@ async def _main_async(args: argparse.Namespace) -> int:
                 print()
         else:
             print("zaur> ", end="", flush=True)
-            answer, streamed = await run_prompt(args.prompt)
+            answer, streamed = await run_prompt(prompt)
             if not streamed:
                 print(_format_answer(answer), end="", flush=True)
             print()
     return 0
+
+
+def read_prompt_stdin(stream: BinaryIO) -> str:
+    """Read one bounded UTF-8 prompt from stdin; never echo it on errors."""
+    try:
+        payload = stream.read(MAX_PROMPT_BYTES + 1)
+    except OSError:
+        raise ZaurChatError("could not read prompt from stdin") from None
+    if len(payload) > MAX_PROMPT_BYTES:
+        raise ZaurChatError("stdin prompt exceeds the 20000-byte limit")
+    try:
+        prompt = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ZaurChatError("stdin prompt must be UTF-8") from None
+    if not prompt.strip() or "\0" in prompt or len(prompt) > MAX_PROMPT_CHARS:
+        raise ZaurChatError("stdin prompt must contain 1..20000 characters")
+    return prompt
 
 
 def _announce_session_key(session: LiveSession, show: bool, *, stream=None) -> None:

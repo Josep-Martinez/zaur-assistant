@@ -137,29 +137,8 @@ def _slack_button(extra):
     return answer
 
 
-def _whatsapp_cloud_tap(extra, monkeypatch):
-    from tests.gateway.test_whatsapp_cloud import _make_adapter, _mock_httpx_response
-
-    monkeypatch.setenv("WHATSAPP_ALLOW_ALL_USERS", "true")
-    key = "agent:main:whatsapp_cloud:dm:111"
-    entry = _raise_approval(key, "whatsapp_cloud")
-    adapter = _make_adapter()
-    adapter.config = PlatformConfig(enabled=True, extra=extra)
-    adapter._http_client = MagicMock()
-    adapter._http_client.post = AsyncMock(return_value=_mock_httpx_response(200, {"messages": [{"id": "x"}]}))
-    adapter._exec_approval_state["a1"] = key
-    adapter._approval_request_ids()["a1"] = entry.data["request_id"]
-
-    def answer(uid):
-        raw = {"from": uid, "type": "interactive",
-               "interactive": {"type": "button_reply", "button_reply": {"id": "appr:a1:approve", "title": "Approve"}}}
-        assert asyncio.run(adapter._dispatch_interactive_reply(raw, {})) is True
-        return entry.result is not None
-    return answer
-
-
 _PATHS = {"bare_always": _bare_always, "typed_confirm": _typed_confirm, "telegram_button": _telegram_button,
-          "slack_button": _slack_button, "whatsapp_cloud_tap": _whatsapp_cloud_tap}
+          "slack_button": _slack_button}
 
 
 @pytest.mark.parametrize("path", sorted(_PATHS))

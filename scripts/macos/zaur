@@ -3,9 +3,6 @@ set -Eeuo pipefail
 
 USER_HOME="$HOME"
 BASE_DIR="${ZAUR_HOME:-$USER_HOME/Library/Application Support/ZAUR}"
-HERMES_HOME="$BASE_DIR/hermes"
-RUNTIME_HOME="$BASE_DIR/runtime-home"
-HERMES_COMMAND="$RUNTIME_HOME/.local/bin/hermes"
 SOURCE="${BASH_SOURCE[0]}"
 while [[ -h "$SOURCE" ]]; do
     LINK_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
@@ -14,116 +11,79 @@ while [[ -h "$SOURCE" ]]; do
 done
 SCRIPT_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd -P)"
-LIVE_CHAT_CLIENT="${ZAUR_LIVE_CHAT_CLIENT:-$PROJECT_ROOT/scripts/zaur_live_chat.py}"
 RUNTIME_CHECKS="$PROJECT_ROOT/scripts/macos/zaur_runtime_checks.py"
-export HOME="$RUNTIME_HOME"
-export HERMES_HOME
-export ZAUR_CONFIG_FILE="$BASE_DIR/config/config.yaml"
-export ZAUR_LLM_BASE_URL="http://127.0.0.1:11434/v1"
-export ZAUR_MODEL_NAME="${ZAUR_MODEL_NAME:-}"
-export ZAUR_HERMES_BIN="${ZAUR_HERMES_BIN:-$HERMES_COMMAND}"
-
-PLIST="$USER_HOME/Library/LaunchAgents/com.zaur.hermes.plist"
-LABEL="gui/$(id -u)/com.zaur.hermes"
 
 usage() {
     cat <<'HELP'
-Usage: ./zaur macos start|stop|restart|status|logs|ollama-check|health|chat|webapp
+Usage: ./zaur macos install|start|stop|restart|status|logs|ollama-check|health|chat|webapp
 
-start and restart are disabled until ZAUR has a tested macOS confinement launcher.
-chat uses the ticketed, attach-only local ZAUR Engine client.
+start and restart use the experimental, network-disabled Docker runtime. Docker
+must be a local Docker Desktop context; the Engine has no host mounts or network.
+Use `chat --prompt TEXT` or `chat --interactive` for a confined local session.
+Logs expose only the ZAUR Hermes gateway log.
 The upstream Webapp is withheld because it exposes terminal and host files.
 HELP
 }
 
-require_runtime_python() {
-    if [[ -n "${ZAUR_PYTHON:-}" ]]; then
-        [[ "$ZAUR_PYTHON" == /* && -x "$ZAUR_PYTHON" ]] || {
-            printf 'ZAUR_PYTHON must be an absolute executable from the pinned Hermes environment.\n' >&2
-            exit 14
-        }
-        printf '%s\n' "$ZAUR_PYTHON"
-        return
-    fi
-
-    local -a candidates=()
-    shopt -s nullglob
-    candidates=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python)
-    shopt -u nullglob
-    if [[ ${#candidates[@]} -ne 1 || ! -x "${candidates[0]:-}" ]]; then
-        printf 'Set ZAUR_PYTHON to the unique executable in the pinned Hermes environment.\n' >&2
-        return 14
-    fi
-    printf '%s\n' "${candidates[0]}"
-}
-
-require_phase_model() {
-    [[ "$ZAUR_MODEL_NAME" == qwen3.5:4b ]] || {
-        printf 'Set ZAUR_MODEL_NAME=qwen3.5:4b for Phase 1C; no other model or fallback is enabled.\n' >&2
-        return 14
-    }
+run_isolated_runtime() {
+    local action="$1"
+    shift
+    python3 "$PROJECT_ROOT/scripts/macos/zaur_isolated_runtime.py" \
+        "$action" \
+        --project-root "$PROJECT_ROOT" \
+        --docker-context "${ZAUR_DOCKER_CONTEXT:-desktop-linux}" \
+        --state-dir "$BASE_DIR/isolated-runtime" \
+        "$@"
 }
 
 run_ollama_check() {
     python3 "$RUNTIME_CHECKS" ollama
 }
 
-run_runtime_health() {
-    local python
-    require_phase_model
-    [[ -x "$HERMES_COMMAND" ]] || {
-        printf 'Pinned ZAUR Hermes launcher is not installed: %s\n' "$HERMES_COMMAND" >&2
-        return 14
-    }
-    [[ -f "$LIVE_CHAT_CLIENT" && ! -L "$LIVE_CHAT_CLIENT" ]] || {
-        printf 'ZAUR live chat client is missing or not a regular file.\n' >&2
-        return 14
-    }
-    python="$(require_runtime_python)" || return $?
-    export ZAUR_LIVE_OLLAMA=1
-    export OLLAMA_NO_CLOUD=1
-    "$python" "$RUNTIME_CHECKS" runtime --client "$LIVE_CHAT_CLIENT"
-}
-
 case "${1:-}" in
+    install)
+        run_isolated_runtime install
+        ;;
     start)
-        printf 'Refusing to start the unconfined Hermes LaunchAgent; macOS confinement is not implemented.\n' >&2
-        exit 65
+        run_isolated_runtime start
         ;;
     stop)
-        exec python3 "$PROJECT_ROOT/scripts/macos/zaur_launch_agent_control.py" stop
+        run_isolated_runtime stop
         ;;
     restart)
-        printf 'Refusing to restart the unconfined Hermes LaunchAgent; macOS confinement is not implemented.\n' >&2
-        exit 65
+        run_isolated_runtime restart
         ;;
     status)
-        launchctl print "$LABEL"
+        run_isolated_runtime status
         ;;
     logs)
-        tail -f "$HERMES_HOME/logs/gateway.log"
+        case "${2:-}" in
+            "") run_isolated_runtime logs ;;
+            --follow) run_isolated_runtime logs --follow ;;
+            *) printf 'Usage: ./zaur macos logs [--follow]\n' >&2; exit 2 ;;
+        esac
         ;;
     ollama-check)
         run_ollama_check
         ;;
     health)
-        run_ollama_check
-        run_runtime_health
+        run_isolated_runtime health
         ;;
     chat)
-        require_phase_model
-        [[ -x "$HERMES_COMMAND" ]] || {
-            printf 'Pinned ZAUR Hermes launcher is not installed: %s\n' "$HERMES_COMMAND" >&2
-            exit 14
-        }
-        [[ -f "$LIVE_CHAT_CLIENT" && ! -L "$LIVE_CHAT_CLIENT" ]] || {
-            printf 'ZAUR live chat client is missing or not a regular file.\n' >&2
-            exit 14
-        }
-        runtime_python="$(require_runtime_python)"
-        export ZAUR_LIVE_OLLAMA=1
-        export OLLAMA_NO_CLOUD=1
-        exec "$runtime_python" "$LIVE_CHAT_CLIENT" "${@:2}"
+        case "${2:-}" in
+            --prompt)
+                [[ $# -eq 3 ]] || { printf 'Usage: ./zaur macos chat --prompt TEXT\n' >&2; exit 2; }
+                run_isolated_runtime chat --prompt "$3"
+                ;;
+            --interactive)
+                [[ $# -eq 2 ]] || { printf 'Usage: ./zaur macos chat --interactive\n' >&2; exit 2; }
+                run_isolated_runtime chat --interactive
+                ;;
+            *)
+                printf 'Usage: ./zaur macos chat --prompt TEXT | --interactive\n' >&2
+                exit 2
+                ;;
+        esac
         ;;
     webapp)
         printf 'Hermes Webapp is not enabled: its upstream workspace exposes terminal and host-file access.\n' >&2

@@ -18,7 +18,6 @@ Coverage targets:
 """
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -319,25 +318,16 @@ async def test_admin_runs_quick_command_when_gating_enabled():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("sender_id", "is_admin"), [
-    ("77214955630717@lid", True),             # group sender as LID, phone listed as admin
-    ("351912345678@s.whatsapp.net", True),    # same admin as a phone JID
-    ("99999999999999@lid", False),            # unmapped LID stays a user
-    ("351912345678@lid", False),              # unmapped LID spelling the admin's phone digits
+    ("351912345678@c.us", True),
+    ("351912345678@s.whatsapp.net", True),
+    ("99999999999999@lid", False),
+    ("351912345678@lid", False),  # same digits do not turn a legacy LID into a Cloud phone identity
 ])
-async def test_whatsapp_group_admin_listed_by_phone_is_admin_under_any_id_form(sender_id, is_admin):
-    """WhatsApp sends a group sender as their LID while operators list phone numbers in
-    ``group_allow_admin_from``: the slash gate resolves the bridge's ``lid-mapping`` files like
-    message authorization does, so the listed admin is not refused in their own group."""
-    from hermes_constants import get_hermes_home
-
-    session_dir = get_hermes_home() / "whatsapp" / "session"
-    session_dir.mkdir(parents=True, exist_ok=True)
-    (session_dir / "lid-mapping-351912345678.json").write_text(json.dumps("77214955630717"), encoding="utf-8")
-    (session_dir / "lid-mapping-77214955630717_reverse.json").write_text(
-        json.dumps("351912345678"), encoding="utf-8")
-    runner = _make_runner(platform=Platform.WHATSAPP, platform_extra={
+async def test_whatsapp_cloud_group_admin_uses_phone_normalization_only(sender_id, is_admin):
+    """Cloud admin matching normalizes phone spellings and never consults legacy LID files."""
+    runner = _make_runner(platform=Platform.WHATSAPP_CLOUD, platform_extra={
         "group_allow_admin_from": ["351912345678"], "group_user_allowed_commands": []})
-    source = _make_source(platform=Platform.WHATSAPP, user_id=sender_id, chat_type="group",
+    source = _make_source(platform=Platform.WHATSAPP_CLOUD, user_id=sender_id, chat_type="group",
                           chat_id="120363428948689789@g.us")
 
     whoami = await runner._handle_whoami_command(_make_event("/whoami", source))
@@ -348,25 +338,16 @@ async def test_whatsapp_group_admin_listed_by_phone_is_admin_under_any_id_form(s
 
 
 @pytest.mark.parametrize(("listed_phone", "is_admin"), [("15550000001", True), ("15550000002", False)])
-def test_routed_whatsapp_admin_resolves_against_the_receiving_bridge(tmp_path, monkeypatch, listed_phone, is_admin):
-    """A routed turn runs in the served profile's scope, but the LID is resolved by the bridge that
-    RECEIVED it: a conflicting mapping in the served profile's own bridge must not grant admin."""
-    from gateway import whatsapp_identity
+def test_routed_whatsapp_cloud_admin_uses_normalized_phone_only(tmp_path, listed_phone, is_admin):
+    """A routed Cloud turn keeps authz stable without consulting a legacy identity store."""
     from gateway.run import _profile_runtime_scope
 
-    monkeypatch.setattr(whatsapp_identity, "_BRIDGE_SESSION_DIRS", {})
-    lid = "999999999999999"
     launch_home = tmp_path / "owner-home"
     profile_home = launch_home / "profiles" / "work"
-    for home, phone in ((launch_home, "15550000001"), (profile_home, "15550000002")):
-        bridge_dir = tmp_path / f"wa-{phone}"
-        bridge_dir.mkdir(parents=True)
-        (bridge_dir / f"lid-mapping-{lid}_reverse.json").write_text(json.dumps(phone), encoding="utf-8")
-        whatsapp_identity.register_bridge_session_dir(home, bridge_dir)
-    monkeypatch.setenv("HERMES_HOME", str(launch_home))
-    runner = _make_runner(platform=Platform.WHATSAPP, multiplex_profiles=True, platform_extra={
+    profile_home.mkdir(parents=True)
+    runner = _make_runner(platform=Platform.WHATSAPP_CLOUD, multiplex_profiles=True, platform_extra={
         "group_allow_admin_from": [listed_phone], "group_user_allowed_commands": []})
-    source = _make_source(platform=Platform.WHATSAPP, user_id=f"{lid}@lid", chat_type="group",
+    source = _make_source(platform=Platform.WHATSAPP_CLOUD, user_id="15550000001@s.whatsapp.net", chat_type="group",
                           chat_id="120363428948689789@g.us", profile="work")
     source._identity = RoutingIdentity(transport_profile="primary", runtime_profile="work",
                                        authorization_home=launch_home, runtime_home=profile_home)

@@ -83,16 +83,6 @@ async def _press_matrix_card(request_id):
             content={"m.relates_to": {"event_id": "$card", "key": "✅"}}))
 
 
-async def _press_whatsapp_card(request_id):
-    from plugins.platforms.whatsapp_cloud.adapter import WhatsAppCloudAdapter
-    adapter = WhatsAppCloudAdapter(PlatformConfig(enabled=True, extra={"phone_number_id": "1", "access_token": "t"}))
-    with patch.object(adapter, "_post_message_result", new=AsyncMock(return_value=SendResult(success=True, message_id="w1"))), \
-            patch.object(adapter, "send", new=AsyncMock()):
-        await adapter.send_exec_approval(chat_id="15551234567", command="rm -rf build", session_key=SESSION, request_id=request_id)
-        await adapter._handle_approval_tap("15551234567", {}, ["appr", next(iter(adapter._exec_approval_state)), "approve"])
-    # Approve / Deny only (3-button cap): an Approve tap is stored as the canonical "once"
-
-
 async def _press_teams_card(request_id):
     from tests.gateway.test_teams import TeamsAdapter  # installs the Teams SDK stand-in the adapter renders with
     adapter = TeamsAdapter(PlatformConfig(enabled=True, extra={"client_id": "bot", "client_secret": "s", "tenant_id": "t"}))
@@ -125,7 +115,7 @@ async def _press_relay_card(request_id):
         prompt_response={"prompt_id": stub.sent[-1]["prompt_id"], "option_id": "once"}))
 
 
-_PRESSES = [_press_telegram_card, _press_slack_card, _press_matrix_card, _press_whatsapp_card,
+_PRESSES = [_press_telegram_card, _press_slack_card, _press_matrix_card,
             _press_teams_card, _press_relay_card]
 
 

@@ -20,7 +20,8 @@ test('an app that dies before Playwright attaches leaves a failed receipt carryi
 
     const out = path.join(work, 'out')
 
-    // Node as the "app": it rejects Playwright's Chromium switches and exits before any debugger line.
+    // Node as the "app" exits before Playwright attaches. Linux Playwright adds
+    // --no-sandbox first; macOS/Windows Node 26 rejects the remote-debugging switch.
     const result = spawnSync(process.execPath, [driver, '--exe', process.execPath, '--root', dir('root'), '--origin', 'source',
       '--home', dir('home'), '--user-data', dir('user-data'), '--out', out, '--phase', 'installed',
       '--expect-commit', '0'.repeat(40)], { cwd: work, encoding: 'utf8', timeout: 60_000 })
@@ -30,7 +31,9 @@ test('an app that dies before Playwright attaches leaves a failed receipt carryi
     expect(receipt.status).toBe('failed')
     expect(receipt.error).toContain('Process failed to launch!')
     expect(receipt.error).toMatch(/<process did exit: exitCode=[1-9]\d*/)
-    expect(receipt.error).toMatch(/\]\[err\] .*bad option: --no-sandbox/)
+    const rejectedSwitch = process.platform === 'linux' ? '--no-sandbox' : '--remote-debugging-port=0'
+    expect(receipt.error).toContain(`bad option: ${rejectedSwitch}`)
+    expect(receipt.error.includes('--no-sandbox')).toBe(process.platform === 'linux')
   } finally {
     fs.rmSync(work, { recursive: true, force: true })
   }

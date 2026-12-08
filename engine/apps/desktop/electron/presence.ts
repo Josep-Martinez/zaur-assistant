@@ -1,18 +1,7 @@
 import type { IpcMain } from 'electron'
+import type { PresenceSnapshot } from '../src/lib/host-contracts'
 
-/** What main knows about the user being at this computer, pushed on `hermes:presence`. */
-export interface PresenceSnapshot {
-  /** The OS idle clock answered for this sample; without it the renderer falls back to its own page input. */
-  system: boolean
-  /** Seconds since the last input in any app; null without a system clock. */
-  idleSeconds: null | number
-  locked: boolean
-  suspended: boolean
-  /** Grows with every sample, so the renderer can drop one that arrives after a newer one. */
-  seq: number
-  /** Wall time (ms) of the sample, so a late delivery does not read as fresher than it is. */
-  sampledAt: number
-}
+export type { PresenceSnapshot } from '../src/lib/host-contracts'
 
 // Renderer timers are throttled in hidden windows, so main drives the cadence: the poll notices the
 // user coming back, and a push (an IPC event still wakes a throttled renderer) lets it report.

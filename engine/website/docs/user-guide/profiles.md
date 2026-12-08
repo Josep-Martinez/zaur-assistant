@@ -127,7 +127,7 @@ hermes profile create work-backup --clone-from coder --clone-all
 
 Every clone — `--clone`, `--clone-from`, `--clone-all`, and the dashboard / Desktop / TUI
 "clone from profile" option — copies the source **without its messaging channels**: bot tokens
-and allowlists (`TELEGRAM_BOT_TOKEN`, `DISCORD_ALLOWED_USERS`, `WHATSAPP_ENABLED`,
+and allowlists (`TELEGRAM_BOT_TOKEN`, `DISCORD_ALLOWED_USERS`,
 `API_SERVER_KEY`, `WEBHOOK_SECRET`, …), the `platforms:` / `telegram:` / `discord:` sections of
 `config.yaml`, `gateway.multiplex_profiles` / `profile_routes`, and (for `--clone-all`) the
 pairing store, WhatsApp session and other per-bot state. Provider and tool API keys, the model

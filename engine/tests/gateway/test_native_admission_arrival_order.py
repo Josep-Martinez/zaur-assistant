@@ -96,13 +96,13 @@ async def test_media_then_quick_text_keep_arrival_order(tmp_path, monkeypatch, b
 
 async def _held_owner(tmp_path, monkeypatch):
     """Real authority over SQLite, WhatsApp sources, the capture held on an Event; no drain."""
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567,15557654321')
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
+    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567,15557654321')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     entered, release = _hold_capture(monkeypatch)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    runner.adapters = {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='held')
     clip = tmp_path / 'clip.mp4'
     clip.write_bytes(b'video-bytes' * 1000)

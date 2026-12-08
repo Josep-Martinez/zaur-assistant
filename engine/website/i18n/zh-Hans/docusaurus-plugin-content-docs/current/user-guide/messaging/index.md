@@ -554,7 +554,6 @@ display:
 - [Discord 配置](discord.md)
 - [Slack 配置](slack.md)
 - [Google Chat 配置](google_chat.md)
-- [WhatsApp 配置](whatsapp.md)
 - [Signal 配置](signal.md)
 - [SMS 配置（Twilio）](sms.md)
 - [Email 配置](email.md)

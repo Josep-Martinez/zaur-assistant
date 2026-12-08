@@ -208,6 +208,27 @@ class MacosCliTests(unittest.TestCase):
         self.client.chmod(0o600)
         self.calls = self.root / "calls.txt"
 
+    def install_fake_python3(self) -> None:
+        fake_python = self.root / "python3"
+        fake_python.write_text(
+            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\n'
+            'exit "${ZAUR_TEST_CHILD_EXIT:-0}"\n'
+        )
+        fake_python.chmod(0o755)
+
+    def assert_runtime_dispatch(self, verb: str, *arguments: str) -> None:
+        fields = self.calls.read_text().strip().split()
+        self.assertEqual(
+            fields[0], str(PROJECT_ROOT / "scripts/macos/zaur_isolated_runtime.py")
+        )
+        self.assertEqual(fields[1], verb)
+        called = self.calls.read_text()
+        self.assertIn(f"--project-root {PROJECT_ROOT}", called)
+        self.assertIn("--docker-context desktop-linux", called)
+        self.assertIn(f"--state-dir {self.base / 'isolated-runtime'}", called)
+        for argument in arguments:
+            self.assertIn(argument, fields)
+
     def run_cli(self, command: str, *args: str, extra: dict[str, str] | None = None):
         env = os.environ.copy()
         env.update(
@@ -218,7 +239,7 @@ class MacosCliTests(unittest.TestCase):
                 "ZAUR_PYTHON": str(self.python),
                 "ZAUR_LIVE_CHAT_CLIENT": str(self.client),
                 "ZAUR_TEST_CALLS": str(self.calls),
-                "PATH": "/usr/bin:/bin",
+                "PATH": f"{self.root}:/usr/bin:/bin",
             }
         )
         if extra:
@@ -231,59 +252,61 @@ class MacosCliTests(unittest.TestCase):
             check=False,
         )
 
-    def test_start_and_restart_fail_closed_without_launchctl(self) -> None:
+    def test_start_and_restart_dispatch_to_isolated_runtime(self) -> None:
+        self.install_fake_python3()
         for verb in ("start", "restart"):
             with self.subTest(verb=verb):
                 result = self.run_cli(verb)
-                self.assertEqual(result.returncode, 65)
-                self.assertIn("unconfined Hermes LaunchAgent", result.stderr)
-                self.assertFalse(self.calls.exists())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_runtime_dispatch(verb)
+                self.calls.unlink()
 
-    def test_stop_dispatches_to_the_bounded_managed_launch_agent_controller(
-        self,
-    ) -> None:
-        fake_python = self.root / "python3"
-        fake_python.write_text(
-            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
-        )
-        fake_python.chmod(0o755)
+    def test_install_dispatches_to_isolated_runtime(self) -> None:
+        self.install_fake_python3()
+        result = self.run_cli("install")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_runtime_dispatch("install")
+
+    def test_stop_dispatches_to_isolated_runtime(self) -> None:
+        self.install_fake_python3()
         result = self.run_cli("stop", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            self.calls.read_text().strip(),
-            f"{PROJECT_ROOT / 'scripts/macos/zaur_launch_agent_control.py'} stop",
-        )
+        self.assert_runtime_dispatch("stop")
 
-    def test_logs_tails_the_native_gateway_log_without_blocking_test(self) -> None:
-        fake_tail = self.root / "tail"
-        fake_tail.write_text(
-            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
-        )
-        fake_tail.chmod(0o755)
-        result = self.run_cli("logs", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
+    def test_logs_dispatches_to_isolated_runtime(self) -> None:
+        self.install_fake_python3()
+        result = self.run_cli("logs")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            self.calls.read_text().strip(),
-            f"-f {self.base / 'hermes' / 'logs' / 'gateway.log'}",
-        )
+        self.assert_runtime_dispatch("logs")
 
-    def test_chat_uses_live_client_and_passes_args_without_hermes_chat(self) -> None:
+    def test_logs_follow_is_an_explicit_option(self) -> None:
+        self.install_fake_python3()
+        result = self.run_cli("logs", "--follow")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_runtime_dispatch("logs", "--follow")
+
+    def test_chat_dispatches_prompt_to_isolated_runtime(self) -> None:
+        self.install_fake_python3()
         result = self.run_cli("chat", "--prompt", "synthetic")
         self.assertEqual(result.returncode, 0, result.stderr)
-        called = self.calls.read_text()
-        self.assertIn(str(self.client), called)
-        self.assertIn("--prompt synthetic", called)
-        self.assertNotIn(" hermes chat", called)
+        self.assert_runtime_dispatch("chat", "--prompt", "synthetic")
 
-    def test_chat_rejects_another_model_before_running_client(self) -> None:
+    def test_chat_ignores_caller_model_selection(self) -> None:
+        self.install_fake_python3()
         result = self.run_cli(
             "chat", "--prompt", "synthetic", extra={"ZAUR_MODEL_NAME": "other:1b"}
         )
-        self.assertEqual(result.returncode, 14)
-        self.assertIn("Phase 1C", result.stderr)
-        self.assertFalse(self.calls.exists())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_runtime_dispatch("chat", "--prompt", "synthetic")
+        self.assertNotIn("other:1b", self.calls.read_text())
+
+    def test_chat_supports_interactive_mode(self) -> None:
+        self.install_fake_python3()
+        result = self.run_cli("chat", "--interactive")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_runtime_dispatch("chat", "--interactive")
 
     def test_ollama_check_dispatches_read_only_checker(self) -> None:
         fake_python = self.root / "python3"
@@ -297,22 +320,11 @@ class MacosCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"{CHECKER} ollama", self.calls.read_text())
 
-    def test_health_checks_ollama_then_existing_gateway_without_starting_it(
-        self,
-    ) -> None:
-        fake_python3 = self.root / "python3"
-        fake_python3.write_text(
-            '#!/bin/sh\nprintf \'ollama-check %s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
-        )
-        fake_python3.chmod(0o755)
+    def test_health_dispatches_to_isolated_runtime(self) -> None:
+        self.install_fake_python3()
         result = self.run_cli("health", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
         self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls.read_text().splitlines()
-        self.assertEqual(len(calls), 2)
-        self.assertIn(f"{CHECKER} ollama", calls[0])
-        self.assertIn(f"{CHECKER} runtime --client {self.client}", calls[1])
-        self.assertTrue(self.launcher.exists())
-        self.assertNotIn("gateway run", "\n".join(calls))
+        self.assert_runtime_dispatch("health")
 
 
 class LaunchAgentStopTests(unittest.TestCase):

@@ -28,12 +28,12 @@ class _RunningAgent:
 
 
 async def _setup(tmp_path, monkeypatch, mode):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
+    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='busy')
     runner._wire_adapter_handlers(adapter)
     sent = []

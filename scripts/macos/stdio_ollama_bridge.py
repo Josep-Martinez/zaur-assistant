@@ -24,13 +24,15 @@ import os
 import queue
 import re
 import select
+import signal
 import socket
 import subprocess
 import sys
 import threading
 import time
 import uuid
-from typing import Any, BinaryIO, Mapping
+from pathlib import Path
+from typing import IO, Any, Mapping, cast
 
 
 PROTOCOL_VERSION = 1
@@ -62,6 +64,8 @@ ALLOWED_CHAT_FIELDS = {
     "model",
     "messages",
     "stream",
+    "stream_options",
+    "options",
     "max_tokens",
     "temperature",
     "top_p",
@@ -73,10 +77,96 @@ ALLOWED_CHAT_FIELDS = {
     "reasoning_effort",
 }
 ALLOWED_ROLES = {"system", "user", "assistant"}
+POLICY_REASON_CODES = {
+    "body size outside limit": "body_limit",
+    "body must be valid JSON": "body_json",
+    "body must be a JSON object": "body_shape",
+    "unsupported chat field": "unsupported_field",
+    "only the configured local model is allowed": "model_rejected",
+    "only the configured Ollama context is allowed": "context_rejected",
+    "messages outside allowed limits": "messages_limit",
+    "message shape is not allowed": "message_shape",
+    "message role is not allowed": "message_role",
+    "message content must be plain text": "message_content",
+    "message content exceeds limit": "message_limit",
+    "total message content exceeds limit": "content_limit",
+    "stream must be boolean": "stream_type",
+    "max_tokens outside allowed range": "max_tokens_range",
+    "response_format is not allowed": "response_format",
+    "reasoning_effort must be none": "reasoning_effort",
+    "request route is not allowed": "route_rejected",
+    "request body must be text": "body_type",
+    "unexpected request frame fields": "frame_fields",
+    "unexpected frame type": "frame_type",
+    "invalid request id": "request_id",
+    "request body must be valid UTF-8": "body_encoding",
+}
 
 
 class ProtocolError(ValueError):
     """Invalid or out-of-policy transport input."""
+
+
+class BrokerShutdown(Exception):
+    """Bounded signal-driven shutdown of the host transport broker."""
+
+
+def _apply_request_deadline(
+    connection: http.client.HTTPConnection, deadline: float
+) -> None:
+    """Apply the remaining total request budget to connects, headers, and body reads."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("inference deadline exceeded")
+    connection.timeout = remaining
+    sock = getattr(connection, "sock", None)
+    if sock is not None:
+        sock.settimeout(remaining)
+
+
+def _policy_reason_code(error: ProtocolError) -> str:
+    """Return a fixed diagnostic label without copying request data into logs."""
+    return POLICY_REASON_CODES.get(str(error), "unclassified")
+
+
+def _record_container_rejection(error: ProtocolError, body: bytes = b"") -> None:
+    """Record only a fixed reason code in the ZAUR-owned state volume."""
+    root = Path(os.environ.get("HERMES_HOME", "/var/lib/zaur/hermes"))
+    path = root / "logs" / "zaur-inference-policy.log"
+    fields = ""
+    if str(error) == "unsupported chat field":
+        try:
+            value = json.loads(body)
+            if isinstance(value, dict):
+                names = sorted(
+                    key
+                    for key in value
+                    if isinstance(key, str)
+                    and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,39}", key)
+                )
+                fields = " fields=" + ",".join(names[:16])
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            fields = " fields=unparseable"
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        descriptor = os.open(
+            path,
+            os.O_CREAT | os.O_APPEND | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        try:
+            os.fchmod(descriptor, 0o600)
+            os.write(
+                descriptor,
+                (
+                    f"component=container-http reason={_policy_reason_code(error)}"
+                    f"{fields}\n"
+                ).encode("ascii"),
+            )
+        finally:
+            os.close(descriptor)
+    except OSError:
+        pass
 
 
 def configured_model(env: Mapping[str, str] | None = None) -> str:
@@ -88,8 +178,17 @@ def configured_model(env: Mapping[str, str] | None = None) -> str:
     return model
 
 
+def configured_context(env: Mapping[str, str] | None = None) -> int:
+    """Read and validate the fixed context size injected by ZAUR's trusted runtime."""
+    source = os.environ if env is None else env
+    raw = source.get("ZAUR_MODEL_CONTEXT", "")
+    if raw != "65536":
+        raise ProtocolError("ZAUR_MODEL_CONTEXT is missing or invalid")
+    return 65536
+
+
 def _read_exact(
-    stream: BinaryIO, count: int, *, deadline: float | None = None
+    stream: IO[bytes], count: int, *, deadline: float | None = None
 ) -> bytes:
     parts: list[bytes] = []
     remaining = count
@@ -116,7 +215,7 @@ def _read_exact(
 
 
 def read_frame(
-    stream: BinaryIO,
+    stream: IO[bytes],
     *,
     max_bytes: int = MAX_FRAME_BYTES,
     partial_timeout: float | None = None,
@@ -168,7 +267,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def write_frame(
-    stream: BinaryIO, value: Mapping[str, Any], *, lock: threading.Lock | None = None
+    stream: IO[bytes], value: Mapping[str, Any], *, lock: threading.Lock | None = None
 ) -> None:
     """Write one canonical JSON frame with a four-byte network-order length."""
     try:
@@ -254,6 +353,25 @@ def validate_chat_body(
         raise ProtocolError("total message content exceeds limit")
     if "stream" in payload and type(payload["stream"]) is not bool:
         raise ProtocolError("stream must be boolean")
+    if "stream_options" in payload:
+        options = payload["stream_options"]
+        if (
+            payload.get("stream") is not True
+            or not isinstance(options, dict)
+            or set(options) != {"include_usage"}
+            or type(options["include_usage"]) is not bool
+            or options["include_usage"] is not True
+        ):
+            raise ProtocolError("stream_options is not allowed")
+    if "options" in payload:
+        options = payload["options"]
+        if (
+            not isinstance(options, dict)
+            or set(options) != {"num_ctx"}
+            or type(options["num_ctx"]) is not int
+            or options["num_ctx"] != configured_context()
+        ):
+            raise ProtocolError("only the configured Ollama context is allowed")
     if "max_tokens" in payload:
         value = payload["max_tokens"]
         if type(value) is not int or not 1 <= value <= 8192:
@@ -458,8 +576,19 @@ class SSEValidator:
         if not isinstance(model, str) or model != self.model_name:
             raise ProtocolError("upstream stream used an unexpected model")
         choices = payload.get("choices")
-        if not isinstance(choices, list) or not choices:
+        if not isinstance(choices, list):
             raise ProtocolError("upstream stream has no choices")
+        if not choices:
+            usage = payload.get("usage")
+            if (
+                not isinstance(usage, dict)
+                or set(usage) != {"prompt_tokens", "completion_tokens", "total_tokens"}
+                or any(type(usage[key]) is not int or usage[key] < 0 for key in usage)
+                or usage["total_tokens"]
+                != usage["prompt_tokens"] + usage["completion_tokens"]
+            ):
+                raise ProtocolError("upstream usage chunk is invalid")
+            return True
         for choice in choices:
             if (
                 not isinstance(choice, dict)
@@ -512,6 +641,7 @@ class HostBroker:
         self.write_lock = threading.Lock()
         self.inflight_lock = threading.Lock()
         self.inflight: dict[str, _Inflight] = {}
+        self.workers: list[threading.Thread] = []
 
     def _send(self, frame: Mapping[str, Any]) -> None:
         write_frame(self.stdin, frame, lock=self.write_lock)
@@ -604,7 +734,12 @@ class HostBroker:
             return
         try:
             request_id, body = validate_request_frame(frame, model_name=self.model_name)
-        except ProtocolError:
+        except ProtocolError as error:
+            print(
+                f"inference bridge refused a request: reason={_policy_reason_code(error)}",
+                file=sys.stderr,
+                flush=True,
+            )
             self._send_error(request_id, 400, "invalid inference request")
             return
         with self.inflight_lock:
@@ -622,7 +757,27 @@ class HostBroker:
             name="zaur-local-inference",
             daemon=True,
         )
+        self.workers.append(worker)
         worker.start()
+
+    def shutdown(self) -> None:
+        """Cancel upstream work and close stdin so the in-container relay sees EOF."""
+        with self.inflight_lock:
+            jobs = list(self.inflight.values())
+            workers = list(self.workers)
+        for job in jobs:
+            job.cancelled.set()
+            try:
+                job.connection.close()
+            except (OSError, AttributeError):
+                pass
+        try:
+            self.stdin.close()
+        except OSError:
+            pass
+        for worker in workers:
+            if worker is not threading.current_thread():
+                worker.join(timeout=1.0)
 
     def _send_error(self, request_id: str, status: int, message: str) -> None:
         body = json.dumps({"error": message}, separators=(",", ":")).encode("utf-8")
@@ -656,6 +811,7 @@ class HostBroker:
         deadline = time.monotonic() + HTTP_TIMEOUT_SECONDS
         response_started = False
         try:
+            _apply_request_deadline(job.connection, deadline)
             job.connection.request(
                 "POST",
                 UPSTREAM_PATH,
@@ -667,6 +823,7 @@ class HostBroker:
                     "User-Agent": "zaur-local-stdio-relay/1",
                 },
             )
+            _apply_request_deadline(job.connection, deadline)
             response = job.connection.getresponse()
             expected_stream = bool(
                 validate_chat_body(body, model_name=self.model_name).get(
@@ -702,12 +859,13 @@ class HostBroker:
                 while True:
                     if job.cancelled.is_set():
                         return
-                    if time.monotonic() > deadline:
-                        raise TimeoutError("inference deadline exceeded")
+                    _apply_request_deadline(job.connection, deadline)
                     chunk = response.read1(FRAME_CHUNK_BYTES)
                     if not chunk:
                         break
                     total += len(chunk)
+                    if total > MAX_RESPONSE_BYTES:
+                        raise ProtocolError("inference response exceeds limit")
                     for event in validator.feed(chunk):
                         self._send(
                             {
@@ -722,8 +880,7 @@ class HostBroker:
                 while True:
                     if job.cancelled.is_set():
                         return
-                    if time.monotonic() > deadline:
-                        raise TimeoutError("inference deadline exceeded")
+                    _apply_request_deadline(job.connection, deadline)
                     chunk = response.read1(FRAME_CHUNK_BYTES)
                     if not chunk:
                         break
@@ -765,7 +922,7 @@ class HostBroker:
                 self.inflight.pop(request_id, None)
 
     @staticmethod
-    def _discard_stderr_pipe(pipe: BinaryIO) -> None:
+    def _discard_stderr_pipe(pipe: IO[bytes]) -> None:
         while pipe.read(4096):
             pass
 
@@ -929,7 +1086,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(30.0)
 
-    def log_message(self, fmt: str, *args: object) -> None:
+    @property
+    def channel(self) -> BridgeChannel:
+        return cast(_BridgeHTTPServer, self.server).channel
+
+    def log_message(self, format: str, *args: Any) -> None:
         # Request paths are fixed and payloads are never logged.
         return
 
@@ -951,9 +1112,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if self.path != HEALTH_PATH:
             self._reply_json(404, "route not allowed")
             return
-        if self.server.channel.health():
+        if self.channel.health():
             body = json.dumps(
-                {"status": "ok", "model": self.server.channel.model_name},
+                {"status": "ok", "model": self.channel.model_name},
                 separators=(",", ":"),
             ).encode("utf-8")
             self._reply_body(200, body)
@@ -982,9 +1143,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         body = self.rfile.read(size)
         try:
-            validate_chat_body(body, model_name=self.server.channel.model_name)
-            request_id, result_queue = self.server.channel.request(body)
-        except ProtocolError:
+            validate_chat_body(body, model_name=self.channel.model_name)
+            request_id, result_queue = self.channel.request(body)
+        except ProtocolError as error:
+            _record_container_rejection(error, body)
             self._reply_json(400, "invalid inference request")
             return
         self.close_connection = True
@@ -1005,7 +1167,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         timeout=min(1.0, max(0.01, deadline - time.monotonic()))
                     )
                 except queue.Empty:
-                    if self.server.channel.closed.is_set():
+                    if self.channel.closed.is_set():
                         raise ConnectionError("host inference broker stopped")
                     continue
                 if frame is None:
@@ -1044,14 +1206,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     raise ProtocolError("unexpected response frame")
             raise TimeoutError("local inference timed out")
         except (OSError, ConnectionError, ProtocolError, TimeoutError):
-            self.server.channel.cancel(request_id)
+            self.channel.cancel(request_id)
             if not started:
                 try:
                     self._reply_json(503, "local inference unavailable")
                 except OSError:
                     pass
         finally:
-            self.server.channel.finish(request_id)
+            self.channel.finish(request_id)
 
     def do_PUT(self) -> None:
         self._reply_json(405, "method not allowed")
@@ -1107,7 +1269,26 @@ def run_broker(container_id: str) -> int:
     except ProtocolError as error:
         print(str(error), file=sys.stderr)
         return 64
+    process: subprocess.Popen[bytes] | None = None
+    broker: HostBroker | None = None
+    stderr_thread: threading.Thread | None = None
+    previous_handlers: dict[int, Any] = {}
+    shutdown_requested = threading.Event()
+
+    def request_shutdown(_signum: int, _frame: Any) -> None:
+        shutdown_requested.set()
+        if process is not None:
+            raise BrokerShutdown
+
     try:
+        previous_handlers[signal.SIGTERM] = signal.signal(
+            signal.SIGTERM, request_shutdown
+        )
+        previous_handlers[signal.SIGINT] = signal.signal(
+            signal.SIGINT, request_shutdown
+        )
+        if shutdown_requested.is_set():
+            return 0
         process = subprocess.Popen(
             argv,
             stdin=subprocess.PIPE,
@@ -1116,37 +1297,67 @@ def run_broker(container_id: str) -> int:
             bufsize=0,
             close_fds=True,
         )
+        broker = HostBroker(process, model_name=model_name)
+        assert process.stderr is not None
+        stderr_thread = threading.Thread(
+            target=HostBroker._discard_stderr_pipe,
+            args=(process.stderr,),
+            name="zaur-docker-stderr-drain",
+            daemon=True,
+        )
+        stderr_thread.start()
+        if shutdown_requested.is_set():
+            raise BrokerShutdown
+        try:
+            result = broker.run()
+        except BrokerShutdown:
+            result = 0
+    except BrokerShutdown:
+        # A termination signal can arrive after Popen returns but before the
+        # handshake loop is entered; the same finally block closes and reaps exec.
+        result = 0
     except OSError:
         print("could not start the fixed Docker inference bridge", file=sys.stderr)
-        return 69
-    broker = HostBroker(process, model_name=model_name)
-    assert process.stderr is not None
-    stderr_thread = threading.Thread(
-        target=HostBroker._discard_stderr_pipe,
-        args=(process.stderr,),
-        name="zaur-docker-stderr-drain",
-        daemon=True,
-    )
-    stderr_thread.start()
-    try:
-        result = broker.run()
-    except (OSError, EOFError, ProtocolError, BrokenPipeError):
+        result = 69
+    except (EOFError, ProtocolError, BrokenPipeError):
         print("local inference transport ended unexpectedly", file=sys.stderr)
         result = 70
     finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=2)
-        if process.stdin:
-            process.stdin.close()
-        if process.stdout:
-            process.stdout.close()
-        if process.stderr:
-            process.stderr.close()
+        for signum in previous_handlers:
+            signal.signal(signum, signal.SIG_IGN)
+        try:
+            if broker is not None:
+                broker.shutdown()
+            elif process is not None and process.stdin is not None:
+                process.stdin.close()
+            if process is not None and process.poll() is None:
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            print(
+                "inference exec did not stop within the bounded cleanup",
+                file=sys.stderr,
+            )
+            result = 70
+        finally:
+            if process is not None:
+                for pipe in (process.stdin, process.stdout, process.stderr):
+                    if pipe is not None:
+                        try:
+                            pipe.close()
+                        except OSError:
+                            pass
+            if stderr_thread is not None:
+                stderr_thread.join(timeout=1.0)
+            for signum, handler in previous_handlers.items():
+                signal.signal(signum, handler)
     return result
 
 

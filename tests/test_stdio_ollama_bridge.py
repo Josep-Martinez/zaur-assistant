@@ -6,6 +6,9 @@ import base64
 from io import BytesIO
 import json
 import os
+from pathlib import Path
+import signal
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
@@ -80,6 +83,35 @@ class _CancellationRaceConnection(_FakeConnection):
         self.closed_event.set()
 
 
+class _FakeProcess:
+    def __init__(self) -> None:
+        self.stdin = BytesIO()
+        self.stdout = BytesIO()
+        self.stderr = BytesIO()
+        self.returncode: int | None = None
+        self.terminate_calls = 0
+        self.kill_calls = 0
+        self.wait_calls: list[float] = []
+        self.timeouts = 0
+
+    def poll(self) -> int | None:
+        return self.returncode
+
+    def wait(self, timeout: float) -> int:
+        self.wait_calls.append(timeout)
+        if self.timeouts:
+            self.timeouts -= 1
+            raise bridge.subprocess.TimeoutExpired("docker exec", timeout)
+        self.returncode = 0
+        return 0
+
+    def terminate(self) -> None:
+        self.terminate_calls += 1
+
+    def kill(self) -> None:
+        self.kill_calls += 1
+
+
 class _ChunkedReader(BytesIO):
     def read(self, size: int = -1) -> bytes:
         return super().read(min(size, 2) if size >= 0 else size)
@@ -88,7 +120,10 @@ class _ChunkedReader(BytesIO):
 class StdioOllamaBridgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.model_env = patch.dict("os.environ", {"ZAUR_MODEL_NAME": TEST_MODEL})
+        cls.model_env = patch.dict(
+            "os.environ",
+            {"ZAUR_MODEL_NAME": TEST_MODEL, "ZAUR_MODEL_CONTEXT": "65536"},
+        )
         cls.model_env.start()
 
     @classmethod
@@ -121,6 +156,21 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         framed = len(duplicate).to_bytes(4, "big") + duplicate
         with self.assertRaises(bridge.ProtocolError):
             bridge.read_frame(BytesIO(framed))
+
+    def test_policy_rejection_log_uses_safe_field_names_not_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            body = json.dumps(
+                {"model": TEST_MODEL, "messages": [], "unapproved": "synthetic-secret"}
+            ).encode()
+            with patch.dict(os.environ, {"HERMES_HOME": temporary}):
+                bridge._record_container_rejection(
+                    bridge.ProtocolError("unsupported chat field"), body
+                )
+            log = Path(temporary) / "logs" / "zaur-inference-policy.log"
+            content = log.read_text(encoding="ascii")
+            self.assertIn("reason=unsupported_field", content)
+            self.assertIn("fields=messages,model,unapproved", content)
+            self.assertNotIn("synthetic-secret", content)
 
     def test_partial_frame_header_and_payload_have_deadlines(self) -> None:
         partial_frames = (
@@ -221,10 +271,122 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                 self.assertEqual(bridge.run_broker("a" * 64), 64)
                 launch.assert_not_called()
 
+    def test_broker_signal_closes_stdio_then_waits_before_terminating_exec(
+        self,
+    ) -> None:
+        real_popen = bridge.subprocess.Popen
+        children = []
+        handlers: dict[int, object] = {}
+
+        def fake_docker_exec(_argv: list[str], **_kwargs: object) -> object:
+            child = real_popen(
+                [
+                    bridge.sys.executable,
+                    "-c",
+                    "import sys; sys.stdin.buffer.read()",
+                ],
+                stdin=bridge.subprocess.PIPE,
+                stdout=bridge.subprocess.PIPE,
+                stderr=bridge.subprocess.PIPE,
+                close_fds=True,
+            )
+            children.append(child)
+            return child
+
+        def install_handler(signum: int, handler: object) -> object:
+            previous = handlers.get(signum)
+            handlers[signum] = handler
+            return previous
+
+        def cancel_broker(_self: bridge.HostBroker) -> int:
+            handler = handlers[signal.SIGTERM]
+            handler(signal.SIGTERM, None)  # type: ignore[operator]
+            self.fail("SIGTERM handler should exit the run loop")
+
+        with patch.object(bridge.subprocess, "Popen", side_effect=fake_docker_exec):
+            with patch.object(bridge.signal, "signal", side_effect=install_handler):
+                with patch.object(bridge.HostBroker, "run", cancel_broker):
+                    result = bridge.run_broker("a" * 64)
+        self.assertEqual(result, 0)
+        self.assertEqual(len(children), 1)
+        process = children[0]
+        self.assertEqual(process.returncode, 0)
+        self.assertTrue(process.stdin.closed)
+        self.assertTrue(process.stdout.closed)
+        self.assertTrue(process.stderr.closed)
+
+    def test_broker_signal_uses_bounded_terminate_then_kill_fallback(self) -> None:
+        process = _FakeProcess()
+        process.timeouts = 2
+        handlers: dict[int, object] = {}
+
+        def install_handler(signum: int, handler: object) -> object:
+            previous = handlers.get(signum)
+            handlers[signum] = handler
+            return previous
+
+        def cancel_broker(_self: bridge.HostBroker) -> int:
+            handlers[signal.SIGTERM](signal.SIGTERM, None)  # type: ignore[operator]
+            self.fail("SIGTERM handler should exit the run loop")
+
+        with patch.object(bridge.subprocess, "Popen", return_value=process):
+            with patch.object(bridge.signal, "signal", side_effect=install_handler):
+                with patch.object(bridge.HostBroker, "run", cancel_broker):
+                    result = bridge.run_broker("b" * 64)
+        self.assertEqual(result, 0)
+        self.assertTrue(process.stdin.closed)
+        self.assertEqual(process.wait_calls, [5, 2, 2])
+        self.assertEqual(process.terminate_calls, 1)
+        self.assertEqual(process.kill_calls, 1)
+
+    def test_signal_between_spawn_and_handshake_still_reaps_fake_exec(self) -> None:
+        real_popen = bridge.subprocess.Popen
+        children = []
+        handlers: dict[int, object] = {}
+
+        def install_handler(signum: int, handler: object) -> object:
+            previous = handlers.get(signum)
+            handlers[signum] = handler
+            return previous
+
+        def fake_docker_exec(_argv: list[str], **_kwargs: object) -> object:
+            child = real_popen(
+                [bridge.sys.executable, "-c", "import sys; sys.stdin.buffer.read()"],
+                stdin=bridge.subprocess.PIPE,
+                stdout=bridge.subprocess.PIPE,
+                stderr=bridge.subprocess.PIPE,
+                close_fds=True,
+            )
+            children.append(child)
+            handlers[signal.SIGTERM](signal.SIGTERM, None)  # type: ignore[operator]
+            return child
+
+        with patch.object(bridge.subprocess, "Popen", side_effect=fake_docker_exec):
+            with patch.object(bridge.signal, "signal", side_effect=install_handler):
+                result = bridge.run_broker("c" * 64)
+        self.assertEqual(result, 0)
+        self.assertEqual(len(children), 1)
+        self.assertEqual(children[0].returncode, 0)
+        self.assertTrue(children[0].stdin.closed)
+        self.assertTrue(children[0].stdout.closed)
+        self.assertTrue(children[0].stderr.closed)
+
     def test_valid_local_streaming_chat_is_accepted(self) -> None:
         parsed = bridge.validate_chat_body(_chat_body(temperature=0.2, max_tokens=50))
         self.assertEqual(parsed["model"], "synthetic-model:1")
         self.assertIs(parsed["stream"], True)
+        self.assertEqual(
+            bridge.validate_chat_body(
+                _chat_body(stream_options={"include_usage": True})
+            )["stream_options"],
+            {"include_usage": True},
+        )
+        self.assertEqual(
+            bridge.validate_chat_body(_chat_body(options={"num_ctx": 65536}))[
+                "options"
+            ],
+            {"num_ctx": 65536},
+        )
 
     def test_only_reasoning_effort_none_is_accepted(self) -> None:
         self.assertEqual(
@@ -257,6 +419,12 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             _chat_body(top_p=2.0),
             _chat_body(max_tokens=0),
             _chat_body(response_format={"type": "json_schema"}),
+            _chat_body(stream_options={"include_usage": 1}),
+            _chat_body(stream_options={"include_usage": True}, stream=False),
+            _chat_body(stream_options={"include_usage": True, "unknown": False}),
+            _chat_body(options={"num_ctx": 8192}),
+            _chat_body(options={"num_ctx": 65536, "temperature": 0.1}),
+            _chat_body(options={"num_ctx": True}),
         )
         for body in invalid:
             with self.subTest(body=body):
@@ -319,6 +487,43 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         after_done.feed(b"data: [DONE]\n\n")
         with self.assertRaises(bridge.ProtocolError):
             after_done.feed(valid_event)
+
+        usage_event = (
+            b'data: {"model":"synthetic-model:1","choices":[],"usage":'
+            b'{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\n'
+        )
+        usage = bridge.SSEValidator(model_name=TEST_MODEL)
+        self.assertEqual(usage.feed(usage_event), [usage_event])
+        usage.feed(b"data: [DONE]\n\n")
+        usage.finish()
+
+        for invalid_usage in (
+            {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 6},
+            {"prompt_tokens": 3, "completion_tokens": 2},
+            {
+                "prompt_tokens": 3,
+                "completion_tokens": True,
+                "total_tokens": 4,
+            },
+        ):
+            bad_usage = bridge.SSEValidator(model_name=TEST_MODEL)
+            event = json.dumps(
+                {
+                    "model": TEST_MODEL,
+                    "choices": [],
+                    "usage": invalid_usage,
+                }
+            ).encode()
+            with self.subTest(invalid_usage=invalid_usage):
+                with self.assertRaises(bridge.ProtocolError):
+                    bad_usage.feed(b"data: " + event + b"\n\n")
+
+    def test_request_deadline_is_applied_to_http_connection(self) -> None:
+        connection = bridge.http.client.HTTPConnection("127.0.0.1", 11434)
+        bridge._apply_request_deadline(connection, bridge.time.monotonic() + 2.0)
+        self.assertGreater(connection.timeout, 0)
+        with self.assertRaisesRegex(TimeoutError, "deadline exceeded"):
+            bridge._apply_request_deadline(connection, bridge.time.monotonic() - 1.0)
 
     def test_request_frame_allows_only_fixed_inference_route(self) -> None:
         request = {

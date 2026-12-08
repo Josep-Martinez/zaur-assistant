@@ -26,14 +26,15 @@ def provider_plugin_snapshot_dir(directory: str, names: Iterable[str], home: Pat
     except (OSError, ValueError):
         return set()
 
-# Bitwarden / 1Password secret-value caches and the Photon sidecar auth token, as POSIX paths relative to
-# a home. They sit at its top, where a sandbox can hide a file by path (a writable folder above a hidden
-# file can be renamed). Hermes regenerates them on use, so backups leave them out.
-SECRET_CACHE_FILES = ("bws_cache.json", "bws_cache.enc.json", "op_cache.json", "photon-sidecar.json")
+# Bitwarden / 1Password secret-value caches and a legacy Photon sidecar token, as POSIX paths relative to
+# a home. The legacy token remains excluded from backups for existing profiles. These sit at its top,
+# where a sandbox can hide a file by path (a writable folder above a hidden file can be renamed).
+SECRET_CACHE_FILES = ("bws_cache.json", "bws_cache.enc.json", "op_cache.json")
 # Where earlier releases kept the same files, in folders the agent can write. Hermes deletes a copy
-# there unread on first use.
+# there unread on first use; the Photon path is retained only as legacy secret protection.
 LEGACY_SECRET_CACHE_PATHS = (
-    "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json",
+    "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "photon-sidecar.json",
+    "runtime/photon-sidecar.json",
 )
 # Credential stores for every guard that lists them.
 SECRET_CACHE_STORES = (*SECRET_CACHE_FILES, *LEGACY_SECRET_CACHE_PATHS)

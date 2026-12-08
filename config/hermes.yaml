@@ -8,6 +8,10 @@ model:
   provider: custom
   default: "${ZAUR_MODEL_NAME}"
   base_url: "${ZAUR_LLM_BASE_URL}"
+  # Hermes v0.23.6 enforces a 64K minimum for reliable agent operation.
+  # This is injected as a validated per-request Ollama num_ctx by the local runtime.
+  context_length: "${ZAUR_MODEL_CONTEXT}"
+  ollama_num_ctx: "${ZAUR_MODEL_CONTEXT}"
 
 # Empty is explicit: local inference failure must stop the turn.
 fallback_providers: []

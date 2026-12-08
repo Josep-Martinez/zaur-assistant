@@ -75,6 +75,8 @@ jobs:
           docker compose --env-file versions.env -f compose.yaml config --quiet
           docker compose --env-file versions.env -f compose.yaml \
             -f compose.ollama.yaml config --quiet
+          docker compose --env-file versions.env \
+            -f compose.macos-isolated.yaml config --quiet
 
   native-tests:
     name: Native tests (${{ matrix.name }})

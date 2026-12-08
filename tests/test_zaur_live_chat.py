@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from io import StringIO
+from io import BytesIO, StringIO
 from types import SimpleNamespace
 import sys
 import unittest
@@ -388,10 +388,55 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             "ZAUR_LIVE_OLLAMA": "1",
             "ZAUR_LLM_BASE_URL": "https://example.invalid/v1",
         }
-        with self.assertRaisesRegex(chat.ZaurChatError, "local Ollama endpoint"):
+        with self.assertRaisesRegex(chat.ZaurChatError, "loopback endpoint"):
             async with chat.open_live_session(env=env, attach_fn=attach):
                 self.fail("non-loopback inference endpoint must stop before attach")
         self.assertEqual(calls, 0)
+
+    def test_isolated_profile_allows_only_fixed_loopback_relay(self) -> None:
+        env = {
+            **LOCAL_ENV,
+            "ZAUR_INFERENCE_PROFILE": "macos-isolated-docker",
+            "ZAUR_LLM_BASE_URL": "http://127.0.0.1:11435/v1",
+        }
+        self.assertEqual(chat._validate_local_inference_config(env), "qwen3.5:4b")
+
+    def test_isolated_profile_rejects_other_ports_and_profiles(self) -> None:
+        base = {
+            **LOCAL_ENV,
+            "ZAUR_INFERENCE_PROFILE": "macos-isolated-docker",
+        }
+        with self.assertRaisesRegex(chat.ZaurChatError, "loopback endpoint"):
+            chat._validate_local_inference_config(base)
+        with self.assertRaisesRegex(chat.ZaurChatError, "not an authorized"):
+            chat._validate_local_inference_config(
+                {
+                    **base,
+                    "ZAUR_INFERENCE_PROFILE": "other-profile",
+                    "ZAUR_LLM_BASE_URL": "http://127.0.0.1:11435/v1",
+                }
+            )
+
+    def test_prompt_stdin_is_bounded_utf8_and_never_echoes_bad_input(self) -> None:
+        self.assertEqual(
+            chat.read_prompt_stdin(BytesIO("promesa sintética".encode())),
+            "promesa sintética",
+        )
+        for payload in (
+            b"",
+            b"\xff",
+            b"x" * (chat.MAX_PROMPT_BYTES + 1),
+            b"synthetic\0prompt",
+        ):
+            with self.subTest(payload_size=len(payload)):
+                with self.assertRaises(chat.ZaurChatError):
+                    chat.read_prompt_stdin(BytesIO(payload))
+
+    def test_prompt_stdin_mode_is_exclusive_with_interactive_mode(self) -> None:
+        args = chat._parse_args(["--prompt-stdin"])
+        self.assertTrue(args.prompt_stdin)
+        with self.assertRaises(SystemExit):
+            chat._parse_args(["--prompt-stdin", "--interactive"])
 
     async def test_canonical_flow_uses_custom_qwen_session_then_streams_reply(
         self,

@@ -77,27 +77,3 @@ async def test_matrix_reaction(approvers, allowed):
     if not allowed:
         assert adapter.send.await_args.args[1] == REFUSAL
         assert adapter._approval_prompts_by_event.get("$p") is prompt and not prompt.resolved
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("approvers", "allowed"), CASES)
-async def test_whatsapp_cloud_tap(approvers, allowed, monkeypatch):
-    from tests.gateway.test_whatsapp_cloud import _make_adapter, _mock_httpx_response
-
-    monkeypatch.setenv("WHATSAPP_ALLOW_ALL_USERS", "true")
-    write_approvers(approvers)
-    entry = pending_from("15550000001", "Alice", "sess-w", platform="whatsapp_cloud")
-    adapter = _make_adapter()
-    adapter._exec_approval_state["a1"] = "sess-w"
-    adapter._approval_request_ids()["a1"] = entry.data["request_id"]
-    adapter._http_client = MagicMock(post=AsyncMock(return_value=_mock_httpx_response(200, {"messages": [{"id": "x"}]})))
-    raw = {"from": "15550000002", "type": "interactive",
-           "interactive": {"type": "button_reply", "button_reply": {"id": "appr:a1:approve", "title": "Approve"}}}
-
-    assert await adapter._dispatch_interactive_reply(raw, {}) is True
-
-    assert entry.event.is_set() is allowed
-    if not allowed:
-        assert adapter._http_client.post.call_args.kwargs["json"]["text"]["body"] == REFUSAL
-        assert adapter._exec_approval_state.get("a1") == "sess-w"
-

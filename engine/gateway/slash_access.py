@@ -12,11 +12,9 @@ site in ``gateway/run.py`` via the live registry; never affects plain chat.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import Any, Callable, FrozenSet, Iterable, Optional
 
-from gateway.session_identity import receiving_bridge_home
-from gateway.whatsapp_identity import whatsapp_principals
+from gateway.whatsapp_identity import normalize_whatsapp_identifier
 
 # Read-only floor every allowed user keeps under gating, so a non-admin can still discover what
 # they can do. ``user_allowed_commands`` only adds to this set, never restricts it.
@@ -174,22 +172,19 @@ def policy_for_source(gateway_config: Any, source: Any) -> SlashAccessPolicy:
     policy = policy_for_chat_type(extra, getattr(source, "chat_type", None))
     platform = getattr(source, "platform", None)
     if policy.enabled and str(getattr(platform, "value", platform)) in _WHATSAPP_PLATFORMS:
-        return replace(policy, same_principal=_whatsapp_principal_matcher(receiving_bridge_home(source)))
+        return replace(policy, same_principal=_whatsapp_principal_matcher)
     return policy
 
 
-_WHATSAPP_PLATFORMS = frozenset({"whatsapp", "whatsapp_cloud"})
+_WHATSAPP_PLATFORMS = frozenset({"whatsapp_cloud"})
 
 
-def _whatsapp_principal_matcher(bridge_home: Optional[Path]) -> Callable[[str, frozenset[str]], bool]:
-    """WhatsApp hands a group sender over as a LID (``<id>@lid``) and a DM sender as a phone JID,
-    while operators list phone numbers: a LID is that admin only when the bridge that received the
-    message mapped it to the listed phone. Digits alone never cross from LID to phone, since an
-    unmapped LID can spell a listed number."""
-    def matches(user_id: str, admin_ids: frozenset[str]) -> bool:
-        sender = whatsapp_principals(user_id, bridge_home)
-        return bool(sender) and any(sender & whatsapp_principals(a, bridge_home) for a in admin_ids)
-    return matches
+def _whatsapp_principal_matcher(user_id: str, admin_ids: frozenset[str]) -> bool:
+    """Match Cloud phone spelling variants without consulting legacy Baileys identity files."""
+    sender = normalize_whatsapp_identifier(user_id)
+    if not sender or "@lid" in sender.lower():
+        return False
+    return any(sender == normalize_whatsapp_identifier(admin) for admin in admin_ids)
 
 
 def policy_for_chat_type(extra: Any, chat_type: Any) -> SlashAccessPolicy:

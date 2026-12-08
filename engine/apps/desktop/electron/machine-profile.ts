@@ -2,15 +2,9 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 
 import { app, ipcMain } from 'electron'
+import type { MachineProfile } from '../src/lib/host-contracts'
 
-export interface MachineProfile {
-  ageDays: number | null
-  arch: string
-  locale: string
-  platform: NodeJS.Platform
-  release: string
-  username: string
-}
+export type { MachineProfile } from '../src/lib/host-contracts'
 
 export function registerMachineProfile(): void {
   ipcMain.handle('hermes:machine:profile', readMachineProfile)

@@ -179,7 +179,7 @@ PROFILE_CREDENTIAL_PATHS = frozenset({
     "browser-profile", "browser_auth", "bot-desktop", "webapp",  # browser cookies / logins, Webapp sign-in
     "browser-profiles", "browser_profiles",  # live CDP profiles, Browser Use CLI dir (Cookies, Login Data)
     "feishu_comment_pairing.json",
-    *SECRET_CACHE_STORES,           # Bitwarden / 1Password value caches, Photon sidecar token
+    *SECRET_CACHE_STORES,           # Bitwarden / 1Password value caches, legacy Photon sidecar token
     "workspace/meetings/node_token.json",  # google-meet catalog plugin: node RPC secret
     "weixin/accounts",              # WeChat bot tokens + per-peer context tokens
     ".copilot_jwt.json",            # exchanged Copilot API token

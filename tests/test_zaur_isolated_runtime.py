@@ -1,0 +1,737 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shlex
+import stat
+import tempfile
+import unittest
+from contextlib import nullcontext
+from unittest import mock
+
+from scripts.macos import zaur_isolated_runtime as runtime
+
+
+CONTAINER_ID = "a" * 64
+IMAGE_ID = "sha256:" + "b" * 64
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def compose_config() -> dict[str, object]:
+    return {
+        "services": {
+            "hermes": {
+                "image": runtime.ISOLATED_IMAGE,
+                "build": {
+                    "context": str(PROJECT_ROOT),
+                    "dockerfile": "Dockerfile",
+                    "args": {
+                        "UBUNTU_IMAGE": runtime._pinned_ubuntu_image(PROJECT_ROOT)
+                    },
+                },
+                "command": ["/bin/sleep", "infinity"],
+                "init": True,
+                "restart": "no",
+                "cap_add": [],
+                "devices": [],
+                "volumes_from": [],
+                "tmpfs": [
+                    "/tmp:rw,noexec,nosuid,nodev,size=64m",
+                    "/run:rw,noexec,nosuid,nodev,size=8m",
+                ],
+                "network_mode": "none",
+                "read_only": True,
+                "privileged": False,
+                "ports": None,
+                "cap_drop": ["ALL"],
+                "security_opt": ["no-new-privileges:true"],
+                "user": "10001:10001",
+                "pids_limit": 128,
+                "mem_limit": "4g",
+                "cpus": 2.0,
+                "volumes": [
+                    {
+                        "type": "volume",
+                        "source": "hermes_data",
+                        "target": "/var/lib/zaur/hermes",
+                    },
+                ],
+                "environment": {
+                    "ZAUR_MODEL_NAME": runtime.MODEL_NAME,
+                    "ZAUR_MODEL_CONTEXT": str(runtime.MODEL_CONTEXT_TOKENS),
+                    "ZAUR_INFERENCE_PROFILE": runtime.INFERENCE_PROFILE,
+                    "ZAUR_LLM_BASE_URL": runtime.INFERENCE_URL,
+                    "OLLAMA_NO_CLOUD": "1",
+                    "XDG_STATE_HOME": "/var/lib/zaur/hermes/state",
+                },
+            }
+        },
+        "volumes": {"hermes_data": {"name": f"{runtime.PROJECT_NAME}_hermes_data"}},
+    }
+
+
+def inspect_container() -> dict[str, object]:
+    return {
+        "Id": CONTAINER_ID,
+        "Image": IMAGE_ID,
+        "Config": {
+            "Image": runtime.ISOLATED_IMAGE,
+            "User": "10001:10001",
+            "Entrypoint": [runtime.CONTAINER_ENTRYPOINT],
+            "Cmd": ["/bin/sleep", "infinity"],
+            "Labels": {
+                "com.docker.compose.project": runtime.PROJECT_NAME,
+                "com.docker.compose.service": runtime.SERVICE_NAME,
+            },
+            "Env": [
+                f"ZAUR_MODEL_NAME={runtime.MODEL_NAME}",
+                f"ZAUR_MODEL_CONTEXT={runtime.MODEL_CONTEXT_TOKENS}",
+                f"ZAUR_INFERENCE_PROFILE={runtime.INFERENCE_PROFILE}",
+                f"ZAUR_LLM_BASE_URL={runtime.INFERENCE_URL}",
+                "OLLAMA_NO_CLOUD=1",
+                "XDG_STATE_HOME=/var/lib/zaur/hermes/state",
+            ],
+        },
+        "State": {"Running": True},
+        "Path": runtime.CONTAINER_ENTRYPOINT,
+        "Args": ["/bin/sleep", "infinity"],
+        "HostConfig": {
+            "ReadonlyRootfs": True,
+            "Privileged": False,
+            "NetworkMode": "none",
+            "CapDrop": ["ALL"],
+            "CapAdd": [],
+            "SecurityOpt": ["no-new-privileges:true"],
+            "PortBindings": {},
+            "PidsLimit": 128,
+            "Memory": 4 * 1024**3,
+            "NanoCpus": 2_000_000_000,
+            "Devices": [],
+            "Binds": [f"{runtime.PROJECT_NAME}_hermes_data:/var/lib/zaur/hermes:rw"],
+            "VolumesFrom": [],
+            "PidMode": "",
+            "IpcMode": "private",
+            "Tmpfs": {
+                "/tmp": "rw,noexec,nosuid,nodev,size=67108864",
+                "/run": "rw,noexec,nosuid,nodev,size=8388608",
+            },
+        },
+        "Mounts": [
+            {"Type": "tmpfs", "Destination": "/tmp"},
+            {"Type": "tmpfs", "Destination": "/run"},
+            {
+                "Type": "volume",
+                "Name": f"{runtime.PROJECT_NAME}_hermes_data",
+                "Source": f"/var/lib/docker/volumes/{runtime.PROJECT_NAME}_hermes_data/_data",
+                "Destination": "/var/lib/zaur/hermes",
+                "Driver": "local",
+                "RW": True,
+            },
+        ],
+    }
+
+
+class RuntimePolicyTests(unittest.TestCase):
+    def test_compose_policy_accepts_fixed_isolated_service(self) -> None:
+        runtime.validate_compose_config(compose_config(), project_root=PROJECT_ROOT)
+
+    def test_compose_policy_rejects_host_network_and_missing_limits(self) -> None:
+        config = compose_config()
+        config["services"]["hermes"]["network_mode"] = "host"  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "network_mode none"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        del config["services"]["hermes"]["pids_limit"]  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "finite pids_limit"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        config["services"]["hermes"]["cap_add"] = ["SYS_ADMIN"]  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "extra capabilities"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        config["services"]["hermes"]["command"] = ["/bin/sh", "-c", "anything"]  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "fixed idle command"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_compose_policy_rejects_host_mounts_and_unexpected_service(self) -> None:
+        config = compose_config()
+        config["services"]["hermes"]["volumes"][0]["type"] = "bind"  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "host bind mount"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        config["services"]["gateway"] = {}
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "only the Hermes"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        config["services"]["hermes"]["tmpfs"][0] = "/tmp:rw,size=64m"  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "disable exec"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_compose_policy_rejects_host_backed_named_volume_options(self) -> None:
+        config = compose_config()
+        config["volumes"]["hermes_data"]["driver"] = "local"  # type: ignore[index]
+        config["volumes"]["hermes_data"]["driver_opts"] = {  # type: ignore[index]
+            "type": "none",
+            "o": "bind",
+            "device": "/host_mnt/Users/example",
+        }
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "fixed Docker-managed volume"
+        ):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_compose_build_rejects_context_escape_and_unreviewed_inputs(self) -> None:
+        mutations = (
+            (
+                lambda build: build.update(context=str(PROJECT_ROOT.parent)),
+                "context escapes",
+            ),
+            (
+                lambda build: build.update(dockerfile="../Dockerfile"),
+                "fixed project Dockerfile",
+            ),
+            (
+                lambda build: build.update(args={**build["args"], "EXTRA": "value"}),
+                "build arguments",
+            ),
+            (
+                lambda build: build.update(secrets=["host-secret"]),
+                "extra or missing inputs",
+            ),
+            (lambda build: build.update(ssh=["default"]), "extra or missing inputs"),
+            (lambda build: build.update(network="host"), "extra or missing inputs"),
+        )
+        for mutate, message in mutations:
+            config = compose_config()
+            mutate(config["services"]["hermes"]["build"])  # type: ignore[index]
+            with (
+                self.subTest(message=message),
+                self.assertRaisesRegex(runtime.RuntimeControlError, message),
+            ):
+                runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        config["secrets"] = {"host-secret": {"file": "/tmp/private"}}
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "cannot declare secrets"
+        ):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_effective_inspect_rejects_changed_identity_and_mounts(self) -> None:
+        self.assertEqual(
+            runtime.validate_container_inspect(inspect_container()), CONTAINER_ID
+        )
+        value = inspect_container()
+        value["Config"]["Labels"]["com.docker.compose.project"] = "other"  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "not owned"):
+            runtime.validate_container_inspect(value)
+
+        value = inspect_container()
+        value["Mounts"] = []
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "single isolated ZAUR data volume"
+        ):
+            runtime.validate_container_inspect(value)
+
+        value = inspect_container()
+        value["Args"] = ["sh", "-c", "unexpected"]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "fixed idle process"):
+            runtime.validate_container_inspect(value)
+
+        value = inspect_container()
+        value["HostConfig"]["Binds"] = ["/Users/example:/host:ro"]  # type: ignore[index]
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "bind declaration differs"
+        ):
+            runtime.validate_container_inspect(value)
+
+        for field, malicious_value in (
+            ("Driver", "local-bind"),
+            ("RW", False),
+            ("Source", "/host_mnt/Users/example"),
+            ("Type", "bind"),
+            ("Name", "other-volume"),
+        ):
+            value = inspect_container()
+            value["Mounts"][2][field] = malicious_value  # type: ignore[index]
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(
+                    runtime.RuntimeControlError, "unapproved, host-backed"
+                ),
+            ):
+                runtime.validate_container_inspect(value)
+
+        value = inspect_container()
+        value["HostConfig"]["Tmpfs"]["/tmp"] = "rw,size=67108864"  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "tmpfs options"):
+            runtime.validate_container_inspect(value)
+
+    def test_effective_inspect_rejects_wrong_model_or_running_state(self) -> None:
+        value = inspect_container()
+        value["Config"]["Env"][0] = "ZAUR_MODEL_NAME=other:latest"  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "model configuration"):
+            runtime.validate_container_inspect(value)
+        value = inspect_container()
+        value["State"]["Running"] = False  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "not running"):
+            runtime.validate_container_inspect(value)
+
+    def test_remote_and_non_socket_docker_contexts_are_rejected(self) -> None:
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "local Unix-socket"):
+            runtime._context_endpoint(json.dumps({"Host": "tcp://192.0.2.9:2376"}))
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "local Unix-socket"):
+            runtime._context_endpoint(json.dumps({"Host": "ssh://builder"}))
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "approved local paths"
+        ):
+            runtime._context_endpoint(json.dumps({"Host": "unix:///tmp/docker.sock"}))
+
+    def test_approved_context_socket_must_really_be_a_socket(self) -> None:
+        endpoint = "unix:///var/run/docker.sock"
+        with mock.patch.object(
+            Path, "stat", return_value=mock.Mock(st_mode=stat.S_IFSOCK)
+        ):
+            self.assertEqual(
+                runtime._context_endpoint(json.dumps({"Host": endpoint})), endpoint
+            )
+        with mock.patch.object(
+            Path, "stat", return_value=mock.Mock(st_mode=stat.S_IFREG)
+        ):
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "not a Unix socket"
+            ):
+                runtime._context_endpoint(json.dumps({"Host": endpoint}))
+
+
+class RuntimeManagerTests(unittest.TestCase):
+    def manager(self, tmp: str) -> runtime.RuntimeSupervisor:
+        return runtime.RuntimeSupervisor(
+            project_root=Path(tmp),
+            docker_context="desktop-linux",
+            state_dir=Path(tmp) / "state",
+            docker_binary="/bin/echo",
+        )
+
+    def test_gateway_attach_probe_discards_ticket_and_uses_fixed_command(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._run = mock.Mock(  # type: ignore[method-assign]
+                return_value=mock.Mock(
+                    returncode=0,
+                    stdout=json.dumps(
+                        {
+                            "state": "ready",
+                            "url": "ws://127.0.0.1:8765/api/ws",
+                            "ticket": "synthetic-one-time-ticket",
+                        },
+                    ),
+                ),
+            )
+            self.assertTrue(manager._gateway_attachable(CONTAINER_ID))
+            command = manager._run.call_args.args[0]
+            self.assertEqual(
+                command[-6:],
+                [
+                    runtime.HERMES_COMMAND,
+                    "gateway",
+                    "attach",
+                    "--json",
+                    "--timeout",
+                    "2",
+                ],
+            )
+            self.assertNotIn("synthetic-one-time-ticket", repr(command))
+
+            manager._run.return_value.stdout = json.dumps(
+                {
+                    "state": "ready",
+                    "url": "ws://192.168.1.1:8765/api/ws",
+                    "ticket": "synthetic-one-time-ticket",
+                }
+            )
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "violates local policy"
+            ):
+                manager._gateway_attachable(CONTAINER_ID)
+
+    def test_manager_scrubs_docker_host_and_controls_docker_path(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(
+                "os.environ",
+                {"DOCKER_HOST": "tcp://bad.invalid", "DOCKER_CONTEXT": "remote"},
+            ),
+        ):
+            manager = self.manager(tmp)
+        self.assertEqual(manager.env["DOCKER_CONTEXT"], "desktop-linux")
+        self.assertNotIn("DOCKER_HOST", manager.env)
+        self.assertEqual(manager.env["PATH"], "/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        self.assertIn("OLLAMA_NO_CLOUD", manager.env)
+
+    def test_full_container_id_and_expected_compose_identity_are_required(self) -> None:
+        value = inspect_container()
+        value["Id"] = "partial"
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "full container ID"):
+            runtime.validate_container_inspect(value)
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "changed"):
+            runtime.validate_container_inspect(
+                inspect_container(), expected_id="b" * 64
+            )
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "immutable image ID changed"
+        ):
+            runtime.validate_container_inspect(
+                inspect_container(), expected_image_id="sha256:" + "c" * 64
+            )
+        value = inspect_container()
+        value["Image"] = "zaur-hermes:dev"
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "no immutable image ID"
+        ):
+            runtime.validate_container_inspect(value)
+
+    def test_stale_pid_is_never_signalled_after_identity_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._ps_identity = mock.Mock(
+                return_value=("different start", ("other",))
+            )  # type: ignore[method-assign]
+            self.assertFalse(
+                manager._terminate_verified_process(9876, ("broker",), "old start")
+            )
+
+    def test_stop_uses_project_service_then_verifies_stopped_container(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID, "desktop-linux", IMAGE_ID, 2345, "time", ("broker",)
+            )
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._compose = mock.Mock(return_value=mock.Mock(returncode=0))  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(
+                side_effect=[
+                    inspect_container(),
+                    {**inspect_container(), "State": {"Running": False}},
+                ]
+            )  # type: ignore[method-assign]
+            manager._gateway_control = mock.Mock(side_effect=[0, 1])  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=False)  # type: ignore[method-assign]
+            manager._remove_record = mock.Mock()  # type: ignore[method-assign]
+            result = manager._stop_locked(record)
+            self.assertIn("stopped", result)
+            manager._compose.assert_called_once_with("stop", "hermes", check=False)
+            self.assertEqual(manager._inspect.call_count, 2)
+            manager._remove_record.assert_called_once_with()
+
+    def test_stop_does_not_signal_pid_when_container_stop_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID, "desktop-linux", IMAGE_ID, 2345, "time", ("broker",)
+            )
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._compose = mock.Mock(return_value=mock.Mock(returncode=1))  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(return_value=inspect_container())  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock()  # type: ignore[method-assign]
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "Compose stop exited"
+            ):
+                manager._stop_locked(record)
+            manager._broker_matches.assert_not_called()
+
+    def test_orphan_container_is_reported_instead_of_claiming_stopped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=None)  # type: ignore[method-assign]
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._require_installed_image = mock.Mock(return_value=IMAGE_ID)  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(return_value=inspect_container())  # type: ignore[method-assign]
+            self.assertEqual(manager.status(), "orphaned-container-running")
+
+    def test_missing_container_does_not_hide_orphan_broker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=None)  # type: ignore[method-assign]
+            manager._container_id = mock.Mock(return_value=None)  # type: ignore[method-assign]
+            manager._find_exact_brokers = mock.Mock(  # type: ignore[method-assign]
+                return_value=[(1234, "start", manager._broker_command(CONTAINER_ID))]
+            )
+            self.assertEqual(manager.status(), "orphaned-broker-running")
+
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "broker is still active"
+            ):
+                manager._stop_locked(None)
+
+    def test_no_container_and_no_broker_is_reported_stopped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._container_id = mock.Mock(return_value=None)  # type: ignore[method-assign]
+            manager._find_exact_brokers = mock.Mock(return_value=[])  # type: ignore[method-assign]
+            self.assertEqual(
+                manager._stop_locked(None), "ZAUR isolated runtime is not running."
+            )
+
+    def test_stop_orphan_validates_identity_and_uses_graceful_then_container_stop(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._ensure_state_dir()
+            manager._write_image_record(IMAGE_ID)
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(
+                side_effect=[
+                    inspect_container(),
+                    {**inspect_container(), "State": {"Running": False}},
+                ]
+            )  # type: ignore[method-assign]
+            manager._gateway_control = mock.Mock(side_effect=[0, 1])  # type: ignore[method-assign]
+            manager._compose = mock.Mock(return_value=mock.Mock(returncode=0))  # type: ignore[method-assign]
+            manager._remove_record = mock.Mock()  # type: ignore[method-assign]
+            self.assertIn("stopped", manager._stop_locked(None))
+            self.assertEqual(
+                manager._gateway_control.call_args_list,
+                [mock.call(CONTAINER_ID, "stop"), mock.call(CONTAINER_ID, "status")],
+            )
+            manager._compose.assert_called_once_with("stop", "hermes", check=False)
+
+    def test_compose_ps_error_is_not_treated_as_no_container(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+
+            def failing_runner(argv: list[str], **_kwargs: object) -> object:
+                return runtime.subprocess.CompletedProcess(argv, 1, "", "")
+
+            manager = runtime.RuntimeSupervisor(
+                project_root=Path(tmp),
+                docker_context="desktop-linux",
+                state_dir=Path(tmp) / "state",
+                runner=failing_runner,  # type: ignore[arg-type]
+                docker_binary="/bin/echo",
+            )
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "exited 1"):
+                manager._container_id()
+
+    def test_build_output_is_bounded_sanitized_and_private(self) -> None:
+        real_popen = runtime.subprocess.Popen
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+
+            def fake_build(_argv: list[str], **kwargs: object) -> object:
+                return real_popen(
+                    [
+                        runtime.sys.executable,
+                        "-c",
+                        "import sys; sys.stdout.write('plain\\n\\x1b[31mred\\x1b[0m\\n')",
+                    ],
+                    **kwargs,
+                )
+
+            manager.popen = fake_build  # type: ignore[assignment]
+            with mock.patch.object(runtime, "MAX_BUILD_LOG_BYTES", 8):
+                code, path, truncated, timed_out = manager._run_logged_build(
+                    ["fixed-compose-build"], timeout=3.0
+                )
+            self.assertEqual(code, 0)
+            self.assertFalse(timed_out)
+            self.assertTrue(truncated)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            content = path.read_text(encoding="utf-8")
+            self.assertIn("truncated", content)
+            self.assertNotIn("\x1b", content)
+
+    def test_start_requires_preinstalled_image_before_compose_up(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "verified image identity is missing"
+            ):
+                manager._require_installed_image()
+            manager._ensure_state_dir()
+            manager._write_image_record(IMAGE_ID)
+            manager._run = mock.Mock(  # type: ignore[method-assign]
+                return_value=runtime.subprocess.CompletedProcess(
+                    [], 0, IMAGE_ID + "\n", ""
+                )
+            )
+            self.assertEqual(manager._require_installed_image(), IMAGE_ID)
+            manager._run.return_value = runtime.subprocess.CompletedProcess(
+                [], 0, "sha256:" + "c" * 64 + "\n", ""
+            )
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "changed after"):
+                manager._require_installed_image()
+
+    def test_successful_install_persists_the_immutable_image_id(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._validate_compose = mock.Mock()  # type: ignore[method-assign]
+            manager._run_logged_build = mock.Mock(  # type: ignore[method-assign]
+                return_value=(0, Path(tmp) / "build.log", False, False)
+            )
+            manager._tagged_image_id = mock.Mock(return_value=IMAGE_ID)  # type: ignore[method-assign]
+            result = manager.install()
+            self.assertIn("image built", result)
+            self.assertEqual(manager._read_image_record(), IMAGE_ID)
+            self.assertEqual(manager.image_record_path.stat().st_mode & 0o777, 0o600)
+
+    def test_rebuilt_image_removes_only_the_verified_stopped_container(self) -> None:
+        stale = inspect_container()
+        stale["State"]["Running"] = False  # type: ignore[index]
+        stale["Image"] = "sha256:" + ("c" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._container_id = mock.Mock(  # type: ignore[method-assign]
+                side_effect=(CONTAINER_ID, None)
+            )
+            manager._inspect = mock.Mock(return_value=stale)  # type: ignore[method-assign]
+            manager._compose = mock.Mock(return_value=mock.Mock(returncode=0))  # type: ignore[method-assign]
+            manager._retire_container_for_rebuilt_image(IMAGE_ID)
+        manager._compose.assert_called_once_with(  # type: ignore[attr-defined]
+            "rm", "--force", runtime.SERVICE_NAME
+        )
+
+    def test_rebuilt_image_refuses_a_running_stale_container(self) -> None:
+        stale = inspect_container()
+        stale["Image"] = "sha256:" + ("c" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(return_value=stale)  # type: ignore[method-assign]
+            manager._compose = mock.Mock()  # type: ignore[method-assign]
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "running isolated container"
+            ):
+                manager._retire_container_for_rebuilt_image(IMAGE_ID)
+        manager._compose.assert_not_called()  # type: ignore[attr-defined]
+
+    def test_identity_record_cannot_choose_a_different_process_command(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._ensure_state_dir()
+            manager._write_record(
+                runtime.RuntimeRecord(
+                    CONTAINER_ID,
+                    "desktop-linux",
+                    IMAGE_ID,
+                    2345,
+                    "time",
+                    ("/bin/echo", "arbitrary-process"),
+                )
+            )
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "identity record"):
+                manager._record()
+
+    def test_orphan_broker_scan_accepts_only_exact_argv_and_current_uid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            exact = shlex.join(manager._broker_command(CONTAINER_ID))
+
+            def matching_runner(argv: list[str], **_kwargs: object) -> object:
+                if argv[0] == "/usr/bin/pgrep":
+                    return runtime.subprocess.CompletedProcess(argv, 0, "1234\n", "")
+                return runtime.subprocess.CompletedProcess(
+                    argv, 0, f"{os.getuid()} Mon Dec 8 12:34:56 2026 {exact}\n", ""
+                )
+
+            manager._run = matching_runner  # type: ignore[method-assign]
+            matches = manager._find_exact_brokers(CONTAINER_ID)
+            self.assertEqual(
+                matches,
+                [
+                    (
+                        1234,
+                        "Mon Dec 8 12:34:56 2026",
+                        manager._broker_command(CONTAINER_ID),
+                    )
+                ],
+            )
+
+            wrong = exact.replace(CONTAINER_ID, "b" * 64)
+
+            def wrong_runner(argv: list[str], **_kwargs: object) -> object:
+                if argv[0] == "/usr/bin/pgrep":
+                    return runtime.subprocess.CompletedProcess(argv, 0, "1234\n", "")
+                return runtime.subprocess.CompletedProcess(
+                    argv, 0, f"{os.getuid()} Mon Dec 8 12:34:56 2026 {wrong}\n", ""
+                )
+
+            manager._run = wrong_runner  # type: ignore[method-assign]
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "unexpected arguments"
+            ):
+                manager._find_exact_brokers(CONTAINER_ID)
+
+    def test_gateway_exec_uses_fixed_helper_and_exact_container(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._run = mock.Mock(return_value=mock.Mock(returncode=0))  # type: ignore[method-assign]
+            manager._start_gateway_exec(CONTAINER_ID)
+            argv = manager._run.call_args.args[0]
+            self.assertEqual(
+                argv[-3:], ["python3", runtime.GATEWAY_SUPERVISOR_SCRIPT, "run"]
+            )
+            self.assertIn(CONTAINER_ID, argv)
+            self.assertIn("--detach", argv)
+
+    def test_runtime_preflight_uses_fixed_helper_and_exact_container(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._run = mock.Mock(  # type: ignore[method-assign]
+                return_value=mock.Mock(returncode=0)
+            )
+            manager._runtime_preflight(CONTAINER_ID)
+            argv = manager._run.call_args.args[0]
+        self.assertIn(CONTAINER_ID, argv)
+        self.assertEqual(
+            argv[-2:], [runtime.GATEWAY_SUPERVISOR_SCRIPT, "check-runtime"]
+        )
+
+    def test_chat_prompt_is_passed_on_stdin_not_docker_argv(self) -> None:
+        prompt = "synthetic private prompt that must not appear in argv"
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._gateway_attachable = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(  # type: ignore[method-assign]
+                return_value="/var/lib/zaur/hermes/installs/generation/environments/default/venv/bin/python"
+            )
+            with mock.patch.object(
+                runtime.subprocess,
+                "run",
+                return_value=runtime.subprocess.CompletedProcess([], 0),
+            ) as launch:
+                self.assertEqual(manager.chat(prompt), 0)
+        argv = launch.call_args.args[0]
+        options = launch.call_args.kwargs
+        self.assertNotIn(prompt, argv)
+        self.assertIn("--prompt-stdin", argv)
+        self.assertEqual(options["input"], prompt)
+        self.assertTrue(options["text"])
+        self.assertNotIn("stdin", options)
+
+
+if __name__ == "__main__":
+    unittest.main()

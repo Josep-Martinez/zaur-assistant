@@ -18,7 +18,6 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from gateway.whatsapp_identity import expand_whatsapp_aliases, normalize_whatsapp_identifier
 from hermes_constants import get_default_hermes_root, get_hermes_dir, get_hermes_home
 from utils import atomic_json_write, file_cache_version
 
@@ -82,37 +81,29 @@ def _split_allowlist(raw: str) -> list:
     return [uid.strip() for uid in raw.split(",") if uid.strip()]
 
 
-def _platform_uses_whatsapp_identity(platform: str) -> bool:
-    """True for Baileys WhatsApp and Meta Cloud — same phone/JID identity rules."""
-    return (platform or "").strip().lower() in {"whatsapp", "whatsapp_cloud"}
+def _normalize_user_id(user_id: str) -> str:
+    """Normalize user IDs before persisting / comparing them.
+
+    Pairing identifiers are opaque platform values. Adapters own any display-level normalization;
+    the shared store must not reinterpret one channel's identifier format as another's.
+    """
+    return str(user_id or "").strip()
 
 
-def _normalize_user_id(platform: str, user_id: str) -> str:
-    """Normalize platform-specific user IDs before persisting / comparing them."""
+def _user_id_aliases(user_id: str) -> set[str]:
+    """Exact identity form for auth / allowlist matching."""
     raw_user_id = str(user_id or "").strip()
-    return (normalize_whatsapp_identifier(raw_user_id) or raw_user_id) if _platform_uses_whatsapp_identity(platform) else raw_user_id
+    return {raw_user_id} if raw_user_id else set()
 
 
-def _user_id_aliases(platform: str, user_id: str) -> set[str]:
-    """All known equivalent user IDs for auth / allowlist matching."""
-    raw_user_id = str(user_id or "").strip()
-    if not raw_user_id:
-        return set()
-    aliases = {raw_user_id, _normalize_user_id(platform, raw_user_id)}
-    if _platform_uses_whatsapp_identity(platform):
-        aliases.update(expand_whatsapp_aliases(raw_user_id))
-    aliases.discard("")
-    return aliases
-
-
-def _user_ids_match(platform: str, left: str, right: str) -> bool:
+def _user_ids_match(left: str, right: str) -> bool:
     """True when two user IDs represent the same principal."""
-    left_aliases = _user_id_aliases(platform, left)
-    return bool(left_aliases and left_aliases & _user_id_aliases(platform, right))
+    left_aliases = _user_id_aliases(left)
+    return bool(left_aliases and left_aliases & _user_id_aliases(right))
 
 
-def _matching_ids(platform: str, approved: dict, user_id: str) -> list:
-    return [uid for uid in approved if _user_ids_match(platform, uid, user_id)]
+def _matching_ids(approved: dict, user_id: str) -> list:
+    return [uid for uid in approved if _user_ids_match(uid, user_id)]
 
 
 def _read_allowlist_env(env_var: str) -> str:
@@ -184,7 +175,7 @@ def _adapter_platform_name(adapter) -> str:
 def _purge_allowlist_entries(entries, platform: str, user_id: str):
     """Drop alias-equivalent allowlist entries while preserving ``*``."""
     def keep(entry) -> bool:
-        return str(entry).strip() == "*" or not _user_ids_match(platform, str(entry), str(user_id))
+        return str(entry).strip() == "*" or not _user_ids_match(str(entry), str(user_id))
     if isinstance(entries, str):
         return ",".join(filter(keep, _split_allowlist(entries)))
     if isinstance(entries, (set, frozenset)):
@@ -430,7 +421,7 @@ class PairingStore:
     def is_approved(self, platform: str, user_id: str) -> bool:
         """Check if a user is approved (paired) on a platform."""
         with self._lock:
-            return bool(_matching_ids(platform, self._load_approved(platform), user_id))
+            return bool(_matching_ids(self._load_approved(platform), user_id))
 
     def list_approved(self, platform: str | None = None) -> list:
         """List approved users, optionally filtered by platform."""
@@ -443,8 +434,8 @@ class PairingStore:
     def _approve_user(self, platform: str, user_id: str, user_name: str = "") -> None:
         """Add a user to the approved list. Must be called under self._locked()."""
         approved = self._load_json(self._approved_path(platform))
-        normalized_user_id = _normalize_user_id(platform, user_id)
-        for approved_user_id in _matching_ids(platform, approved, normalized_user_id):
+        normalized_user_id = _normalize_user_id(user_id)
+        for approved_user_id in _matching_ids(approved, normalized_user_id):
             del approved[approved_user_id]
         approved[normalized_user_id] = {"user_name": user_name, "approved_at": time.time()}
         self._save_json(self._approved_path(platform), approved)
@@ -456,7 +447,7 @@ class PairingStore:
         path = self._approved_path(platform)
         with self._locked():
             approved = self._load_json(path)
-            matching_ids = _matching_ids(platform, approved, user_id)
+            matching_ids = _matching_ids(approved, user_id)
             if not matching_ids:
                 return False
             # An unexpired code issued before the revoke would otherwise re-grant access
@@ -467,7 +458,7 @@ class PairingStore:
             pending, readable = _read_pending_strict(pending_path)
             stale = [
                 entry_id for entry_id, entry in pending.items()
-                if isinstance(entry, dict) and _user_ids_match(platform, entry.get("user_id", ""), user_id)
+                if isinstance(entry, dict) and _user_ids_match(entry.get("user_id", ""), user_id)
             ]
             for entry_id in stale:
                 del pending[entry_id]
@@ -510,7 +501,7 @@ class PairingStore:
         """
         with self._locked():
             self._cleanup_expired(platform)
-            normalized_user_id = _normalize_user_id(platform, user_id)
+            normalized_user_id = _normalize_user_id(user_id)
             if self._is_locked_out(platform) or self._is_rate_limited(platform, user_id):
                 return None
             pending = self._load_json(self._pending_path(platform))
@@ -626,13 +617,13 @@ class PairingStore:
         limits = self._limits()
         return any(
             (time.time() - limits.get(f"{platform}:{alias}", 0)) < RATE_LIMIT_SECONDS
-            for alias in _user_id_aliases(platform, user_id)
+            for alias in _user_id_aliases(user_id)
         )
 
     def _record_rate_limit(self, platform: str, user_id: str) -> None:
         limits = self._limits()
         now = time.time()
-        for alias in _user_id_aliases(platform, user_id):
+        for alias in _user_id_aliases(user_id):
             limits[f"{platform}:{alias}"] = now
         self._save_limits(limits)
 
@@ -644,7 +635,7 @@ class PairingStore:
         now = time.time()
         return any(
             isinstance(stamped := stamps.get(f"{platform}:{alias}"), (int, float)) and (now - stamped) < DECLINE_DEDUPE_SECONDS
-            for alias in _user_id_aliases(platform, user_id)
+            for alias in _user_id_aliases(user_id)
         )
 
     def record_decline(self, platform: str, user_id: str) -> None:
@@ -656,7 +647,7 @@ class PairingStore:
                 key: value for key, value in self._load_json(self._decline_stamp_path()).items()
                 if isinstance(value, (int, float)) and (now - value) < DECLINE_DEDUPE_SECONDS
             }
-            for alias in _user_id_aliases(platform, user_id):
+            for alias in _user_id_aliases(user_id):
                 stamps[f"{platform}:{alias}"] = now
             self._save_json(self._decline_stamp_path(), stamps)
 
