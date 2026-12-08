@@ -39,6 +39,7 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             if line.strip() and not line.lstrip().startswith("#")
         ]
         self.assertIn("engine/.venv/", patterns)
+        self.assertIn("engine/website/node_modules/", patterns)
 
         def is_ignored(relative_path: str) -> bool:
             ignored = False
@@ -55,9 +56,17 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             is_ignored("engine/.venv/bin/python"),
             "the local engine virtualenv must be excluded from the Docker context",
         )
+        self.assertTrue(
+            is_ignored("engine/website/node_modules/.bin/docusaurus"),
+            "locally installed website dependencies, including symlinks, must be excluded",
+        )
         self.assertFalse(
             is_ignored("engine/gateway/run.py"),
             "runtime source files must remain in the Docker context",
+        )
+        self.assertFalse(
+            is_ignored("engine/website/package-lock.json"),
+            "the upstream website source and lock must remain available for provenance",
         )
 
     def test_runtime_stage_copies_filtered_install_without_source_tree(self) -> None:
@@ -119,6 +128,8 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "test -f /opt/hermes-agent/zaur-runtime-payload.json",
             "test ! -e /opt/hermes-agent/apps/desktop",
             "test ! -e /opt/hermes-agent/apps/shared",
+            "test ! -e /opt/hermes-agent/plugins/platforms/photon",
+            "test ! -e /opt/hermes-agent/scripts/whatsapp-bridge",
             "test ! -e /opt/hermes-agent/ui-tui",
             "test ! -e /opt/hermes-agent/web",
             "test ! -e /opt/hermes-agent/website",

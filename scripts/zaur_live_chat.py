@@ -75,17 +75,31 @@ def _safe_attach(stdout: str, returncode: int) -> AttachInfo:
         raise ZaurChatError("gateway attach returned invalid JSON") from None
     if not isinstance(payload, dict):
         raise ZaurChatError("gateway attach returned an invalid result")
-    url, ticket, protocol, protocols = (payload.get("url"), payload.get("ticket"),
-                                         payload.get("protocol"), payload.get("protocols"))
-    if (not isinstance(url, str) or not isinstance(ticket, str) or not ticket
-            or protocol != GATEWAY_PROTOCOL or not isinstance(protocols, list)
-            or len(protocols) != 2 or protocols[0] != GATEWAY_PROTOCOL
-            or not isinstance(protocols[1], str)
-            or not protocols[1].startswith(TICKET_PROTOCOL_PREFIX)
-            or protocols[1] != TICKET_PROTOCOL_PREFIX + ticket):
-        raise ZaurChatError("gateway attach returned an invalid ticketed protocol result")
+    url, ticket, protocol, protocols = (
+        payload.get("url"),
+        payload.get("ticket"),
+        payload.get("protocol"),
+        payload.get("protocols"),
+    )
+    if (
+        not isinstance(url, str)
+        or not isinstance(ticket, str)
+        or not ticket
+        or protocol != GATEWAY_PROTOCOL
+        or not isinstance(protocols, list)
+        or len(protocols) != 2
+        or protocols[0] != GATEWAY_PROTOCOL
+        or not isinstance(protocols[1], str)
+        or not protocols[1].startswith(TICKET_PROTOCOL_PREFIX)
+        or protocols[1] != TICKET_PROTOCOL_PREFIX + ticket
+    ):
+        raise ZaurChatError(
+            "gateway attach returned an invalid ticketed protocol result"
+        )
     _validate_local_ws_url(url)
-    return AttachInfo(url=url, ticket=ticket, protocols=tuple(protocols), protocol=protocol)
+    return AttachInfo(
+        url=url, ticket=ticket, protocols=tuple(protocols), protocol=protocol
+    )
 
 
 def _validate_local_ws_url(url: str) -> None:
@@ -94,33 +108,59 @@ def _validate_local_ws_url(url: str) -> None:
         port = parts.port
     except ValueError:
         raise ZaurChatError("gateway URL is invalid") from None
-    if (parts.scheme != "ws" or parts.hostname != "127.0.0.1" or port is None
-            or not 1 <= port <= 65535 or parts.username is not None or parts.password is not None
-            or parts.path != "/api/ws" or parts.query or parts.fragment):
+    if (
+        parts.scheme != "ws"
+        or parts.hostname != "127.0.0.1"
+        or port is None
+        or not 1 <= port <= 65535
+        or parts.username is not None
+        or parts.password is not None
+        or parts.path != "/api/ws"
+        or parts.query
+        or parts.fragment
+    ):
         raise ZaurChatError("gateway must use the ticketed WebSocket on 127.0.0.1")
 
 
 def _validate_local_inference_config(env: Mapping[str, str]) -> str:
     model = env.get("ZAUR_MODEL_NAME", "").strip()
     if not model or len(model) > 160:
-        raise ZaurChatError("ZAUR_MODEL_NAME must name the model selected in central ZAUR configuration")
+        raise ZaurChatError(
+            "ZAUR_MODEL_NAME must name the model selected in central ZAUR configuration"
+        )
     endpoint = env.get("ZAUR_LLM_BASE_URL", "").strip()
     try:
         parts = urlsplit(endpoint)
         port = parts.port
     except ValueError:
         raise ZaurChatError("ZAUR_LLM_BASE_URL is invalid") from None
-    if (parts.scheme != "http" or parts.hostname != "127.0.0.1" or port != 11434
-            or parts.username is not None or parts.password is not None or parts.path != "/v1"
-            or parts.query or parts.fragment):
-        raise ZaurChatError("ZAUR_LLM_BASE_URL must be the local Ollama endpoint on 127.0.0.1:11434/v1")
+    if (
+        parts.scheme != "http"
+        or parts.hostname != "127.0.0.1"
+        or port != 11434
+        or parts.username is not None
+        or parts.password is not None
+        or parts.path != "/v1"
+        or parts.query
+        or parts.fragment
+    ):
+        raise ZaurChatError(
+            "ZAUR_LLM_BASE_URL must be the local Ollama endpoint on 127.0.0.1:11434/v1"
+        )
     return model
 
 
 def _validate_attach_info(attach: AttachInfo) -> None:
-    if (attach.protocol != GATEWAY_PROTOCOL or not isinstance(attach.ticket, str) or not attach.ticket
-            or attach.protocols != (GATEWAY_PROTOCOL, TICKET_PROTOCOL_PREFIX + attach.ticket)):
-        raise ZaurChatError("gateway attach returned an invalid ticketed protocol result")
+    if (
+        attach.protocol != GATEWAY_PROTOCOL
+        or not isinstance(attach.ticket, str)
+        or not attach.ticket
+        or attach.protocols
+        != (GATEWAY_PROTOCOL, TICKET_PROTOCOL_PREFIX + attach.ticket)
+    ):
+        raise ZaurChatError(
+            "gateway attach returned an invalid ticketed protocol result"
+        )
     _validate_local_ws_url(attach.url)
 
 
@@ -134,18 +174,34 @@ def _validate_resume_snapshot(snapshot: Mapping[str, Any]) -> None:
     if "running" in snapshot and type(snapshot["running"]) is not bool:
         raise ZaurChatError("gateway returned an invalid session running state")
     if snapshot.get("running") is True:
-        raise ZaurChatError("stored session has unresolved work or approval; review session history before retrying")
+        raise ZaurChatError(
+            "stored session has unresolved work or approval; review session history before retrying"
+        )
 
     unresolved_fields = (
-        "pending", "prompts", "inflight", "queued", "pending_approval", "open_requests",
-        "pending_connection", "auto_continue",
+        "pending",
+        "prompts",
+        "inflight",
+        "queued",
+        "pending_approval",
+        "open_requests",
+        "pending_connection",
+        "auto_continue",
     )
-    if any(snapshot.get(field) not in (None, False, [], {}) for field in unresolved_fields):
-        raise ZaurChatError("stored session has unresolved work or approval; review session history before retrying")
+    if any(
+        snapshot.get(field) not in (None, False, [], {}) for field in unresolved_fields
+    ):
+        raise ZaurChatError(
+            "stored session has unresolved work or approval; review session history before retrying"
+        )
 
     messages = snapshot.get("messages")
     count = snapshot.get("message_count")
-    if (not isinstance(messages, list) or type(count) is not int or count < len(messages)):
+    if (
+        not isinstance(messages, list)
+        or type(count) is not int
+        or count < len(messages)
+    ):
         raise ZaurChatError("gateway returned an invalid resumed session transcript")
 
 
@@ -155,15 +211,34 @@ def _run_attach(timeout_seconds: float = START_TIMEOUT_SECONDS) -> AttachInfo:
     if not configured:
         raise ZaurChatError("set ZAUR_HERMES_BIN to the pinned ZAUR Hermes launcher")
     executable_path = Path(configured).expanduser()
-    if not executable_path.is_absolute() or not executable_path.is_file() or not os.access(executable_path, os.X_OK):
-        raise ZaurChatError("ZAUR_HERMES_BIN must identify an executable pinned Hermes launcher")
+    if (
+        not executable_path.is_absolute()
+        or not executable_path.is_file()
+        or not os.access(executable_path, os.X_OK)
+    ):
+        raise ZaurChatError(
+            "ZAUR_HERMES_BIN must identify an executable pinned Hermes launcher"
+        )
     executable = str(executable_path)
     # Never auto-start through this client: the gateway must be started by the operator's
     # confined launcher so a missing owner cannot silently fall back to an unconfined process.
-    argv = [executable, "gateway", "attach", "--json", "--timeout", str(timeout_seconds)]
+    argv = [
+        executable,
+        "gateway",
+        "attach",
+        "--json",
+        "--timeout",
+        str(timeout_seconds),
+    ]
     try:
-        completed = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_seconds + 10,
-                                   check=False, shell=False)
+        completed = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds + 10,
+            check=False,
+            shell=False,
+        )
     except subprocess.TimeoutExpired:
         raise ZaurChatError("gateway attach timed out") from None
     except OSError:
@@ -178,15 +253,27 @@ def _run_attach(timeout_seconds: float = START_TIMEOUT_SECONDS) -> AttachInfo:
         if isinstance(verdict, dict):
             state = verdict.get("state")
             reason = verdict.get("reason_code")
-            safe_state = state if isinstance(state, str) and re.fullmatch(r"[a-z_]{1,32}", state) else None
-            safe_reason = reason if isinstance(reason, str) and re.fullmatch(r"[a-z_]{1,64}", reason) else None
+            safe_state = (
+                state
+                if isinstance(state, str) and re.fullmatch(r"[a-z_]{1,32}", state)
+                else None
+            )
+            safe_reason = (
+                reason
+                if isinstance(reason, str) and re.fullmatch(r"[a-z_]{1,64}", reason)
+                else None
+            )
             detail = "; ".join(part for part in (safe_state, safe_reason) if part)
         else:
             # Exception class only: tracebacks can contain profile paths, local values, or tickets.
-            match = re.search(r"\b([A-Za-z][A-Za-z0-9_]*(?:Error|Exception))(?::|$)", completed.stderr)
+            match = re.search(
+                r"\b([A-Za-z][A-Za-z0-9_]*(?:Error|Exception))(?::|$)", completed.stderr
+            )
             detail = match.group(1) if match else "process error"
         suffix = f"; {detail}" if detail else ""
-        raise ZaurChatError(f"gateway attach failed (exit {completed.returncode}{suffix})")
+        raise ZaurChatError(
+            f"gateway attach failed (exit {completed.returncode}{suffix})"
+        )
     return _safe_attach(completed.stdout, completed.returncode)
 
 
@@ -198,12 +285,20 @@ async def _connect_websocket(attach: AttachInfo) -> AsyncGenerator[WebSocketLike
         from websockets import Subprotocol
         from websockets.asyncio.client import connect
     except ImportError:
-        raise ZaurChatError("the pinned Hermes environment does not provide websockets") from None
+        raise ZaurChatError(
+            "the pinned Hermes environment does not provide websockets"
+        ) from None
     yielded = False
     try:
-        async with connect(attach.url, subprotocols=cast(list[Subprotocol], list(attach.protocols)), origin=None,
-                           open_timeout=10, close_timeout=2, max_size=MAX_FRAME_BYTES,
-                           proxy=None) as websocket:
+        async with connect(
+            attach.url,
+            subprotocols=cast(list[Subprotocol], list(attach.protocols)),
+            origin=None,
+            open_timeout=10,
+            close_timeout=2,
+            max_size=MAX_FRAME_BYTES,
+            proxy=None,
+        ) as websocket:
             if websocket.subprotocol != GATEWAY_PROTOCOL:
                 raise ZaurChatError("gateway selected an unexpected WebSocket protocol")
             yielded = True
@@ -215,7 +310,10 @@ async def _connect_websocket(attach: AttachInfo) -> AsyncGenerator[WebSocketLike
         if yielded:
             raise
         frames = traceback.extract_tb(exc.__traceback__)[-3:]
-        where = ",".join(f"{frame.name}@{Path(frame.filename).name}:{frame.lineno}" for frame in frames)
+        where = ",".join(
+            f"{frame.name}@{Path(frame.filename).name}:{frame.lineno}"
+            for frame in frames
+        )
         location = f" at {where}" if where else ""
         raise ZaurChatError(
             f"could not connect to the local ZAUR gateway ({type(exc).__name__}{location})"
@@ -225,7 +323,9 @@ async def _connect_websocket(attach: AttachInfo) -> AsyncGenerator[WebSocketLike
 class GatewayRpc:
     """Sequential canonical JSON-RPC client with bounded event buffering."""
 
-    def __init__(self, websocket: WebSocketLike, timeout_seconds: float = RPC_TIMEOUT_SECONDS):
+    def __init__(
+        self, websocket: WebSocketLike, timeout_seconds: float = RPC_TIMEOUT_SECONDS
+    ):
         self._ws = websocket
         self._timeout = timeout_seconds
         self._next_id = 0
@@ -236,7 +336,9 @@ class GatewayRpc:
 
     async def receive(self, timeout_seconds: float | None = None) -> dict[str, Any]:
         try:
-            raw = await asyncio.wait_for(self._ws.recv(), timeout=timeout_seconds or self._timeout)
+            raw = await asyncio.wait_for(
+                self._ws.recv(), timeout=timeout_seconds or self._timeout
+            )
         except asyncio.TimeoutError:
             raise ZaurChatError("gateway response timed out") from None
         except Exception:
@@ -248,7 +350,10 @@ class GatewayRpc:
                 raw = raw.decode("utf-8")
             except UnicodeDecodeError:
                 raise ZaurChatError("gateway returned an invalid frame") from None
-        if not isinstance(raw, str) or len(raw.encode("utf-8", errors="replace")) > MAX_FRAME_BYTES:
+        if (
+            not isinstance(raw, str)
+            or len(raw.encode("utf-8", errors="replace")) > MAX_FRAME_BYTES
+        ):
             raise ZaurChatError("gateway frame exceeded the client limit")
         try:
             frame = json.loads(raw)
@@ -261,22 +366,41 @@ class GatewayRpc:
     async def ready(self) -> None:
         frame = await self.receive()
         params = frame.get("params")
-        if (frame.get("method") != "event" or not isinstance(params, dict)
-                or params.get("type") != "gateway.ready"):
+        if (
+            frame.get("method") != "event"
+            or not isinstance(params, dict)
+            or params.get("type") != "gateway.ready"
+        ):
             raise ZaurChatError("gateway did not send its ready event first")
         payload = params.get("payload")
-        if not isinstance(payload, dict) or payload.get("session_authority") is not True:
+        if (
+            not isinstance(payload, dict)
+            or payload.get("session_authority") is not True
+        ):
             raise ZaurChatError("gateway does not expose canonical session authority")
 
-    async def call(self, method: str, params: Mapping[str, Any],
-                   timeout_seconds: float | None = None) -> dict[str, Any]:
+    async def call(
+        self,
+        method: str,
+        params: Mapping[str, Any],
+        timeout_seconds: float | None = None,
+    ) -> dict[str, Any]:
         self._next_id += 1
         request_id = self._next_id
-        frame = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": dict(params)}
+        frame = {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": method,
+            "params": dict(params),
+        }
         try:
-            await self._ws.send(json.dumps(frame, ensure_ascii=False, separators=(",", ":")))
+            await self._ws.send(
+                json.dumps(frame, ensure_ascii=False, separators=(",", ":"))
+            )
         except Exception:
-            raise ZaurChatError("could not send a request to the local gateway") from None
+            raise ZaurChatError(
+                "could not send a request to the local gateway"
+            ) from None
         deadline = timeout_seconds or self._timeout
         try:
             async with asyncio.timeout(deadline):
@@ -287,7 +411,9 @@ class GatewayRpc:
                             raise ZaurChatError(f"gateway refused {method}")
                         result = incoming.get("result")
                         if not isinstance(result, dict):
-                            raise ZaurChatError("gateway returned an invalid RPC result")
+                            raise ZaurChatError(
+                                "gateway returned an invalid RPC result"
+                            )
                         return result
                     if incoming.get("method") == "event":
                         self._keep_event(incoming)
@@ -296,7 +422,9 @@ class GatewayRpc:
 
     def _keep_event(self, frame: dict[str, Any]) -> None:
         params = frame.get("params")
-        if not isinstance(params, dict) or not isinstance(params.get("session_id"), str):
+        if not isinstance(params, dict) or not isinstance(
+            params.get("session_id"), str
+        ):
             return
         if self.session_id is None:
             if len(self._pre_session_events) >= MAX_EVENT_BACKLOG:
@@ -330,7 +458,9 @@ class GatewayRpc:
 
     def raise_if_replay_gap(self) -> None:
         if self._replay_gap:
-            raise ReplayGapError("gateway event replay gap detected; review session history before retrying")
+            raise ReplayGapError(
+                "gateway event replay gap detected; review session history before retrying"
+            )
 
     async def next_session_event(
         self, timeout_seconds: float, admission_id: str
@@ -344,20 +474,31 @@ class GatewayRpc:
                 if frame.get("method") != "event":
                     continue
                 params = frame.get("params")
-                if not isinstance(params, dict) or params.get("session_id") != self.session_id:
+                if (
+                    not isinstance(params, dict)
+                    or params.get("session_id") != self.session_id
+                ):
                     continue
                 if params.get("type") == "session.replay_gap":
                     self._replay_gap = True
                     self.raise_if_replay_gap()
-                if (params.get("admission_id") != admission_id
-                        or not isinstance(params.get("type"), str)
-                        or not isinstance(params.get("payload"), dict)):
+                if (
+                    params.get("admission_id") != admission_id
+                    or not isinstance(params.get("type"), str)
+                    or not isinstance(params.get("payload"), dict)
+                ):
                     continue
                 return params["type"], params["payload"]
 
 
 class LiveSession:
-    def __init__(self, rpc: GatewayRpc, runtime_session_id: str, session_key: str, expected_model: str):
+    def __init__(
+        self,
+        rpc: GatewayRpc,
+        runtime_session_id: str,
+        session_key: str,
+        expected_model: str,
+    ):
         self._rpc = rpc
         self.runtime_session_id = runtime_session_id
         self.session_key = session_key
@@ -366,27 +507,48 @@ class LiveSession:
     async def _verify_local_route(self) -> None:
         stats = await self.stats()
         self._rpc.raise_if_replay_gap()
-        if (stats.get("model") != self._expected_model or stats.get("provider") != EXPECTED_PROVIDER
-                or stats.get("fallback_model") is not None):
-            raise ZaurChatError("completed inference did not report the configured local model without fallback")
+        if (
+            stats.get("model") != self._expected_model
+            or stats.get("provider") != EXPECTED_PROVIDER
+            or stats.get("fallback_model") is not None
+        ):
+            raise ZaurChatError(
+                "completed inference did not report the configured local model without fallback"
+            )
 
     async def history(self) -> dict[str, Any]:
         """Read the durable display transcript through the session authority."""
-        return await self._rpc.call("session.history", {"session_id": self.runtime_session_id})
+        return await self._rpc.call(
+            "session.history", {"session_id": self.runtime_session_id}
+        )
 
     async def stats(self) -> dict[str, Any]:
         """Read effective model/provider and token counters through the session authority."""
-        return await self._rpc.call("session.stats", {"session_id": self.runtime_session_id})
+        return await self._rpc.call(
+            "session.stats", {"session_id": self.runtime_session_id}
+        )
 
-    async def submit(self, text: str, on_delta: Callable[[str], None] | None = None,
-                     turn_timeout: float = TURN_TIMEOUT_SECONDS) -> Any:
-        if not isinstance(text, str) or not text.strip() or len(text) > MAX_PROMPT_CHARS:
+    async def submit(
+        self,
+        text: str,
+        on_delta: Callable[[str], None] | None = None,
+        turn_timeout: float = TURN_TIMEOUT_SECONDS,
+    ) -> Any:
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or len(text) > MAX_PROMPT_CHARS
+        ):
             raise ZaurChatError("prompt must contain 1 to 20000 characters")
-        receipt = await self._rpc.call("prompt.submit", {
-            "session_id": self.runtime_session_id,
-            "input_id": str(uuid.uuid4()),
-            "text": text,
-        }, timeout_seconds=RPC_TIMEOUT_SECONDS)
+        receipt = await self._rpc.call(
+            "prompt.submit",
+            {
+                "session_id": self.runtime_session_id,
+                "input_id": str(uuid.uuid4()),
+                "text": text,
+            },
+            timeout_seconds=RPC_TIMEOUT_SECONDS,
+        )
         admission_id = receipt.get("admission_id")
         if not isinstance(admission_id, str) or not admission_id:
             raise ZaurChatError("gateway returned an invalid admission receipt")
@@ -396,20 +558,29 @@ class LiveSession:
             self._rpc.raise_if_replay_gap()
             async with asyncio.timeout(turn_timeout):
                 while True:
-                    event_type, payload = await self._rpc.next_session_event(turn_timeout, admission_id)
+                    event_type, payload = await self._rpc.next_session_event(
+                        turn_timeout, admission_id
+                    )
                     if event_type == "message.delta":
                         delta = payload.get("text")
                         if isinstance(delta, str):
                             response_chars += len(delta)
                             if response_chars > MAX_RESPONSE_CHARS:
                                 await self._cancel_admission(admission_id)
-                                raise ZaurChatError("ZAUR response exceeded the client output limit")
+                                raise ZaurChatError(
+                                    "ZAUR response exceeded the client output limit"
+                                )
                             parts.append(delta)
                             if on_delta is not None:
                                 on_delta(delta)
                     elif event_type == "message.complete":
-                        if payload.get("status") not in (None, "complete") or payload.get("error"):
-                            raise ZaurChatError("ZAUR inference turn failed; see sanitized runtime logs")
+                        if payload.get("status") not in (
+                            None,
+                            "complete",
+                        ) or payload.get("error"):
+                            raise ZaurChatError(
+                                "ZAUR inference turn failed; see sanitized runtime logs"
+                            )
                         final_text = payload.get("text")
                         await self._verify_local_route()
                         if final_text is not None:
@@ -420,25 +591,37 @@ class LiveSession:
             raise
         except asyncio.TimeoutError:
             cancelled = await self._cancel_admission(admission_id)
-            suffix = "; cancellation acknowledged" if cancelled else "; cancellation not confirmed"
+            suffix = (
+                "; cancellation acknowledged"
+                if cancelled
+                else "; cancellation not confirmed"
+            )
             raise ZaurChatError(f"ZAUR inference turn timed out{suffix}") from None
         except asyncio.CancelledError:
             try:
-                await asyncio.wait_for(asyncio.shield(self._cancel_admission(admission_id)), timeout=5)
+                await asyncio.wait_for(
+                    asyncio.shield(self._cancel_admission(admission_id)), timeout=5
+                )
             except (asyncio.TimeoutError, ZaurChatError):
                 pass
             raise
 
     async def _cancel_admission(self, admission_id: str) -> bool:
         try:
-            result = await self._rpc.call("prompt.cancel", {
-                "session_id": self.runtime_session_id,
-                "admission_id": admission_id,
-            }, timeout_seconds=5)
+            result = await self._rpc.call(
+                "prompt.cancel",
+                {
+                    "session_id": self.runtime_session_id,
+                    "admission_id": admission_id,
+                },
+                timeout_seconds=5,
+            )
         except ZaurChatError:
             # Cancellation is best-effort; retain the original timeout/cancel result.
             return False
-        return result.get("status") == "terminal" and result.get("outcome") == "cancelled"
+        return (
+            result.get("status") == "terminal" and result.get("outcome") == "cancelled"
+        )
 
 
 @asynccontextmanager
@@ -453,7 +636,9 @@ async def open_live_session(
     """Start/attach and create a locked chat session after the required live opt-in."""
     selected_env = os.environ if env is None else env
     if selected_env.get("ZAUR_LIVE_OLLAMA") != "1":
-        raise ZaurChatError("live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly")
+        raise ZaurChatError(
+            "live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly"
+        )
     configured_model = _validate_local_inference_config(selected_env)
     attach = attach_fn(timeout_seconds)
     _validate_attach_info(attach)
@@ -467,50 +652,98 @@ async def open_live_session(
             rpc = GatewayRpc(websocket)
             await rpc.ready()
             stage = "runtime-description"
-            description = await rpc.call("runtime.describe", {}, timeout_seconds=RPC_TIMEOUT_SECONDS)
+            description = await rpc.call(
+                "runtime.describe", {}, timeout_seconds=RPC_TIMEOUT_SECONDS
+            )
             create_contract = description.get("session_create")
-            parameters = create_contract.get("parameters") if isinstance(create_contract, dict) else None
-            if not isinstance(parameters, list) or not {"request_id", "source"}.issubset(parameters):
-                raise ZaurChatError("gateway does not expose the locked canonical session contract")
+            parameters = (
+                create_contract.get("parameters")
+                if isinstance(create_contract, dict)
+                else None
+            )
+            if not isinstance(parameters, list) or not {
+                "request_id",
+                "source",
+            }.issubset(parameters):
+                raise ZaurChatError(
+                    "gateway does not expose the locked canonical session contract"
+                )
             stage = "gateway-ping"
             await rpc.call("ping", {}, timeout_seconds=RPC_TIMEOUT_SECONDS)
-            stage = "session-resume" if resume_session_key is not None else "session-create"
+            stage = (
+                "session-resume" if resume_session_key is not None else "session-create"
+            )
             if resume_session_key is not None:
                 if not resume_session_key.strip() or len(resume_session_key) > 256:
                     raise ZaurChatError("stored ZAUR session key is invalid")
-                snapshot = await rpc.call("session.resume", {"session_id": resume_session_key.strip()},
-                                          timeout_seconds=timeout_seconds)
+                snapshot = await rpc.call(
+                    "session.resume",
+                    {"session_id": resume_session_key.strip()},
+                    timeout_seconds=timeout_seconds,
+                )
                 _validate_resume_snapshot(snapshot)
             else:
-                snapshot = await rpc.call("session.create", {
-                    "request_id": str(uuid.uuid4()),
-                    "source": "cli",
-                }, timeout_seconds=timeout_seconds)
+                snapshot = await rpc.call(
+                    "session.create",
+                    {
+                        "request_id": str(uuid.uuid4()),
+                        "source": "cli",
+                    },
+                    timeout_seconds=timeout_seconds,
+                )
             info = snapshot.get("info")
             runtime_session_id = snapshot.get("session_id")
             session_key = snapshot.get("stored_session_id")
-            if (not isinstance(runtime_session_id, str) or not runtime_session_id
-                    or not isinstance(session_key, str) or not session_key or not isinstance(info, dict)):
+            if (
+                not isinstance(runtime_session_id, str)
+                or not runtime_session_id
+                or not isinstance(session_key, str)
+                or not session_key
+                or not isinstance(info, dict)
+            ):
                 raise ZaurChatError("gateway returned an invalid session snapshot")
-            if info.get("model") != configured_model or info.get("provider") != EXPECTED_PROVIDER:
-                raise ZaurChatError("session route does not match ZAUR_MODEL_NAME via the local custom provider")
-            if (info.get("yolo") is not False or info.get("tools") != {}
-                    or info.get("mcp_servers") != []):
-                raise ZaurChatError("effective session yolo/tools/MCP state does not match ZAUR locked-v1 policy")
+            if (
+                info.get("model") != configured_model
+                or info.get("provider") != EXPECTED_PROVIDER
+            ):
+                raise ZaurChatError(
+                    "session route does not match ZAUR_MODEL_NAME via the local custom provider"
+                )
+            if (
+                info.get("yolo") is not False
+                or info.get("tools") != {}
+                or info.get("mcp_servers") != []
+            ):
+                raise ZaurChatError(
+                    "effective session yolo/tools/MCP state does not match ZAUR locked-v1 policy"
+                )
             rpc.bind_session_id(runtime_session_id)
             stage = "session-policy-verification"
-            stats = await rpc.call("session.stats", {"session_id": runtime_session_id},
-                                   timeout_seconds=RPC_TIMEOUT_SECONDS)
+            stats = await rpc.call(
+                "session.stats",
+                {"session_id": runtime_session_id},
+                timeout_seconds=RPC_TIMEOUT_SECONDS,
+            )
             rpc.raise_if_replay_gap()
             if stats.get("fallback_model") is not None:
-                raise ZaurChatError("session stats report a fallback model before inference")
+                raise ZaurChatError(
+                    "session stats report a fallback model before inference"
+                )
             stage = "tool-schema-verification"
-            tool_schemas = await rpc.call("tools.show", {"session_id": runtime_session_id},
-                                          timeout_seconds=RPC_TIMEOUT_SECONDS)
+            tool_schemas = await rpc.call(
+                "tools.show",
+                {"session_id": runtime_session_id},
+                timeout_seconds=RPC_TIMEOUT_SECONDS,
+            )
             rpc.raise_if_replay_gap()
-            if (type(tool_schemas.get("total")) is not int or tool_schemas["total"] != 0
-                    or tool_schemas.get("sections") != []):
-                raise ZaurChatError("effective tool schemas are enabled under locked-v1 policy")
+            if (
+                type(tool_schemas.get("total")) is not int
+                or tool_schemas["total"] != 0
+                or tool_schemas.get("sections") != []
+            ):
+                raise ZaurChatError(
+                    "effective tool schemas are enabled under locked-v1 policy"
+                )
             yielded = True
             yield LiveSession(rpc, runtime_session_id, session_key, configured_model)
     except ZaurChatError:
@@ -521,7 +754,8 @@ async def open_live_session(
             raise
         frames = traceback.extract_tb(exc.__traceback__)[-4:]
         where = ",".join(
-            f"{frame.name}@{Path(frame.filename).name}:{frame.lineno}" for frame in frames
+            f"{frame.name}@{Path(frame.filename).name}:{frame.lineno}"
+            for frame in frames
         )
         location = f" at {where}" if where else ""
         raise ZaurChatError(
@@ -530,17 +764,33 @@ async def open_live_session(
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Temporary local ZAUR-to-Hermes chat client")
+    parser = argparse.ArgumentParser(
+        description="Temporary local ZAUR-to-Hermes chat client"
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prompt", help="send one prompt through ZAUR Engine")
-    mode.add_argument("--interactive", action="store_true", help="keep one session for multiple turns")
-    parser.add_argument("--resume-session", help="resume an existing stored ZAUR session key")
-    parser.add_argument("--show-session-key", action="store_true",
-                        help="print the persistent session key to stderr for explicit reuse")
-    parser.add_argument("--timeout", type=float, default=TURN_TIMEOUT_SECONDS,
-                        help="per-turn timeout in seconds (1..1800)")
-    parser.add_argument("--metrics-json", action="store_true",
-                        help="print per-turn timing and token counters to stderr without prompt text")
+    mode.add_argument(
+        "--interactive", action="store_true", help="keep one session for multiple turns"
+    )
+    parser.add_argument(
+        "--resume-session", help="resume an existing stored ZAUR session key"
+    )
+    parser.add_argument(
+        "--show-session-key",
+        action="store_true",
+        help="print the persistent session key to stderr for explicit reuse",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=TURN_TIMEOUT_SECONDS,
+        help="per-turn timeout in seconds (1..1800)",
+    )
+    parser.add_argument(
+        "--metrics-json",
+        action="store_true",
+        help="print per-turn timing and token counters to stderr without prompt text",
+    )
     return parser.parse_args(argv)
 
 
@@ -548,10 +798,15 @@ async def _main_async(args: argparse.Namespace) -> int:
     if not 1 <= args.timeout <= 1800:
         raise ZaurChatError("timeout must be between 1 and 1800 seconds")
     if not os.environ.get("ZAUR_LIVE_OLLAMA") == "1":
-        raise ZaurChatError("live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly")
-    async with open_live_session(timeout_seconds=min(START_TIMEOUT_SECONDS, args.timeout),
-                                 resume_session_key=args.resume_session) as session:
+        raise ZaurChatError(
+            "live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly"
+        )
+    async with open_live_session(
+        timeout_seconds=min(START_TIMEOUT_SECONDS, args.timeout),
+        resume_session_key=args.resume_session,
+    ) as session:
         _announce_session_key(session, args.show_session_key)
+
         async def run_prompt(prompt: str) -> tuple[Any, list[str]]:
             before = await session.stats() if args.metrics_json else {}
             started = time.perf_counter()
@@ -565,23 +820,33 @@ async def _main_async(args: argparse.Namespace) -> int:
                 streamed.append(chunk)
                 print(chunk, end="", flush=True)
 
-            answer = await session.submit(prompt, on_delta=show_delta, turn_timeout=args.timeout)
+            answer = await session.submit(
+                prompt, on_delta=show_delta, turn_timeout=args.timeout
+            )
             if args.metrics_json:
                 after = await session.stats()
                 metrics: dict[str, Any] = {
-                    "first_text_delta_seconds": round(first_delta, 4) if first_delta is not None else None,
+                    "first_text_delta_seconds": round(first_delta, 4)
+                    if first_delta is not None
+                    else None,
                     "turn_with_stats_seconds": round(time.perf_counter() - started, 4),
                     "model": after.get("model"),
                     "provider": after.get("provider"),
                     "fallback_model": after.get("fallback_model"),
                     "input_tokens_delta": _numeric_delta(before, after, "input_tokens"),
-                    "output_tokens_delta": _numeric_delta(before, after, "output_tokens"),
+                    "output_tokens_delta": _numeric_delta(
+                        before, after, "output_tokens"
+                    ),
                     "session_avg_latency_seconds": after.get("avg_latency_s"),
                     "session_tokens_per_second": after.get("tokens_per_s"),
                     "model_metadata_context_length": after.get("context_length"),
                 }
-                print("zaur-metrics " + json.dumps(metrics, ensure_ascii=False, separators=(",", ":")),
-                      file=sys.stderr, flush=True)
+                print(
+                    "zaur-metrics "
+                    + json.dumps(metrics, ensure_ascii=False, separators=(",", ":")),
+                    file=sys.stderr,
+                    flush=True,
+                )
             return answer, streamed
 
         if args.interactive:
@@ -611,7 +876,11 @@ async def _main_async(args: argparse.Namespace) -> int:
 def _announce_session_key(session: LiveSession, show: bool, *, stream=None) -> None:
     """Expose the durable resume key only when the caller explicitly requests it."""
     if show:
-        print(f"zaur-session-key {session.session_key}", file=stream or sys.stderr, flush=True)
+        print(
+            f"zaur-session-key {session.session_key}",
+            file=stream or sys.stderr,
+            flush=True,
+        )
 
 
 def _format_answer(answer: Any) -> str:
@@ -622,7 +891,9 @@ def _format_answer(answer: Any) -> str:
     return json.dumps(answer, ensure_ascii=False, separators=(",", ":"))
 
 
-def _numeric_delta(before: Mapping[str, Any], after: Mapping[str, Any], key: str) -> int | None:
+def _numeric_delta(
+    before: Mapping[str, Any], after: Mapping[str, Any], key: str
+) -> int | None:
     start, end = before.get(key), after.get(key)
     if type(start) is int and type(end) is int:
         return max(0, end - start)

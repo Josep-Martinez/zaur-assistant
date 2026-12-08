@@ -65,12 +65,16 @@ def _read_ollama_json(connection: HTTPConnection, path: str) -> Mapping[str, Any
         connection.request("GET", path, headers={"Accept": "application/json"})
         response = connection.getresponse()
         if response.status != 200:
-            raise RuntimeCheckError(f"Ollama returned HTTP {response.status} for {path}")
+            raise RuntimeCheckError(
+                f"Ollama returned HTTP {response.status} for {path}"
+            )
         payload = response.read(MAX_RESPONSE_BYTES + 1)
     except RuntimeCheckError:
         raise
     except (OSError, TimeoutError) as error:
-        raise RuntimeCheckError(f"Ollama loopback request failed ({type(error).__name__})") from None
+        raise RuntimeCheckError(
+            f"Ollama loopback request failed ({type(error).__name__})"
+        ) from None
     if len(payload) > MAX_RESPONSE_BYTES:
         raise RuntimeCheckError("Ollama health response exceeded 1 MiB")
     try:
@@ -107,7 +111,9 @@ def check_ollama(
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise RuntimeCheckError(f"could not inspect the Ollama listener ({type(error).__name__})") from None
+        raise RuntimeCheckError(
+            f"could not inspect the Ollama listener ({type(error).__name__})"
+        ) from None
     listeners = parse_lsof_listeners(result.stdout)
     validate_loopback_listeners(listeners)
     if result.returncode not in (0, 1):
@@ -125,8 +131,12 @@ def check_ollama(
         raise RuntimeCheckError("Ollama version response is missing its version")
     if not isinstance(models, list):
         raise RuntimeCheckError("Ollama tags response is missing its model list")
-    if not any(isinstance(row, dict) and row.get("name") == REQUIRED_MODEL for row in models):
-        raise RuntimeCheckError(f"required local model is not installed: {REQUIRED_MODEL}")
+    if not any(
+        isinstance(row, dict) and row.get("name") == REQUIRED_MODEL for row in models
+    ):
+        raise RuntimeCheckError(
+            f"required local model is not installed: {REQUIRED_MODEL}"
+        )
     return {
         "version": server_version,
         "model": REQUIRED_MODEL,
@@ -135,14 +145,18 @@ def check_ollama(
     }
 
 
-async def _probe_gateway(client_path: Path, env: Mapping[str, str]) -> Mapping[str, str]:
+async def _probe_gateway(
+    client_path: Path, env: Mapping[str, str]
+) -> Mapping[str, str]:
     client_directory = str(client_path.parent)
     if client_directory not in sys.path:
         sys.path.insert(0, client_directory)
     try:
         client = importlib.import_module("zaur_live_chat")
     except (ImportError, OSError):
-        raise RuntimeCheckError("could not load the pinned ZAUR live chat client") from None
+        raise RuntimeCheckError(
+            "could not load the pinned ZAUR live chat client"
+        ) from None
 
     try:
         async with client.open_live_session(env=env, timeout_seconds=30) as session:
@@ -160,17 +174,25 @@ async def _probe_gateway(client_path: Path, env: Mapping[str, str]) -> Mapping[s
         raise RuntimeCheckError(str(error)) from None
 
 
-def check_runtime(client_path: Path, *, env: Mapping[str, str] | None = None) -> Mapping[str, str]:
+def check_runtime(
+    client_path: Path, *, env: Mapping[str, str] | None = None
+) -> Mapping[str, str]:
     selected = os.environ if env is None else env
     if selected.get("ZAUR_LIVE_OLLAMA") != "1":
-        raise RuntimeCheckError("runtime health requires the explicit ZAUR local-inference gate")
+        raise RuntimeCheckError(
+            "runtime health requires the explicit ZAUR local-inference gate"
+        )
     if selected.get("ZAUR_MODEL_NAME") != REQUIRED_MODEL:
         raise RuntimeCheckError(f"ZAUR_MODEL_NAME must be {REQUIRED_MODEL}")
     if selected.get("ZAUR_LLM_BASE_URL") != "http://127.0.0.1:11434/v1":
-        raise RuntimeCheckError("ZAUR_LLM_BASE_URL must use local Ollama on 127.0.0.1:11434")
+        raise RuntimeCheckError(
+            "ZAUR_LLM_BASE_URL must use local Ollama on 127.0.0.1:11434"
+        )
     result = asyncio.run(_probe_gateway(client_path, selected))
     if result.get("model") != REQUIRED_MODEL:
-        raise RuntimeCheckError("effective gateway session selected an unexpected model")
+        raise RuntimeCheckError(
+            "effective gateway session selected an unexpected model"
+        )
     return result
 
 
@@ -190,8 +212,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"listeners={status['listeners']} cloud={status['cloud']}"
             )
         else:
-            if not args.client.is_absolute() or not args.client.is_file() or args.client.is_symlink():
-                raise RuntimeCheckError("ZAUR live chat client path is not a regular file")
+            if (
+                not args.client.is_absolute()
+                or not args.client.is_file()
+                or args.client.is_symlink()
+            ):
+                raise RuntimeCheckError(
+                    "ZAUR live chat client path is not a regular file"
+                )
             status = check_runtime(args.client)
             print(
                 "gateway=available "

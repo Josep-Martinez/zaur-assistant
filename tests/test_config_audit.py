@@ -37,7 +37,9 @@ class ConfigAuditTests(unittest.TestCase):
     def test_zaur_locked_security_profile_is_required(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         for altered_text in (
-            original.replace("security_profile: locked-v1\n", "security_profile: off\n"),
+            original.replace(
+                "security_profile: locked-v1\n", "security_profile: off\n"
+            ),
             original.replace(
                 "zaur:\n  # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.\n"
                 "  security_profile: locked-v1\n\n",
@@ -135,7 +137,9 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_local_cli_toolsets_must_start_empty(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("platform_toolsets:\n  cli: []", "platform_toolsets:\n  cli: [terminal]")
+        altered_text = original.replace(
+            "platform_toolsets:\n  cli: []", "platform_toolsets:\n  cli: [terminal]"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)
@@ -144,7 +148,9 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_approvals_must_start_manual(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("approvals:\n  mode: manual", "approvals:\n  mode: off")
+        altered_text = original.replace(
+            "approvals:\n  mode: manual", "approvals:\n  mode: off"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)

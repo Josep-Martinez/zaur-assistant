@@ -87,7 +87,7 @@ fi
 chmod 0700 "$BASE_DIR" "$HERMES_HOME" "$CONFIG_DIR" "$CREDENTIALS_DIR" "$BASE_DIR/logs"
 chmod 0600 "$CONFIG_FILE" "$HERMES_HOME/.env"
 
-HOME="$RUNTIME_HOME" HERMES_HOME="$HERMES_HOME" /bin/bash "$PROJECT_ROOT/scripts/install-hermes.sh" \
+HOME="$RUNTIME_HOME" /bin/bash "$PROJECT_ROOT/scripts/install-hermes.sh" \
     --install-dir "$INSTALL_DIR" \
     --hermes-home "$HERMES_HOME"
 

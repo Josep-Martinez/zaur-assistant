@@ -128,7 +128,7 @@ wait_healthy() {
     local service="$1" id status attempt
     id="$("${COMPOSE[@]}" ps -q "$service")"
     [[ -n "$id" ]] || failure "$service container was not created"
-    for attempt in {1..90}; do
+    for ((attempt = 1; attempt <= 90; attempt++)); do
         status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")"
         case "$status" in
             healthy) return 0 ;;
@@ -185,10 +185,12 @@ fi
         && test -f /opt/hermes-agent/zaur-runtime-payload.json \
         && test ! -e /opt/hermes-agent/apps/desktop \
         && test ! -e /opt/hermes-agent/apps/shared \
+        && test ! -e /opt/hermes-agent/plugins/platforms/photon \
+        && test ! -e /opt/hermes-agent/scripts/whatsapp-bridge \
         && test ! -e /opt/hermes-agent/ui-tui \
         && test ! -e /opt/hermes-agent/web \
         && test ! -e /opt/hermes-agent/website' || \
-    failure "runtime image contains the vendored source tree or a filtered UI tree"
+    failure "runtime image contains vendored source, an unused platform adapter, or a filtered UI tree"
 
 "${COMPOSE[@]}" exec -T hermes python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py || \
     failure "Hermes PM tools, install facts, venv, or launchers were not seeded into HERMES_HOME"

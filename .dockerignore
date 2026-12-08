@@ -20,6 +20,7 @@ __pycache__
 # Docker build context. These are excluded by engine/.gitignore but Docker uses
 # this root-level file when it receives the engine/ tree.
 engine/.venv/
+engine/website/node_modules/
 engine/venv/
 engine/venv.old/
 engine/venv.stale.runtime-*/

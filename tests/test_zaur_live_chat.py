@@ -22,16 +22,25 @@ LOCAL_ENV = {
 
 
 class FakeWebSocket:
-    def __init__(self, *, model: str = "qwen3.5:4b", provider: str = "custom",
-                 subprotocol: str = chat.GATEWAY_PROTOCOL, completion: Any = "respuesta sintética",
-                 complete_on_submit: bool = True, fallback_model: str | None = None,
-                 tools: dict[str, list[str]] | None = None, yolo: bool = False,
-                 mcp_servers: list[str] | None = None, schema_total: int = 0,
-                 schema_sections: list[dict[str, Any]] | None = None,
-                 stale_event_on_submit: bool = False,
-                 resume_snapshot_overrides: dict[str, Any] | None = None,
-                 pre_resume_events: list[dict[str, Any]] | None = None,
-                 cancel_result: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        *,
+        model: str = "qwen3.5:4b",
+        provider: str = "custom",
+        subprotocol: str = chat.GATEWAY_PROTOCOL,
+        completion: Any = "respuesta sintética",
+        complete_on_submit: bool = True,
+        fallback_model: str | None = None,
+        tools: dict[str, list[str]] | None = None,
+        yolo: bool = False,
+        mcp_servers: list[str] | None = None,
+        schema_total: int = 0,
+        schema_sections: list[dict[str, Any]] | None = None,
+        stale_event_on_submit: bool = False,
+        resume_snapshot_overrides: dict[str, Any] | None = None,
+        pre_resume_events: list[dict[str, Any]] | None = None,
+        cancel_result: dict[str, Any] | None = None,
+    ):
         self.subprotocol = subprotocol
         self.model = model
         self.provider = provider
@@ -48,12 +57,25 @@ class FakeWebSocket:
         self.stale_event_on_submit = stale_event_on_submit
         self.resume_snapshot_overrides = resume_snapshot_overrides or {}
         self.pre_resume_events = pre_resume_events or []
-        self.cancel_result = cancel_result or {"status": "terminal", "outcome": "cancelled"}
+        self.cancel_result = cancel_result or {
+            "status": "terminal",
+            "outcome": "cancelled",
+        }
         self.sent: list[dict[str, Any]] = []
-        self.incoming: deque[str] = deque([self._frame({
-            "jsonrpc": "2.0", "method": "event",
-            "params": {"type": "gateway.ready", "payload": {"session_authority": True}},
-        })])
+        self.incoming: deque[str] = deque(
+            [
+                self._frame(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": "event",
+                        "params": {
+                            "type": "gateway.ready",
+                            "payload": {"session_authority": True},
+                        },
+                    }
+                )
+            ]
+        )
         self.session_id = "runtime-session-id"
         self.stored_session_id = "persistent-session-key"
 
@@ -62,68 +84,144 @@ class FakeWebSocket:
         return json.dumps(value, ensure_ascii=False)
 
     def _reply(self, request: dict[str, Any], result: dict[str, Any]) -> None:
-        self.incoming.append(self._frame({"jsonrpc": "2.0", "id": request["id"], "result": result}))
+        self.incoming.append(
+            self._frame({"jsonrpc": "2.0", "id": request["id"], "result": result})
+        )
 
     async def send(self, data: str) -> None:
         request = json.loads(data)
         self.sent.append(request)
         method = request["method"]
         if method == "runtime.describe":
-            self._reply(request, {"session_create": {"parameters": ["request_id", "source"]}})
+            self._reply(
+                request, {"session_create": {"parameters": ["request_id", "source"]}}
+            )
         elif method == "ping":
             self._reply(request, {"pong": True})
         elif method in {"session.create", "session.resume"}:
             if method == "session.resume":
                 for params in self.pre_resume_events:
-                    self.incoming.append(self._frame({"jsonrpc": "2.0", "method": "event", "params": params}))
-            snapshot = {"session_id": self.session_id, "stored_session_id": self.stored_session_id,
-                        "info": {"model": self.model, "provider": self.provider,
-                                 "yolo": self.yolo, "tools": self.tools,
-                                 "mcp_servers": self.mcp_servers}}
+                    self.incoming.append(
+                        self._frame(
+                            {"jsonrpc": "2.0", "method": "event", "params": params}
+                        )
+                    )
+            snapshot = {
+                "session_id": self.session_id,
+                "stored_session_id": self.stored_session_id,
+                "info": {
+                    "model": self.model,
+                    "provider": self.provider,
+                    "yolo": self.yolo,
+                    "tools": self.tools,
+                    "mcp_servers": self.mcp_servers,
+                },
+            }
             if method == "session.resume":
-                snapshot.update({"messages": [], "message_count": 0, "running": False,
-                                 "inflight": None})
+                snapshot.update(
+                    {
+                        "messages": [],
+                        "message_count": 0,
+                        "running": False,
+                        "inflight": None,
+                    }
+                )
                 snapshot.update(self.resume_snapshot_overrides)
             self._reply(request, snapshot)
         elif method == "session.stats":
             self.stats_calls += 1
-            self._reply(request, {"model": self.model, "provider": self.provider,
-                                  "fallback_model": (self.post_turn_fallback_model
-                                                     if self.stats_calls > 1
-                                                     else self.fallback_model)})
+            self._reply(
+                request,
+                {
+                    "model": self.model,
+                    "provider": self.provider,
+                    "fallback_model": (
+                        self.post_turn_fallback_model
+                        if self.stats_calls > 1
+                        else self.fallback_model
+                    ),
+                },
+            )
         elif method == "session.history":
             self._reply(request, {"count": 0, "messages": []})
         elif method == "tools.show":
-            self._reply(request, {"total": self.schema_total, "sections": self.schema_sections})
+            self._reply(
+                request, {"total": self.schema_total, "sections": self.schema_sections}
+            )
         elif method == "prompt.submit":
             if self.complete_on_submit:
                 if self.stale_event_on_submit:
-                    self.incoming.append(self._frame({"jsonrpc": "2.0", "method": "event", "params": {
-                        "type": "message.complete", "session_id": self.session_id,
-                        "admission_id": "previous-admission",
-                        "payload": {"text": "respuesta anterior", "status": "complete"},
-                    }}))
-                self.incoming.extend([
-                    self._frame({"jsonrpc": "2.0", "method": "event", "params": {
-                        "type": "message.delta", "session_id": self.session_id,
-                        "admission_id": "synthetic-admission",
-                        "payload": {"text": "respuesta "},
-                    }}),
-                    self._frame({"jsonrpc": "2.0", "method": "event", "params": {
-                        "type": "message.delta", "session_id": self.session_id,
-                        "admission_id": "synthetic-admission",
-                        "payload": {"text": "sintética"},
-                    }}),
-                    self._frame({"jsonrpc": "2.0", "method": "event", "params": {
-                        "type": "message.complete", "session_id": self.session_id,
-                        "admission_id": "synthetic-admission",
-                        "payload": {"text": self.completion, "status": "complete"},
-                    }}),
-                ])
-            self._reply(request, {"admission_id": "synthetic-admission", "status": "started"})
+                    self.incoming.append(
+                        self._frame(
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "event",
+                                "params": {
+                                    "type": "message.complete",
+                                    "session_id": self.session_id,
+                                    "admission_id": "previous-admission",
+                                    "payload": {
+                                        "text": "respuesta anterior",
+                                        "status": "complete",
+                                    },
+                                },
+                            }
+                        )
+                    )
+                self.incoming.extend(
+                    [
+                        self._frame(
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "event",
+                                "params": {
+                                    "type": "message.delta",
+                                    "session_id": self.session_id,
+                                    "admission_id": "synthetic-admission",
+                                    "payload": {"text": "respuesta "},
+                                },
+                            }
+                        ),
+                        self._frame(
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "event",
+                                "params": {
+                                    "type": "message.delta",
+                                    "session_id": self.session_id,
+                                    "admission_id": "synthetic-admission",
+                                    "payload": {"text": "sintética"},
+                                },
+                            }
+                        ),
+                        self._frame(
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "event",
+                                "params": {
+                                    "type": "message.complete",
+                                    "session_id": self.session_id,
+                                    "admission_id": "synthetic-admission",
+                                    "payload": {
+                                        "text": self.completion,
+                                        "status": "complete",
+                                    },
+                                },
+                            }
+                        ),
+                    ]
+                )
+            self._reply(
+                request, {"admission_id": "synthetic-admission", "status": "started"}
+            )
         elif method == "prompt.cancel":
-            self._reply(request, {"admission_id": request["params"]["admission_id"],
-                                  **self.cancel_result})
+            self._reply(
+                request,
+                {
+                    "admission_id": request["params"]["admission_id"],
+                    **self.cancel_result,
+                },
+            )
         else:
             raise AssertionError(f"unexpected RPC method: {method}")
 
@@ -135,38 +233,63 @@ class FakeWebSocket:
 
 def attach_info(url: str = "ws://127.0.0.1:8765/api/ws") -> chat.AttachInfo:
     ticket = "synthetic-secret-ticket"
-    return chat.AttachInfo(url=url, ticket=ticket,
-                           protocols=(chat.GATEWAY_PROTOCOL, chat.TICKET_PROTOCOL_PREFIX + ticket))
+    return chat.AttachInfo(
+        url=url,
+        ticket=ticket,
+        protocols=(chat.GATEWAY_PROTOCOL, chat.TICKET_PROTOCOL_PREFIX + ticket),
+    )
 
 
 class AttachValidationTests(unittest.TestCase):
     def test_accepts_exact_loopback_ticketed_attach_shape(self) -> None:
-        info = chat._safe_attach(json.dumps({
-            "url": "ws://127.0.0.1:8765/api/ws",
-            "protocol": chat.GATEWAY_PROTOCOL,
-            "protocols": [chat.GATEWAY_PROTOCOL, chat.TICKET_PROTOCOL_PREFIX + "tkt"],
-            "ticket": "tkt",
-        }), 0)
+        info = chat._safe_attach(
+            json.dumps(
+                {
+                    "url": "ws://127.0.0.1:8765/api/ws",
+                    "protocol": chat.GATEWAY_PROTOCOL,
+                    "protocols": [
+                        chat.GATEWAY_PROTOCOL,
+                        chat.TICKET_PROTOCOL_PREFIX + "tkt",
+                    ],
+                    "ticket": "tkt",
+                }
+            ),
+            0,
+        )
         self.assertEqual(info.url, "ws://127.0.0.1:8765/api/ws")
         self.assertNotIn("tkt", repr(info))
 
-    def test_rejects_non_loopback_and_malformed_ticket_shapes_without_echoing_ticket(self) -> None:
+    def test_rejects_non_loopback_and_malformed_ticket_shapes_without_echoing_ticket(
+        self,
+    ) -> None:
         for url in (
-            "ws://localhost:8765/api/ws", "ws://[::1]:8765/api/ws",
-            "ws://192.168.1.5:8765/api/ws", "wss://127.0.0.1:8765/api/ws",
-            "ws://user:pass@127.0.0.1:8765/api/ws", "ws://127.0.0.1:8765/other",
+            "ws://localhost:8765/api/ws",
+            "ws://[::1]:8765/api/ws",
+            "ws://192.168.1.5:8765/api/ws",
+            "wss://127.0.0.1:8765/api/ws",
+            "ws://user:pass@127.0.0.1:8765/api/ws",
+            "ws://127.0.0.1:8765/other",
             "ws://127.0.0.1:8765/api/ws?ticket=leak",
         ):
-            payload = {"url": url, "ticket": "secret-ticket", "protocol": chat.GATEWAY_PROTOCOL,
-                       "protocols": [chat.GATEWAY_PROTOCOL,
-                                     chat.TICKET_PROTOCOL_PREFIX + "secret-ticket"]}
+            payload = {
+                "url": url,
+                "ticket": "secret-ticket",
+                "protocol": chat.GATEWAY_PROTOCOL,
+                "protocols": [
+                    chat.GATEWAY_PROTOCOL,
+                    chat.TICKET_PROTOCOL_PREFIX + "secret-ticket",
+                ],
+            }
             with self.subTest(url=url), self.assertRaises(chat.ZaurChatError) as raised:
                 chat._safe_attach(json.dumps(payload), 0)
             self.assertNotIn("secret-ticket", str(raised.exception))
 
-        bad_ticket = {"url": "ws://127.0.0.1:8765/api/ws", "ticket": "secret-ticket",
-                      "protocol": chat.GATEWAY_PROTOCOL,
-                      "protocols": [chat.GATEWAY_PROTOCOL, "hermes-gateway-ticket.other"]}
+        bad_ticket = {
+            "url": "ws://127.0.0.1:8765/api/ws",
+            "ticket": "secret-ticket",
+            "protocol": chat.GATEWAY_PROTOCOL,
+            "protocols": [chat.GATEWAY_PROTOCOL, "hermes-gateway-ticket.other"],
+        }
         with self.assertRaises(chat.ZaurChatError) as raised:
             chat._safe_attach(json.dumps(bad_ticket), 0)
         self.assertNotIn("secret-ticket", str(raised.exception))
@@ -179,14 +302,16 @@ class AttachValidationTests(unittest.TestCase):
     def test_attach_process_failure_reports_only_sanitized_verdict_fields(self) -> None:
         result = SimpleNamespace(
             stdout='{"state":"inaccessible","reason_code":"runtime_exited",'
-                   '"detail":"hidden-ticket /Users/private"}',
+            '"detail":"hidden-ticket /Users/private"}',
             stderr="Traceback with hidden-ticket\nRuntimeError: private profile failure\n",
             returncode=7,
         )
-        with (mock.patch.dict("os.environ", {"ZAUR_HERMES_BIN": "/tmp/pinned-hermes"}),
-              mock.patch.object(Path, "is_file", return_value=True),
-              mock.patch("os.access", return_value=True),
-              mock.patch.object(chat.subprocess, "run", return_value=result)):
+        with (
+            mock.patch.dict("os.environ", {"ZAUR_HERMES_BIN": "/tmp/pinned-hermes"}),
+            mock.patch.object(Path, "is_file", return_value=True),
+            mock.patch("os.access", return_value=True),
+            mock.patch.object(chat.subprocess, "run", return_value=result),
+        ):
             with self.assertRaises(chat.ZaurChatError) as raised:
                 chat._run_attach(50)
         self.assertIn("inaccessible; runtime_exited", str(raised.exception))
@@ -194,19 +319,30 @@ class AttachValidationTests(unittest.TestCase):
         self.assertNotIn("private", str(raised.exception))
 
     def test_attach_uses_pinned_launcher_and_argv_without_a_shell(self) -> None:
-        payload = json.dumps({
-            "url": "ws://127.0.0.1:8765/api/ws", "ticket": "test-ticket",
-            "protocol": chat.GATEWAY_PROTOCOL,
-            "protocols": [chat.GATEWAY_PROTOCOL, chat.TICKET_PROTOCOL_PREFIX + "test-ticket"],
-        })
+        payload = json.dumps(
+            {
+                "url": "ws://127.0.0.1:8765/api/ws",
+                "ticket": "test-ticket",
+                "protocol": chat.GATEWAY_PROTOCOL,
+                "protocols": [
+                    chat.GATEWAY_PROTOCOL,
+                    chat.TICKET_PROTOCOL_PREFIX + "test-ticket",
+                ],
+            }
+        )
         result = SimpleNamespace(stdout=payload, returncode=0)
-        with (mock.patch.dict("os.environ", {"ZAUR_HERMES_BIN": "/tmp/pinned-hermes"}),
-              mock.patch.object(Path, "is_file", return_value=True),
-              mock.patch("os.access", return_value=True),
-              mock.patch.object(chat.subprocess, "run", return_value=result) as run):
+        with (
+            mock.patch.dict("os.environ", {"ZAUR_HERMES_BIN": "/tmp/pinned-hermes"}),
+            mock.patch.object(Path, "is_file", return_value=True),
+            mock.patch("os.access", return_value=True),
+            mock.patch.object(chat.subprocess, "run", return_value=result) as run,
+        ):
             chat._run_attach(50)
         argv = run.call_args.args[0]
-        self.assertEqual(argv, ["/tmp/pinned-hermes", "gateway", "attach", "--json", "--timeout", "50"])
+        self.assertEqual(
+            argv,
+            ["/tmp/pinned-hermes", "gateway", "attach", "--json", "--timeout", "50"],
+        )
         self.assertIs(run.call_args.kwargs["shell"], False)
 
 
@@ -233,7 +369,9 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             return attach_info()
 
         with self.assertRaisesRegex(chat.ZaurChatError, "ZAUR_MODEL_NAME"):
-            async with chat.open_live_session(env={"ZAUR_LIVE_OLLAMA": "1"}, attach_fn=attach):
+            async with chat.open_live_session(
+                env={"ZAUR_LIVE_OLLAMA": "1"}, attach_fn=attach
+            ):
                 self.fail("missing configured model must stop before attach")
         self.assertEqual(calls, 0)
 
@@ -245,14 +383,19 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             calls += 1
             return attach_info()
 
-        env = {**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1",
-               "ZAUR_LLM_BASE_URL": "https://example.invalid/v1"}
+        env = {
+            **LOCAL_ENV,
+            "ZAUR_LIVE_OLLAMA": "1",
+            "ZAUR_LLM_BASE_URL": "https://example.invalid/v1",
+        }
         with self.assertRaisesRegex(chat.ZaurChatError, "local Ollama endpoint"):
             async with chat.open_live_session(env=env, attach_fn=attach):
                 self.fail("non-loopback inference endpoint must stop before attach")
         self.assertEqual(calls, 0)
 
-    async def test_canonical_flow_uses_custom_qwen_session_then_streams_reply(self) -> None:
+    async def test_canonical_flow_uses_custom_qwen_session_then_streams_reply(
+        self,
+    ) -> None:
         websocket = FakeWebSocket()
 
         @asynccontextmanager
@@ -260,17 +403,29 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             yield websocket
 
         deltas: list[str] = []
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
-            answer = await session.submit("¿Cuánto es 2 + 2?", deltas.append, turn_timeout=2)
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            answer = await session.submit(
+                "¿Cuánto es 2 + 2?", deltas.append, turn_timeout=2
+            )
 
         self.assertEqual(answer, "respuesta sintética")
         self.assertEqual(deltas, ["respuesta ", "sintética"])
-        self.assertEqual([frame["method"] for frame in websocket.sent], [
-            "runtime.describe", "ping", "session.create", "session.stats", "tools.show", "prompt.submit",
-            "session.stats",
-        ])
+        self.assertEqual(
+            [frame["method"] for frame in websocket.sent],
+            [
+                "runtime.describe",
+                "ping",
+                "session.create",
+                "session.stats",
+                "tools.show",
+                "prompt.submit",
+                "session.stats",
+            ],
+        )
         create = websocket.sent[2]
         self.assertEqual(set(create["params"]), {"request_id", "source"})
         self.assertEqual(create["params"]["source"], "cli")
@@ -287,8 +442,12 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         chat._announce_session_key(session, False, stream=output)
         self.assertEqual(output.getvalue(), "")
         chat._announce_session_key(session, True, stream=output)
-        self.assertEqual(output.getvalue(), "zaur-session-key synthetic-persistent-key\n")
-        self.assertTrue(chat._parse_args(["--interactive", "--show-session-key"]).show_session_key)
+        self.assertEqual(
+            output.getvalue(), "zaur-session-key synthetic-persistent-key\n"
+        )
+        self.assertTrue(
+            chat._parse_args(["--interactive", "--show-session-key"]).show_session_key
+        )
 
     async def test_post_turn_stats_reject_fallback_after_completion(self) -> None:
         websocket = FakeWebSocket()
@@ -298,26 +457,40 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
             with self.assertRaisesRegex(chat.ZaurChatError, "without fallback"):
                 await session.submit("prueba", turn_timeout=2)
 
-    async def test_wrong_model_or_provider_refuses_before_prompt_submission(self) -> None:
-        for model, provider in (("qwen3.5:4b-cloud", "custom"), ("qwen3.5:4b", "openai")):
+    async def test_wrong_model_or_provider_refuses_before_prompt_submission(
+        self,
+    ) -> None:
+        for model, provider in (
+            ("qwen3.5:4b-cloud", "custom"),
+            ("qwen3.5:4b", "openai"),
+        ):
             websocket = FakeWebSocket(model=model, provider=provider)
 
             @asynccontextmanager
             async def connect(_attach: chat.AttachInfo):
                 yield websocket
 
-            with self.subTest(model=model, provider=provider), self.assertRaises(chat.ZaurChatError):
-                async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                                  attach_fn=lambda _timeout: attach_info(),
-                                                  connect_fn=connect):
+            with (
+                self.subTest(model=model, provider=provider),
+                self.assertRaises(chat.ZaurChatError),
+            ):
+                async with chat.open_live_session(
+                    env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                    attach_fn=lambda _timeout: attach_info(),
+                    connect_fn=connect,
+                ):
                     self.fail("invalid route must not reach a prompt")
-            self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
+            self.assertNotIn(
+                "prompt.submit", [frame["method"] for frame in websocket.sent]
+            )
 
     async def test_unexpected_subprotocol_refuses_before_rpc(self) -> None:
         websocket = FakeWebSocket(subprotocol="another-protocol")
@@ -326,10 +499,14 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        with self.assertRaisesRegex(chat.ZaurChatError, "unexpected WebSocket protocol"):
-            async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                              attach_fn=lambda _timeout: attach_info(),
-                                              connect_fn=connect):
+        with self.assertRaisesRegex(
+            chat.ZaurChatError, "unexpected WebSocket protocol"
+        ):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ):
                 self.fail("wrong protocol must be refused")
         self.assertEqual(websocket.sent, [])
 
@@ -341,10 +518,14 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
-            answer = await session.submit("Devuelve un objeto JSON sintético", turn_timeout=2)
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            answer = await session.submit(
+                "Devuelve un objeto JSON sintético", turn_timeout=2
+            )
         self.assertEqual(answer, value)
         self.assertEqual(chat._format_answer(answer), '{"ok":true,"count":3}')
 
@@ -355,25 +536,37 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
-            with self.assertRaisesRegex(chat.ZaurChatError, "turn timed out; cancellation acknowledged"):
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            with self.assertRaisesRegex(
+                chat.ZaurChatError, "turn timed out; cancellation acknowledged"
+            ):
                 await session.submit("synthetic timeout", turn_timeout=0.02)
         self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
 
     async def test_timeout_reports_unconfirmed_cancellation(self) -> None:
-        websocket = FakeWebSocket(complete_on_submit=False, cancel_result={"status": "started"})
+        websocket = FakeWebSocket(
+            complete_on_submit=False, cancel_result={"status": "started"}
+        )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
-            with self.assertRaisesRegex(chat.ZaurChatError, "cancellation not confirmed"):
-                await session.submit("synthetic timeout with unresolved stop", turn_timeout=0.02)
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            with self.assertRaisesRegex(
+                chat.ZaurChatError, "cancellation not confirmed"
+            ):
+                await session.submit(
+                    "synthetic timeout with unresolved stop", turn_timeout=0.02
+                )
 
     async def test_oversized_prompt_refuses_before_gateway_submission(self) -> None:
         websocket = FakeWebSocket()
@@ -382,9 +575,11 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
             with self.assertRaisesRegex(chat.ZaurChatError, "1 to 20000 characters"):
                 await session.submit("x" * (chat.MAX_PROMPT_CHARS + 1), turn_timeout=2)
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
@@ -397,9 +592,11 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             yield websocket
 
         with mock.patch.object(chat, "MAX_RESPONSE_CHARS", 16):
-            async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                              attach_fn=lambda _timeout: attach_info(),
-                                              connect_fn=connect) as session:
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ) as session:
                 with self.assertRaisesRegex(chat.ZaurChatError, "output limit"):
                     await session.submit("synthetic response cap", turn_timeout=2)
         self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
@@ -412,25 +609,33 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             yield websocket
 
         deltas: list[str] = []
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
-            answer = await session.submit("nuevo turno sintético", deltas.append, turn_timeout=2)
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            answer = await session.submit(
+                "nuevo turno sintético", deltas.append, turn_timeout=2
+            )
         self.assertEqual(answer, "respuesta sintética")
         self.assertEqual(deltas, ["respuesta ", "sintética"])
 
     async def test_nonempty_effective_tool_schemas_refuse_session(self) -> None:
-        websocket = FakeWebSocket(schema_total=1,
-                                  schema_sections=[{"name": "terminal", "tools": [{"name": "run"}]}])
+        websocket = FakeWebSocket(
+            schema_total=1,
+            schema_sections=[{"name": "terminal", "tools": [{"name": "run"}]}],
+        )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
         with self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"):
-            async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                              attach_fn=lambda _timeout: attach_info(),
-                                              connect_fn=connect):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ):
                 self.fail("effective tool schemas must block the client")
         self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
@@ -442,70 +647,119 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect,
-                                          resume_session_key="persistent-session-key") as session:
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+            resume_session_key="persistent-session-key",
+        ) as session:
             history = await session.history()
             stats = await session.stats()
         self.assertEqual(history, {"count": 0, "messages": []})
         self.assertEqual(stats["model"], LOCAL_ENV["ZAUR_MODEL_NAME"])
         self.assertEqual(session.runtime_session_id, "runtime-session-id")
         self.assertEqual(session.session_key, "persistent-session-key")
-        resume = next(frame for frame in websocket.sent if frame["method"] == "session.resume")
+        resume = next(
+            frame for frame in websocket.sent if frame["method"] == "session.resume"
+        )
         self.assertEqual(resume["params"], {"session_id": "persistent-session-key"})
-        self.assertEqual(next(frame for frame in websocket.sent if frame["method"] == "session.history")
-                         ["params"]["session_id"], websocket.session_id)
-        self.assertEqual(next(frame for frame in websocket.sent if frame["method"] == "session.stats")
-                         ["params"]["session_id"], websocket.session_id)
-        self.assertEqual(next(frame for frame in websocket.sent if frame["method"] == "tools.show")
-                         ["params"]["session_id"], websocket.session_id)
-        self.assertEqual([frame["method"] for frame in websocket.sent].count("session.history"), 1)
-        self.assertEqual([frame["method"] for frame in websocket.sent].count("session.stats"), 2)
+        self.assertEqual(
+            next(
+                frame
+                for frame in websocket.sent
+                if frame["method"] == "session.history"
+            )["params"]["session_id"],
+            websocket.session_id,
+        )
+        self.assertEqual(
+            next(
+                frame for frame in websocket.sent if frame["method"] == "session.stats"
+            )["params"]["session_id"],
+            websocket.session_id,
+        )
+        self.assertEqual(
+            next(frame for frame in websocket.sent if frame["method"] == "tools.show")[
+                "params"
+            ]["session_id"],
+            websocket.session_id,
+        )
+        self.assertEqual(
+            [frame["method"] for frame in websocket.sent].count("session.history"), 1
+        )
+        self.assertEqual(
+            [frame["method"] for frame in websocket.sent].count("session.stats"), 2
+        )
 
-    async def test_resume_buffers_pre_reply_events_and_adopts_only_matching_runtime_session(self) -> None:
-        websocket = FakeWebSocket(pre_resume_events=[
-            {"type": "message.delta", "session_id": "runtime-session-id",
-             "admission_id": "older-admission", "payload": {"text": "retained only for matching session"}},
-            {"type": "session.replay_gap", "session_id": "foreign-runtime-session",
-             "payload": {}},
-        ])
+    async def test_resume_buffers_pre_reply_events_and_adopts_only_matching_runtime_session(
+        self,
+    ) -> None:
+        websocket = FakeWebSocket(
+            pre_resume_events=[
+                {
+                    "type": "message.delta",
+                    "session_id": "runtime-session-id",
+                    "admission_id": "older-admission",
+                    "payload": {"text": "retained only for matching session"},
+                },
+                {
+                    "type": "session.replay_gap",
+                    "session_id": "foreign-runtime-session",
+                    "payload": {},
+                },
+            ]
+        )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect,
-                                          resume_session_key="persistent-session-key") as session:
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+            resume_session_key="persistent-session-key",
+        ) as session:
             buffered = list(session._rpc._events)
-            self.assertEqual([frame["params"]["session_id"] for frame in buffered],
-                             ["runtime-session-id"])
+            self.assertEqual(
+                [frame["params"]["session_id"] for frame in buffered],
+                ["runtime-session-id"],
+            )
             self.assertEqual(buffered[0]["params"]["type"], "message.delta")
         self.assertNotIn("foreign-runtime-session", repr(buffered))
 
     async def test_resume_replay_gap_fails_with_history_guidance(self) -> None:
-        websocket = FakeWebSocket(pre_resume_events=[{
-            "type": "session.replay_gap", "session_id": "runtime-session-id", "payload": {},
-        }])
+        websocket = FakeWebSocket(
+            pre_resume_events=[
+                {
+                    "type": "session.replay_gap",
+                    "session_id": "runtime-session-id",
+                    "payload": {},
+                }
+            ]
+        )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        with self.assertRaisesRegex(chat.ReplayGapError, "review session history before retrying"):
-            async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                              attach_fn=lambda _timeout: attach_info(),
-                                              connect_fn=connect,
-                                              resume_session_key="persistent-session-key"):
+        with self.assertRaisesRegex(
+            chat.ReplayGapError, "review session history before retrying"
+        ):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+                resume_session_key="persistent-session-key",
+            ):
                 self.fail("a relevant replay gap must block the resumed session")
         self.assertNotIn("tools.show", [frame["method"] for frame in websocket.sent])
 
     async def test_resume_refuses_running_and_unresolved_snapshot_work(self) -> None:
         for field, value in (
-            ("running", True), ("pending", [{"admission_id": "pending-admission"}]),
-            ("prompts", [{"type": "approval"}]), ("inflight", {"streaming": True}),
+            ("running", True),
+            ("pending", [{"admission_id": "pending-admission"}]),
+            ("prompts", [{"type": "approval"}]),
+            ("inflight", {"streaming": True}),
             ("pending_approval", {"id": "synthetic-approval"}),
             ("open_requests", [{"method": "approval"}]),
         ):
@@ -515,33 +769,45 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             async def connect(_attach: chat.AttachInfo):
                 yield websocket
 
-            with self.subTest(field=field), self.assertRaisesRegex(
-                chat.ZaurChatError, "unresolved work or approval"
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(
+                    chat.ZaurChatError, "unresolved work or approval"
+                ),
             ):
-                async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                                  attach_fn=lambda _timeout: attach_info(),
-                                                  connect_fn=connect,
-                                                  resume_session_key="persistent-session-key"):
+                async with chat.open_live_session(
+                    env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                    attach_fn=lambda _timeout: attach_info(),
+                    connect_fn=connect,
+                    resume_session_key="persistent-session-key",
+                ):
                     self.fail("a resumed session with unresolved work must be refused")
-            self.assertNotIn("tools.show", [frame["method"] for frame in websocket.sent])
+            self.assertNotIn(
+                "tools.show", [frame["method"] for frame in websocket.sent]
+            )
 
     async def test_resume_accepts_idle_snapshot_with_nonempty_transcript(self) -> None:
         transcript = [
             {"role": "user", "content": "sintético: recuerda el código"},
             {"role": "assistant", "content": "código de prueba 47"},
         ]
-        websocket = FakeWebSocket(resume_snapshot_overrides={
-            "messages": transcript, "message_count": len(transcript),
-        })
+        websocket = FakeWebSocket(
+            resume_snapshot_overrides={
+                "messages": transcript,
+                "message_count": len(transcript),
+            }
+        )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect,
-                                          resume_session_key="persistent-session-key") as session:
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+            resume_session_key="persistent-session-key",
+        ) as session:
             self.assertEqual(session.runtime_session_id, "runtime-session-id")
             self.assertEqual(session.session_key, "persistent-session-key")
         self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
@@ -553,10 +819,14 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
-            task = asyncio.create_task(session.submit("synthetic cancellation", turn_timeout=10))
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            task = asyncio.create_task(
+                session.submit("synthetic cancellation", turn_timeout=10)
+            )
             for _ in range(20):
                 if any(frame["method"] == "prompt.submit" for frame in websocket.sent):
                     break
@@ -573,26 +843,57 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             request = json.loads(data)
             websocket.sent.append(request)
             if request["method"] == "runtime.describe":
-                websocket._reply(request, {"session_create": {"parameters": ["request_id", "source"]}})
+                websocket._reply(
+                    request,
+                    {"session_create": {"parameters": ["request_id", "source"]}},
+                )
             elif request["method"] == "ping":
                 websocket._reply(request, {"pong": True})
             elif request["method"] == "session.create":
-                websocket._reply(request, {"session_id": websocket.session_id,
-                                           "stored_session_id": websocket.stored_session_id,
-                                           "info": {"model": "qwen3.5:4b", "provider": "custom",
-                                                    "yolo": False, "approval_mode": "manual",
-                                                    "tools": {}, "mcp_servers": []}})
+                websocket._reply(
+                    request,
+                    {
+                        "session_id": websocket.session_id,
+                        "stored_session_id": websocket.stored_session_id,
+                        "info": {
+                            "model": "qwen3.5:4b",
+                            "provider": "custom",
+                            "yolo": False,
+                            "approval_mode": "manual",
+                            "tools": {},
+                            "mcp_servers": [],
+                        },
+                    },
+                )
             elif request["method"] == "tools.show":
                 websocket._reply(request, {"total": 0, "sections": []})
             elif request["method"] == "session.stats":
-                websocket._reply(request, {"model": "qwen3.5:4b", "provider": "custom",
-                                           "fallback_model": None})
+                websocket._reply(
+                    request,
+                    {
+                        "model": "qwen3.5:4b",
+                        "provider": "custom",
+                        "fallback_model": None,
+                    },
+                )
             elif request["method"] == "prompt.submit":
-                websocket.incoming.append(websocket._frame({"jsonrpc": "2.0", "method": "event", "params": {
-                    "type": "message.complete", "session_id": websocket.session_id,
-                    "admission_id": "synthetic-admission",
-                    "payload": {"status": "error", "error": "private detail"},
-                }}))
+                websocket.incoming.append(
+                    websocket._frame(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": "event",
+                            "params": {
+                                "type": "message.complete",
+                                "session_id": websocket.session_id,
+                                "admission_id": "synthetic-admission",
+                                "payload": {
+                                    "status": "error",
+                                    "error": "private detail",
+                                },
+                            },
+                        }
+                    )
+                )
                 websocket._reply(request, {"admission_id": "synthetic-admission"})
 
         websocket.send = failing_send  # type: ignore[method-assign]
@@ -602,9 +903,11 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                          attach_fn=lambda _timeout: attach_info(),
-                                          connect_fn=connect) as session:
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
             with self.assertRaises(chat.ZaurChatError) as raised:
                 await session.submit(private_prompt_fixture, turn_timeout=2)
         self.assertNotIn(private_prompt_fixture, str(raised.exception))
@@ -618,9 +921,11 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             yield websocket
 
         with self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"):
-            async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                              attach_fn=lambda _timeout: attach_info(),
-                                              connect_fn=connect):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ):
                 self.fail("effective tool exposure must be refused")
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
 
@@ -632,24 +937,37 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             async def connect(_attach: chat.AttachInfo):
                 yield websocket
 
-            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"):
-                async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                                  attach_fn=lambda _timeout: attach_info(),
-                                                  connect_fn=connect):
+            with (
+                self.subTest(kwargs=kwargs),
+                self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"),
+            ):
+                async with chat.open_live_session(
+                    env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                    attach_fn=lambda _timeout: attach_info(),
+                    connect_fn=connect,
+                ):
                     self.fail("unsafe yolo or MCP state must be refused")
-            self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
+            self.assertNotIn(
+                "prompt.submit", [frame["method"] for frame in websocket.sent]
+            )
 
-    async def test_runtime_session_rejects_nonempty_fallback_before_prompt(self) -> None:
+    async def test_runtime_session_rejects_nonempty_fallback_before_prompt(
+        self,
+    ) -> None:
         websocket = FakeWebSocket(fallback_model="remote/model")
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        with self.assertRaisesRegex(chat.ZaurChatError, "fallback model before inference"):
-            async with chat.open_live_session(env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
-                                              attach_fn=lambda _timeout: attach_info(),
-                                              connect_fn=connect):
+        with self.assertRaisesRegex(
+            chat.ZaurChatError, "fallback model before inference"
+        ):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ):
                 self.fail("nonempty fallback must be refused")
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
 

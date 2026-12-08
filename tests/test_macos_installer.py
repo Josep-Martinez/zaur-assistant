@@ -37,7 +37,9 @@ class MacosInstallerTests(unittest.TestCase):
         )
         return env
 
-    def test_enable_launchd_refuses_before_creating_state_or_starting_service(self) -> None:
+    def test_enable_launchd_refuses_before_creating_state_or_starting_service(
+        self,
+    ) -> None:
         self.fake_command(
             "launchctl",
             f"touch '{self.launchctl_marker}'\nexit 0\n",
@@ -51,7 +53,9 @@ class MacosInstallerTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 17)
-        self.assertIn("disabled until ZAUR has a tested macOS confinement launcher", result.stderr)
+        self.assertIn(
+            "disabled until ZAUR has a tested macOS confinement launcher", result.stderr
+        )
         self.assertFalse(self.base.exists())
         self.assertFalse(self.launchctl_marker.exists())
 
