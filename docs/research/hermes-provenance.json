@@ -40,7 +40,11 @@
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
-    ".github/**"
+    ".github/**",
+    "nix/desktop.nix",
+    "nix/node-gyp-11-4-0-package-lock.json",
+    "nix/node-gyp-11-4-0.nix",
+    "nix/tests/desktop-backend.py"
   ],
   "previously_ignored_files": [
     {
@@ -325,18 +329,53 @@
       "reason": "Implementa las políticas locked-v1 y las allowlists de capacidades específicas de ZAUR."
     },
     {
-      "path": "nix/node-gyp-11-4-0-package-lock.json",
-      "upstream_git_blob_sha1": "4fde9f730ea581eb034f9b0387ac7558b9af8e06",
-      "local_sha256": "0d4d39877f10aab475e78b2fa441dd7764a3cdff4402bc18fccccb746d4812f7",
+      "path": "nix/checks.nix",
+      "upstream_git_blob_sha1": "8a70535076d002a6dfe433fc7bad270790bd2c6c",
+      "local_sha256": "5461e2941fc287275bfb976f0dff81bf2207ca6ad12c2e375122ecb9697a4135",
       "mode": "100644",
-      "reason": "Actualiza solo js-yaml y brace-expansion a versiones corregidas dentro de sus rangos semver en el lock Nix de node-gyp; cambios de build, regenerados con npm 11.20.0 sin scripts ni instalación."
+      "reason": "Remove Nix Desktop/Electron package and checks; retain service and Webapp checks needed by ZAUR."
     },
     {
-      "path": "nix/node-gyp-11-4-0.nix",
-      "upstream_git_blob_sha1": "b6ffcad3328ebd0bea2ce780a5a9367603e371e5",
-      "local_sha256": "a11606c59508dacf7115b2fa0e56ba1cff498cc1c698ce76975d50c953fabe55",
+      "path": "nix/hermes-agent.nix",
+      "upstream_git_blob_sha1": "de404f8d48ca8ac68beaa08cc40a3c7301f8792a",
+      "local_sha256": "3f086cbf0c9e80ad265706e1454b2d2065f72e2c2b782a8f43203ad212810136",
       "mode": "100644",
-      "reason": "Refresh the fixed-output npm dependency hash for the reviewed node-gyp lockfile."
+      "reason": "Remove Nix Desktop/Electron runtime output and unused dependencies while retaining the upstream service package."
+    },
+    {
+      "path": "nix/homeManagerModules.nix",
+      "upstream_git_blob_sha1": "6c99008666246bb009fd3ad6a1a250086a501fdb",
+      "local_sha256": "b21a5c1e7ae223651cfe045bb8d3cada9ee908fa676557007e27d14c69105bef",
+      "mode": "100644",
+      "reason": "Remove the optional Desktop/Electron module; preserve ZAUR-compatible service modules."
+    },
+    {
+      "path": "nix/lib.nix",
+      "upstream_git_blob_sha1": "94e26dd1e12eae074de05f40e9f81126f2e36a5b",
+      "local_sha256": "024fae53ac82f908cd0fac3f82fb8c4e14b10c3b3b8020508a334f3e95fe4e95",
+      "mode": "100644",
+      "reason": "Remove Desktop-only Nix package wiring and dependencies."
+    },
+    {
+      "path": "nix/moduleCommon.nix",
+      "upstream_git_blob_sha1": "c28fcc0f81459ba33974715c0f509cc187a16c85",
+      "local_sha256": "1bd80e206224d8fc61b2626c5699507ecffd48737c5b8628d6dd2d974ba14b82",
+      "mode": "100644",
+      "reason": "Remove unused Desktop/Electron module options and preserve service configuration."
+    },
+    {
+      "path": "nix/packages.nix",
+      "upstream_git_blob_sha1": "dca871fb8e5bfe4fd4dbb600103d168e7d91b7ca",
+      "local_sha256": "f352775e69eeb82f71c53ea6b58274196e10a57901b2a01e263e47e95c90c6db",
+      "mode": "100644",
+      "reason": "Drop the Desktop/Electron package from exported Nix outputs."
+    },
+    {
+      "path": "nix/sandbox.nix",
+      "upstream_git_blob_sha1": "78cef143e386778db285124f879ec3e9a044c5cc",
+      "local_sha256": "27b64423b20b3c18cd3e43787aae760273404d194c07e2cd93083d2e4b9e662e",
+      "mode": "100644",
+      "reason": "Remove Desktop/Electron sandbox dependencies no longer used by the retained runtime outputs."
     },
     {
       "path": "optional-skills/finance/dcf-model/requirements.txt",
@@ -416,6 +455,13 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/ci/test_classify_changes.py",
+      "upstream_git_blob_sha1": "998299e020fe58493a892885652957f26d92f19d",
+      "local_sha256": "8acaccea3e4986c56664a815bb6fdb69be3b17f113bafc510e7844d9542c3349",
+      "mode": "100644",
+      "reason": "Adapt upstream workflow-classification regression tests to ZAUR centralizing all CI under root .github/; validate root policy and intentional absence of engine/.github/."
+    },
+    {
       "path": "tests/docker/test_tui_prebuilt_bundle.py",
       "upstream_git_blob_sha1": "12fcf336f018b74164bc9d322b98ba5545bd16b6",
       "local_sha256": "d3e81240ea179a325f6c7f8fe74922bc5715e8e6b541685771f4fbc9d6c15a29",
@@ -449,6 +495,13 @@
       "local_sha256": "bbc0d4bcb163042acaddf16b88cd0d0e1dcc26717fed86027572d3b4a02cb4ec",
       "mode": "100644",
       "reason": "Make environment tests assert client/daemon isolation while allowing the managed launcher PATH prefix; stub LaunchAgent side effects."
+    },
+    {
+      "path": "tests/gateway/test_update_streaming.py",
+      "upstream_git_blob_sha1": "c68b10c02a7e4ded74043f8983f650777bf6d8d9",
+      "local_sha256": "35c230c6d023efe47b807caa78a9d9a169f03dbb650276974aa5220ce63530e2",
+      "mode": "100644",
+      "reason": "Protect the update-streaming test fixture from pytest CLI arguments that could retarget the install under test; keep the filesystem effect scoped to a temporary fixture."
     },
     {
       "path": "tests/gateway/test_zaur_gateway_surface.py",
@@ -640,6 +693,13 @@
       "reason": "Añade excepciones temporales de release-age específicas a websocket-driver (override SockJS 0.8.3) y cross-spawn (override 7.1.1); mantiene min-release-age=14 días. Retirar al vencer los plazos del 15 dic 19:39 UTC y 12 dic 23:09 UTC."
     },
     {
+      "path": "website/docs/getting-started/nix-setup.md",
+      "upstream_git_blob_sha1": "366a10354b6e478c389bf0f2c42b529248c11147",
+      "local_sha256": "5377b9297f75f0c82316157a8cce288c0d060adb3a12bad2cbd6c7939ce70ec8",
+      "mode": "100644",
+      "reason": "Update upstream Nix setup guidance after ZAUR removes the Desktop/Electron product output."
+    },
+    {
       "path": "website/package-lock.json",
       "upstream_git_blob_sha1": "3c8137aba241aef79336354e82e037fab0c55fd2",
       "local_sha256": "43242b41c5325592623f3ef25b57b8b7d32b469996039d12e793cfccb27c866d",
@@ -655,38 +715,43 @@
     }
   ],
   "verified_on": "2026-12-08",
-  "verification_method": "The last successful 2026-12-08 verification created a clean git archive of ZAUR HEAD 3d724ab, fetched the pinned upstream commit into a temporary partial Git repository because GitHub REST was rate-limited, then compared upstream git tree/blob object IDs, paths, normalized content and modes with the local inventory. It found 28,327 verified upstream files, 74 intentional exclusions, 71 declared deltas, 44 prescribed EOL normalizations, and zero unexpected path/content/mode differences. The current checkout follow-up below records three later style-only delta edits and a verifier attempt that could not compare the live tree because ignored artifacts were present. This verifies content correspondence to Git objects returned by the upstream repository, not authorship or signed provenance. The pinned tag/commit has no verifiable signature.",
+  "verification_method": "On 2026-12-08 the current tracked engine worktree at HEAD 62a2bcd was copied into a clean snapshot, preserving all tracked modifications and excluding ignored/untracked build artifacts. The verifier compared the snapshot to the published pinned Git tree: 28,323 upstream files, 78 intentional exclusions, 92 exact local deltas (9 additions and 83 modifications), 44 EOL normalizations, zero unexpected path/content/mode differences. Snapshot and verifier evidence are in .zaur/dev-evidence/20261208T184929Z-vendor-verification-head-62a2/. This establishes correspondence to upstream Git objects, not authorship. The pinned tag/commit has no verifiable signature.",
   "current_checkout_followup": {
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "ae6caaf6246151491de9f359dabd543ca1760797",
-    "tree": "5f526722846e510a47834d54f798f82f60a35ee3",
-    "declared_delta_hashes_checked": 71,
+    "head": "62a2bcd68f37a8b55aa488c05b83720769e3a263",
+    "tree": "985b50861cedc0d9602c6e6c9b0a87e9276ef693",
+    "declared_delta_hashes_checked": 92,
     "declared_delta_hash_mismatches": 0,
-    "full_vendor_verification": "not_verified",
-    "verification_attempt_exit_code": 1,
-    "verification_attempt_evidence": ".zaur/dev-evidence/20261208T131735.484355Z-hermes-vendor-live-check",
-    "verification_error": "extra local paths in live engine inventory (ignored .hermes/.pytest-cache/.ruff-cache/.venv) before upstream comparison",
-    "upstream_tree_correspondence": "last established for clean archive at HEAD 3d724ab; current working engine has three lint-only local delta edits whose SHA-256 values match this manifest but require archive-based verifier rerun",
+    "full_vendor_verification": "PASS",
+    "verification_attempt_exit_code": 0,
+    "verification_attempt_evidence": ".zaur/dev-evidence/20261208T184929Z-vendor-verification-head-62a2",
+    "upstream_tree_correspondence": "Current clean tracked-source snapshot passed against the pinned Git tree. Ignored build artifacts were excluded and preserved. The pinned tag/commit has no verifiable signature.",
     "signature_verified": false
   },
   "latest_tracked_worktree_verification": {
-    "verified_on_utc": "2026-12-08T17:20:29.491699+00:00",
+    "verified_on_utc": "2026-12-08T18:51:04.781148+00:00",
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "0caba1c733d80ed74aab913e655d8d8ddecb6995",
-    "head_tree": "0bb2192c0c2294689582b1ae7592e6857b44ee4c",
-    "working_tree_snapshot_sha256": "4bc2c1d3dcdfd0d6e0de80cd36066deb2d8d67e6699473b2b0ae6f281a6e6d60",
+    "head": "62a2bcd68f37a8b55aa488c05b83720769e3a263",
+    "head_tree": "985b50861cedc0d9602c6e6c9b0a87e9276ef693",
+    "working_tree_snapshot_sha256": "3be7d32d9eafbdc8748033f042c05b0672d9f1d377b9e84ea139acd2c8c0ae54",
     "snapshot_method": "copied every tracked engine path from the current worktree, preserving modifications and excluding ignored/untracked build artefacts",
-    "tracked_engine_files": 28336,
+    "tracked_engine_files": 28332,
     "authorized_local_additions": 9,
     "checkout_eol_normalized_files": 44,
     "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
-    "excluded_upstream_files": 74,
+    "excluded_upstream_files": 78,
     "result": "PASS",
     "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
-    "verified_bytes": 277072534,
-    "verified_files": 28336,
-    "verified_local_deltas": 84,
-    "verified_upstream_files": 28327
+    "verified_bytes": 276855151,
+    "verified_files": 28332,
+    "verified_local_deltas": 92,
+    "verified_upstream_files": 28323
   },
-  "post_verification_delta": "The current tracked engine worktree, including local modifications, passed scripts/verify_hermes_vendor.py in a clean tracked-file snapshot; 28,327 upstream paths, 74 intentional exclusions, 9 authorized additions, 72 local modifications, 44 checkout EOL normalizations, zero unexpected differences. Ignored build artefacts in the live checkout were not copied to the clean snapshot and remain preserved. The pinned tag signature remains unverified."
+  "post_verification_delta": "The current tracked engine worktree, including the deliberate Nix Desktop/Electron exclusions and test/CI adaptations, passed the clean snapshot verifier with 28,323 upstream files, 78 exclusions, 92 local deltas (9 additions/83 modifications), 44 EOL normalizations and zero unexpected differences. Ignored checkout artifacts remain preserved and excluded. Signature remains unverified.",
+  "exclusion_notes": {
+    "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
+    "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",
+    "nix/node-gyp-11-4-0.nix": "Derivación de node-gyp usada únicamente por Desktop/Electron retirado; el NixOS/Home Manager service se conserva.",
+    "nix/tests/desktop-backend.py": "Prueba exclusiva del backend Desktop/Electron retirado."
+  }
 }

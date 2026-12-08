@@ -1,6 +1,6 @@
 # Arquitectura actual y objetivo de ZAUR
 
-**Revisión:** 8 de diciembre de 2026. **Estado:** Fase 1B completada para infraestructura de desarrollo; Fase 1C en curso y no aprobada como completa. Los registros del 7 de diciembre muestran `gateway Hermes → provider custom → Ollama loopback → qwen3.5:4b`, `fallback_model=null`, sesiones, streaming, persistencia y concurrencia. No se repitió la inferencia en la revisión actual; la copia del cliente temporal difiere de `scripts/zaur_live_chat.py` versionado. El runtime efectivo reportó cero schemas, MCP vacío y `yolo=false`; no habilita herramientas/memoria ni sustituye confinamiento del SO. La instalación nativa fue experimental; `start`/`restart` siguen denegados por falta de un launcher confinado. La procedencia del pin se cotejó con objetos Git oficiales; la firma/tag sigue sin firma verificable. Pruebas y límites completos en [testing-and-ci.md](testing-and-ci.md).
+**Revisión:** 8 de diciembre de 2026. **Estado:** Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial. El HEAD actual es `62a2bcd68f37a8b55aa488c05b83720769e3a263` (tree `985b50861cedc0d9602c6e6c9b0a87e9276ef693`). Ollama está cloud-off, modelo `qwen3.5:4b` instalado y listener loopback. Este árbol no completó la conversación a través de ZAUR: Compose llegó a health 503 porque Docker no alcanza el loopback del host; el sondeo AF_UNIX falló `Errno 95`. El motor nativo `start`/`restart` falla cerrado porque macOS no ofrece aquí límites efectivos ni aislamiento de loopback probados. Los resultados históricos de conversación de host no se atribuyen al fingerprint actual. Procedencia Hermes verificada en snapshot rastreado limpio; la firma/tag sigue sin firma verificable. Evidencias y límites en [testing-and-ci.md](testing-and-ci.md).
 
 ## Objetivos
 
@@ -14,46 +14,36 @@
 
 | Componente | Ruta | Responsabilidad actual | Estado |
 | --- | --- | --- | --- |
-| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Verificación final con archive limpio de HEAD: 28.327 archivos upstream, 71 deltas (9 adiciones/62 modificaciones), 44 CRLF normalizados, 28.336 archivos / 277.050.746 bytes. Firma no verificada |
+| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Verificación actual en snapshot limpio de HEAD 62a2bcd: 28.323 upstream, 78 exclusiones, 92 deltas (9 adiciones/83 modificaciones), 44 CRLF, 28.332 archivos / 276.855.151 bytes; 0 diferencias inesperadas. Firma no verificada |
 | Configuración Hermes | `config/hermes.yaml` | Perfil `zaur.security_profile: locked-v1`, provider `custom`, endpoint inyectado, modelo desde configuración, fallback vacío, Webapp/MCP apagados, plugins vacíos, aprobaciones y toolsets no admitidos desactivados | La imagen construida se auditó separadamente en 1B. Después, el gateway host-local real negoció `custom`, `qwen3.5:4b`, `http://127.0.0.1:11434/v1`, fallback vacío, MCP vacío, cero schemas y `yolo=false`; 138 regresiones canónicas cubren gates MCP/cron/RPC. |
-| Instalador y payload Hermes | `scripts/install-hermes.sh`, `scripts/stage_hermes_payload.py` | El staging excluye interfaces, `tests/` y `tests-js/`; se conservan la descarga fijada de dependencias y los launchers oficiales | Manifest de la imagen construida: 11.594 archivos runtime. No mide dependencias instaladas ni tamaño de imagen. Instalación experimental macOS desde archive limpio ejecutada el 7 dic; no se revalidó contra el fingerprint de esta revisión |
-| Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | En la ejecución host del 7 dic se completó el flujo real cliente ZAUR→gateway Hermes→provider `custom`→Ollama local→`qwen3.5:4b`; no se repitió en esta revisión por falta de confinamiento macOS verificable. El health del relay Compose dio 503 en un smoke histórico por el bind loopback del Mac |
-| Hermes Docker | `Dockerfile` / `compose.yaml` | Etapa `hermes-builder` instala dependencias; Python PM queda bajo `HERMES_HOME/tools/uv-bootstrap-python` para conservar el destino de sus symlinks. La etapa final copia runtime, launcher y árboles `tools/` e `installs/`, no `engine/`. El preflight comprueba recursos del proyecto antes de `up`. Ubuntu 24.04, UID 10001, rootfs ro, capacidades descartadas, sin puertos | Las tres imágenes ARM64 construidas. Smoke pasó health, usuario, rootfs, capacidades, límites, red interna, ausencia de puertos/mounts de host, runtime artifacts, rechazo del CLI clásico, relay mock y persistencia. No valida Linux de producción ni AMD64 nativo |
-| Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso separado, loopback-only en namespace privado | Build, healthcheck y petición sintética al relay mock pasaron en el smoke ARM64 actual. No se verificó conexión contenedor→Ollama ni Hermes→Ollama |
+| Instalador y payload Hermes | `scripts/install-hermes.sh`, `scripts/stage_hermes_payload.py` | El staging excluye interfaces, `tests/` y `tests-js/`; se conservan la descarga fijada de dependencias y los launchers oficiales | Manifest de la imagen construida: 11.594 archivos runtime. No mide dependencias instaladas ni tamaño de imagen. Instalación experimental macOS desde archive limpio se comprobó en una revisión anterior; no se repitió contra el fingerprint actual |
+| Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | La conversación comunicada en una revisión previa es histórica, no revalidada para este HEAD. El intento actual desde Compose falló health 503 antes de arrancar Hermes, porque el relay contenedor no alcanza Ollama loopback del Mac. No hubo inferencia ZAUR en esta revisión |
+| Hermes Docker | `Dockerfile` / `compose.yaml` | Etapa `hermes-builder` instala dependencias; Python PM queda bajo `HERMES_HOME/tools/uv-bootstrap-python` para conservar el destino de sus symlinks. La etapa final copia runtime, launcher y árboles `tools/` e `installs/`, no `engine/`. El preflight comprueba recursos del proyecto antes de `up`. Ubuntu 24.04, UID 10001, rootfs ro, capacidades descartadas, sin puertos | Tres imágenes ARM64 y AMD64 emulado construidas; smokes pasan health, UID, rootfs ro, capacidades, límites, red privada sin puertos, mock y persistencia. No valida Linux de producción ni AMD64 físico |
+| Relay Docker | `Dockerfile.gateway` | Proxy/servidor falso separado, loopback-only en namespace privado | Build y mock pasan en ARM64 y AMD64 emulado. La conexión de Ollama desde el contenedor devolvió health 503; el probe de socket Unix devolvió Errno 95. No hubo flujo Hermes→Ollama |
 | Backups | `scripts/backup_tool.py`, `Dockerfile.backup` | Archivo `tar.gz` cifrado con age, validación de rutas/symlinks, staging y reemplazo | Las pruebas de rutas tienen evidencia previa; no se ejecutó age/round-trip en esta revisión |
 | Operación Docker | `scripts/zaur` | `up`, `stop`, `status`, logs, rebuild, chat, smoke, auditoría tools, backup/restore/purge | No ejecutada |
 | Instalación Linux | `scripts/native/*`, `packaging/systemd/*` | Usuario de servicio, config/datos, Ollama en loopback, systemd y desinstalación | No ejecutada en Linux |
 | Instalación macOS | `scripts/macos/*` | Instalación de usuario, comprobaciones Ollama/runtime y cliente local; start/restart protegidos | Instalación experimental limpia desde `git archive` pasó. Gateway solo se arrancó manualmente bajo Seatbelt temporal; no hay LaunchAgent/arranque persistente confinado y start/restart se deniegan |
 | CI/CD | `.github/workflows/quality.yml`, `.github/dependabot.yml` | Política y actionlint, lint/tipado, unit/integration, regresiones Hermes, dry-run instaladores, OSV/licencias, Compose y build/smoke multiarch | Centralizado en raíz; preparado, sin ejecución en GitHub |
-| Inventario de dependencias | `docs/research/sbom/` | Siete SBOM SPDX de locks Python, PNPM, npm y Nix | Generados localmente; no representan una instalación ni imagen exacta; los locks Python/PNPM carecen de licencias por paquete y falta SBOM de artefacto |
+| Inventario de dependencias | `docs/research/sbom/` | Seis SPDX de locks, venv Python dev CycloneDX y snapshots SPDX actuales de tres imágenes AMD64 | El venv es desarrollo; AMD64 emulado; runtime Python nativo, ARM64 actual y distribución final pendientes |
 
 ## Flujo de inferencia real (Fase 1C)
 
 ```mermaid
 flowchart LR
-    CLIENT["Cliente temporal ZAUR"] -->|"RPC ticketed loopback"| ENGINE["Hermes Gateway, locked-v1"]
-    ENGINE -->|"provider=custom; fallback=[]"| OLLAMA["Ollama 127.0.0.1:11434"]
-    OLLAMA --> MODEL["qwen3.5:4b · MLX/Metal"]
-    MODEL --> ENGINE
-    ENGINE --> CLIENT
+    CLIENT["Cliente ZAUR"] --> ENGINE["Hermes Gateway, locked-v1"]
+    ENGINE --> RELAY["Relay Docker/host"]
+    RELAY --> OLLAMA["Ollama 127.0.0.1:11434"]
+    OLLAMA --> MODEL["qwen3.5:4b"]
 ```
 
-El cliente (`scripts/zaur_live_chat.py`) se conecta a un gateway ya arrancado; no lo inicia ni amplía sus permisos. Comprueba el endpoint centralizado de loopback, el modelo esperado, la sesión efectiva, `fallback_model` nulo y cero schemas de herramientas antes/después del turno. La conversación experimental documentada previamente usó `OLLAMA_NO_CLOUD=1` en el servidor, `OLLAMA_HOST=127.0.0.1:11434`, una cola/concurrencia máxima de 2/1 y un modelo cargado; no se repitió sobre el snapshot actual. En la comprobación actual, LaunchServices reporta esos dos valores, Ollama v0.40.21 escucha en IPv4 loopback, `qwen3.5:4b` está instalado y `ollama ps` está vacío (`.zaur/dev-evidence/20261208T204700Z-ollama-current-state/`). La prueba Seatbelt de salida fue denegada, pero no demuestra egress de producción ni confinamiento suficiente de procesos del usuario.
+La ruta está configurada como provider `custom`, endpoint centralizado de loopback y `fallback_providers: []`. Ollama v0.40.21 tiene `disable_ollama_cloud=true`; el servidor observado recibe `OLLAMA_NO_CLOUD=1`, enlaza solo a `127.0.0.1:11434`, y `qwen3.5:4b` está instalado (digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, `nvfp4`). En esta continuación el modelo no se cargó. `scripts/zaur dev up ollama qwen3.5:4b` falló con health 503 antes de iniciar Hermes, y el transporte AF_UNIX probado desde Docker falló `Errno 95`. No se cambió el bind ni se abrió un puerto. El gateway nativo sigue sin arranque reproducible confinado: `start`/`restart` exit 65.
 
-La aplicación de salud consulta Ollama y adjunta el gateway para verificar la sesión efectiva sin prompt; Hermes puede conservar la fila vacía creada por esa sonda. `scripts/macos/zaur start` y `restart` responden con error 65 y el instalador rechaza `--enable-launchd` hasta que exista un launcher con confinamiento de host probado. Por ello, el camino real de inferencia está demostrado de forma experimental, pero aún no es un servicio macOS operativo permanente.
+La evidencia histórica de una conversación previa por provider `custom` no demuestra el flujo del HEAD actual. No se probaron en el runtime actual tool calling, memoria semántica, esquema JSON, streaming, recuperación ni rendimiento. Mantener el motor sin datos personales y sin herramientas hasta superar aislamiento efectivo.
 
 ## Flujo de inferencia en Docker
 
-```mermaid
-flowchart LR
-    CLI["Hermes CLI / Gateway"] --> RELAY["Relay fijo ZAUR"]
-    RELAY --> OLLAMA["Ollama local"]
-    RELAY -. "solo modo de pruebas" .-> MOCK["Servidor simulado"]
-```
-
-Compose no publica puertos. Hermes y el relay comparten un namespace de red privado de desarrollo; el relay escucha solo en `127.0.0.1:11434` y Hermes llama a ese loopback. El relay usa mock por defecto o intenta únicamente `host.docker.internal:11434` en modo Ollama. El smoke Docker Desktop ARM64 actual comprobó health, UID no privilegiado, rootfs de solo lectura, capacidades/puertos, límites, red interna, rutas del host, runtime payload, relay mock y persistencia. No prueba el alias al host, Ollama real dentro de Docker, AMD64 nativo ni Linux de producción. El listener nativo de Ollama debe permanecer en loopback.
-
-El relay mock confirma su endpoint privado en la imagen actual, pero no valida calidad de modelo. El flujo de Compose continúa separado del flujo nativo: el relay Ollama del contenedor no pudo alcanzar al Ollama del host sin abrir listeners, y no se cambió ese límite. La conversación real registrada anteriormente usó el gateway y proveedor local en el host; no es evidencia de una conversación a través del árbol de trabajo actual.
+Compose mantiene la red interna sin puertos publicados y usa mock por defecto. Los smokes ARM64 y AMD64 emulado validaron límites, UID no privilegiado, rootfs de solo lectura, `cap_drop: ALL`, salud, persistencia y el mock. El perfil Ollama no puede llegar al servicio host que escucha solo en loopback: health 503, Hermes no inicia. La prueba AF_UNIX dentro de un contenedor sin red falló con `OSError: [Errno 95] Operation not supported`. No se debe cambiar Ollama a `0.0.0.0`, usar host networking o túneles para sortearlo. Docker sirve para compatibilidad/pruebas; no es la solución productiva de Linux Mint.
 
 ## Configuración y herramientas
 

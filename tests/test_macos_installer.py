@@ -41,6 +41,10 @@ class MacosInstallerTests(unittest.TestCase):
         self,
     ) -> None:
         self.fake_command(
+            "uname",
+            'case "$1" in -s) printf "Darwin\\n" ;; -m) printf "arm64\\n" ;; esac\n',
+        )
+        self.fake_command(
             "launchctl",
             f"touch '{self.launchctl_marker}'\nexit 0\n",
         )
