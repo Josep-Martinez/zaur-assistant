@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28327,
     "excluded_upstream_files": 74,
-    "verified_local_deltas": 70,
+    "verified_local_deltas": 71,
     "authorized_local_additions": 9,
-    "local_modifications": 61,
+    "local_modifications": 62,
     "verified_files": 28336,
-    "verified_bytes": 277050806,
+    "verified_bytes": 277050746,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,8 +34,8 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": "/tmp/zaur-phase1a-vendor-final.log; /tmp/zaur-phase1a-vendor-final-result.json",
-    "post_verification_delta": "Actualizaciones lock-only de PNPM, website, bridge opcional y Nix/node-gyp; el último delta Nix corrige advisories altos de build con versiones dentro del rango semver, sin ejecutar scripts ni activar componentes.",
+    "artifacts": "/tmp/zaur-phase1a-vendor-recheck-final-result.json; /tmp/zaur-phase1a-vendor-recheck-final.log",
+    "post_verification_delta": "Nix/node-gyp lock update is included in the clean HEAD archive and verified against the pinned upstream tree; its Nix fixed-output npmDepsHash/build remains unverified because Nix is unavailable.",
     "verified_upstream_files": 28327
   },
   "intentional_exclusions": [
@@ -564,5 +564,5 @@
     }
   ],
   "verified_on": "2026-12-08",
-  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. Intentional local modifications and additions must appear in local_deltas with the pinned upstream blob ID when applicable, the exact local SHA-256 and Git mode, and a reason. The verifier rejects unlisted changes, stale hashes or modes, and deletions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
+  "verification_method": "The manifest records the pinned upstream tree and each intentional ZAUR delta. The latest 2026-12-08 verification created a clean git archive of the current ZAUR HEAD, fetched the pinned upstream commit into a temporary partial Git repository because GitHub REST was rate-limited, then compared upstream git tree/blob object IDs, paths, normalized content and modes with the local inventory. It found 28,327 verified upstream files, 74 intentional exclusions, 71 declared deltas, 44 prescribed EOL normalizations, and zero unexpected path/content/mode differences. This verifies content correspondence to Git objects returned by the upstream repository, not authorship or signed provenance. The pinned tag/commit has no verifiable signature."
 }

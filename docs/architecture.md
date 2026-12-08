@@ -14,7 +14,7 @@
 
 | Componente | Ruta | Responsabilidad actual | Estado |
 | --- | --- | --- | --- |
-| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Verificación final con archive limpio de HEAD: 28.327 archivos upstream, 70 deltas (9 adiciones/61 modificaciones), 44 CRLF normalizados, 28.336 archivos / 277.050.806 bytes. Firma no verificada |
+| Fuente Hermes | `engine/` | Código fuente fijado por ZAUR como `v0.23.6` / `a6d60eda2aa6d0bf59189a79647ca8e35600a141` | Verificación final con archive limpio de HEAD: 28.327 archivos upstream, 71 deltas (9 adiciones/62 modificaciones), 44 CRLF normalizados, 28.336 archivos / 277.050.746 bytes. Firma no verificada |
 | Configuración Hermes | `config/hermes.yaml` | Perfil `zaur.security_profile: locked-v1`, provider `custom`, endpoint inyectado, modelo desde configuración, fallback vacío, Webapp/MCP apagados, plugins vacíos, aprobaciones y toolsets no admitidos desactivados | La imagen construida se auditó separadamente en 1B. Después, el gateway host-local real negoció `custom`, `qwen3.5:4b`, `http://127.0.0.1:11434/v1`, fallback vacío, MCP vacío, cero schemas y `yolo=false`; 138 regresiones canónicas cubren gates MCP/cron/RPC. |
 | Instalador y payload Hermes | `scripts/install-hermes.sh`, `scripts/stage_hermes_payload.py` | El staging excluye interfaces, `tests/` y `tests-js/`; se conservan la descarga fijada de dependencias y los launchers oficiales | Manifest de la imagen construida: 11.594 archivos runtime. No mide dependencias instaladas ni tamaño de imagen. Instalación experimental macOS desde archive limpio ejecutada el 7 dic; no se revalidó contra el fingerprint de esta revisión |
 | Relay de inferencia | `scripts/llm_gateway.py` | Mock determinista o proxy a rutas fijas de Ollama; límite de cuerpo, timeout y logs sin cuerpo | En la ejecución host del 7 dic se completó el flujo real cliente ZAUR→gateway Hermes→provider `custom`→Ollama local→`qwen3.5:4b`; no se repitió en esta revisión por falta de confinamiento macOS verificable. El health del relay Compose dio 503 en un smoke histórico por el bind loopback del Mac |
@@ -87,7 +87,7 @@ macOS no cuenta con confinamiento de aplicación implementado. LaunchAgent ejecu
 
 ## Estrategia de fuente Hermes
 
-La decisión de [ADR 0007](adr/0007-vendor-hermes-source.md) está aplicada al árbol: Hermes se encuentra como archivos normales en `engine/`, sin repositorio Git anidado ni submódulos. Se cotejó el tag v0.23.6, el objeto de commit y su árbol Git oficial. La última verificación sobre archive limpio del HEAD actual comprobó 28.327 archivos upstream, 70 deltas locales (9 adiciones y 61 modificaciones), 44 normalizaciones CRLF y 28.336 archivos / 277.050.806 bytes; no quedaron rutas, contenidos o modos inesperados. El checkout vivo conserva symlinks/cachés ignorados en `.venv`, fuera del árbol versionado. El commit y tag no tienen firma verificable. La [auditoría](research/hermes-local-audit.md) y el [manifiesto](research/hermes-provenance.json) registran método y límites.
+La decisión de [ADR 0007](adr/0007-vendor-hermes-source.md) está aplicada al árbol: Hermes se encuentra como archivos normales en `engine/`, sin repositorio Git anidado ni submódulos. Se cotejó el tag v0.23.6, el objeto de commit y su árbol Git oficial. La última verificación sobre archive limpio del HEAD actual comprobó 28.327 archivos upstream, 71 deltas locales (9 adiciones y 62 modificaciones), 44 normalizaciones CRLF y 28.336 archivos / 277.050.746 bytes; no quedaron rutas, contenidos o modos inesperados. El checkout vivo conserva symlinks/cachés ignorados en `.venv`, fuera del árbol versionado. El commit y tag no tienen firma verificable. La [auditoría](research/hermes-local-audit.md) y el [manifiesto](research/hermes-provenance.json) registran método y límites.
 
 `scripts/install-hermes.sh` consume `engine/`, evita las etapas upstream que clonan código o construyen las interfaces de Hermes y deja la actualización bajo control externo de ZAUR. Una instalación experimental desde `git archive HEAD` pasó en macOS ARM64 y publicó launchers usando dependencias fijadas sin un segundo clone. No es offline: descargó bootstraps y dependencias pinneadas. El checkout de desarrollo actual falla antes de instalar (exit 4) por symlinks ignorados de `engine/.venv`, que se preservaron. Los launchers operativos macOS, actualización/rollback y Linux Mint/systemd no están validados; `start`/`restart` se bloquean por seguridad. ADR 0005 conserva la evaluación histórica y está supersedida.
 
@@ -121,7 +121,7 @@ La regla aplica desde la primera implementación. No hay evidencia de ejecución
 ```text
 .
 ├── .agents/skills/             # skills movidas por el usuario; preservar
-├── engine/                     # fuente Hermes vendorizada; verificador oficial pasó en copia limpia (70 deltas declarados)
+├── engine/                     # fuente Hermes vendorizada; verificador oficial pasó en copia limpia (71 deltas declarados)
 ├── config/hermes.yaml
 ├── docs/                       # arquitectura, investigación, roadmap, riesgos, pruebas y ADR
 ├── scripts/                    # relay, instalación, operación y backup
