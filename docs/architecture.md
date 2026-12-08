@@ -38,7 +38,7 @@ flowchart LR
     ENGINE --> CLIENT
 ```
 
-El cliente (`scripts/zaur_live_chat.py`) se conecta a un gateway ya arrancado; no lo inicia ni amplía sus permisos. Comprueba el endpoint centralizado de loopback, el modelo esperado, la sesión efectiva, `fallback_model` nulo y cero schemas de herramientas antes/después del turno. El perfil en ejecución usó `OLLAMA_NO_CLOUD=1` en el proceso servidor, `OLLAMA_HOST=127.0.0.1:11434`, una cola/concurrencia máxima de 2/1 y un modelo cargado. La prueba de salida desde el proceso confinado fue denegada por Seatbelt; no demuestra una denegación de egress de producción ni que macOS confine procesos del usuario.
+El cliente (`scripts/zaur_live_chat.py`) se conecta a un gateway ya arrancado; no lo inicia ni amplía sus permisos. Comprueba el endpoint centralizado de loopback, el modelo esperado, la sesión efectiva, `fallback_model` nulo y cero schemas de herramientas antes/después del turno. La conversación experimental documentada previamente usó `OLLAMA_NO_CLOUD=1` en el servidor, `OLLAMA_HOST=127.0.0.1:11434`, una cola/concurrencia máxima de 2/1 y un modelo cargado; no se repitió sobre el snapshot actual. En la comprobación actual, LaunchServices reporta esos dos valores, Ollama v0.40.21 escucha en IPv4 loopback, `qwen3.5:4b` está instalado y `ollama ps` está vacío (`.zaur/dev-evidence/20261208T204700Z-ollama-current-state/`). La prueba Seatbelt de salida fue denegada, pero no demuestra egress de producción ni confinamiento suficiente de procesos del usuario.
 
 La aplicación de salud consulta Ollama y adjunta el gateway para verificar la sesión efectiva sin prompt; Hermes puede conservar la fila vacía creada por esa sonda. `scripts/macos/zaur start` y `restart` responden con error 65 y el instalador rechaza `--enable-launchd` hasta que exista un launcher con confinamiento de host probado. Por ello, el camino real de inferencia está demostrado de forma experimental, pero aún no es un servicio macOS operativo permanente.
 
@@ -53,7 +53,7 @@ flowchart LR
 
 Compose no publica puertos. Hermes y el relay comparten un namespace de red privado de desarrollo; el relay escucha solo en `127.0.0.1:11434` y Hermes llama a ese loopback. El relay usa mock por defecto o intenta únicamente `host.docker.internal:11434` en modo Ollama. El smoke Docker Desktop ARM64 actual comprobó health, UID no privilegiado, rootfs de solo lectura, capacidades/puertos, límites, red interna, rutas del host, runtime payload, relay mock y persistencia. No prueba el alias al host, Ollama real dentro de Docker, AMD64 nativo ni Linux de producción. El listener nativo de Ollama debe permanecer en loopback.
 
-El relay mock confirma su endpoint privado en la imagen actual, pero no valida calidad de modelo. El flujo de Compose continúa separado del flujo nativo: el relay Ollama del contenedor no pudo alcanzar al Ollama del host sin abrir listeners, y no se cambió ese límite. La conversación real aprobada en esta fase usó el gateway y proveedor local en el host, no el relay Docker.
+El relay mock confirma su endpoint privado en la imagen actual, pero no valida calidad de modelo. El flujo de Compose continúa separado del flujo nativo: el relay Ollama del contenedor no pudo alcanzar al Ollama del host sin abrir listeners, y no se cambió ese límite. La conversación real registrada anteriormente usó el gateway y proveedor local en el host; no es evidencia de una conversación a través del árbol de trabajo actual.
 
 ## Configuración y herramientas
 

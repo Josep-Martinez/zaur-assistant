@@ -76,10 +76,6 @@
     in
     {
       packages = {
-        node-gyp =
-          (pkgs.callPackage ./lib.nix {
-            inherit pmPackages;
-          }).node-gyp;
         default = full;
 
         inherit sandbox;
@@ -96,7 +92,6 @@
         tui = full.hermesTui;
         web = full.hermesWeb;
         webapp = full.hermesWebapp;
-        desktop = full.hermesDesktop;
 
         # The fixed-output pnpm store every frontend installs from; its hash
         # lives in nix/pnpm-deps-hash (`nix run .#update-pnpm-lockfile`).

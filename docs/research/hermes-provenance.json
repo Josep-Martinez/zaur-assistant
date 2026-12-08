@@ -66,6 +66,13 @@
   ],
   "local_deltas": [
     {
+      "path": "Dockerfile",
+      "upstream_git_blob_sha1": "ea927e99a7cd358d4f872fcb1433cf59ad1006a7",
+      "local_sha256": "22b1e1515dba1ea4c3532a5ea2e78e9d1d7135570661314b6b7d4c331aa0f3f5",
+      "mode": "100644",
+      "reason": "Exclude the optional Photon sidecar from the default runtime image because its SDK root licences are not verified; source remains preserved for future review."
+    },
+    {
       "path": "agent/outbound_webhooks.py",
       "upstream_git_blob_sha1": "ec8732827e93eddca158d9a1352dbbdb85bcc234",
       "local_sha256": "667552f8c54ea66602f65a6ed68e1ea64e670e1cf76f81badd3c35b34b3de95f",
@@ -92,6 +99,13 @@
       "local_sha256": "245f18f7f78d803de4519f40d6cfaadbf2b8b300eb17395f68c54fb25358e49f",
       "mode": "100644",
       "reason": "Limita el contexto de aprobación a las capacidades autorizadas por ZAUR."
+    },
+    {
+      "path": "approval/detection/patterns.py",
+      "upstream_git_blob_sha1": "e6706f4eba2a496e218d3733de797658632d958a",
+      "local_sha256": "3e93d39c453b3b785124ee5ddafc0f29040d6c994c3a41a97677bca30764aa02",
+      "mode": "100644",
+      "reason": "Do not classify macOS user temporary directories as system configuration; retain protection for /private/etc and /private/var/db."
     },
     {
       "path": "approval/gate.py",
@@ -313,9 +327,16 @@
     {
       "path": "nix/node-gyp-11-4-0-package-lock.json",
       "upstream_git_blob_sha1": "4fde9f730ea581eb034f9b0387ac7558b9af8e06",
-      "local_sha256": "24b888c05143bc04f4754969afcf5f2d7794aa8caf3e6c1f14a80e750a3d4ff3",
+      "local_sha256": "0d4d39877f10aab475e78b2fa441dd7764a3cdff4402bc18fccccb746d4812f7",
       "mode": "100644",
       "reason": "Actualiza solo js-yaml y brace-expansion a versiones corregidas dentro de sus rangos semver en el lock Nix de node-gyp; cambios de build, regenerados con npm 11.20.0 sin scripts ni instalación."
+    },
+    {
+      "path": "nix/node-gyp-11-4-0.nix",
+      "upstream_git_blob_sha1": "b6ffcad3328ebd0bea2ce780a5a9367603e371e5",
+      "local_sha256": "a11606c59508dacf7115b2fa0e56ba1cff498cc1c698ce76975d50c953fabe55",
+      "mode": "100644",
+      "reason": "Refresh the fixed-output npm dependency hash for the reviewed node-gyp lockfile."
     },
     {
       "path": "optional-skills/finance/dcf-model/requirements.txt",
@@ -334,16 +355,16 @@
     {
       "path": "pnpm-lock.yaml",
       "upstream_git_blob_sha1": "3234caa5cfc33e3eefe061a87451aae82275aab5",
-      "local_sha256": "45a918a85d51cd18eae6a17d2f54c9cd9c0caae579c96aabbe976be46536fa46",
+      "local_sha256": "5c59a71ec7b5f2f298d51d6bd63a48c6ec63b54362d7aa46b939828102035081",
       "mode": "100644",
-      "reason": "Regenerado mediante pnpm 12.15.0 en modo lockfile-only; contiene actualizaciones auditadas de dompurify, react-router y ws, sin instalar artefactos."
+      "reason": "Regenerado mediante pnpm 12.15.0 en modo lockfile-only; conserva fixes previos y actualiza tar a 7.5.24 para GHSA-ph3c-p786-j4rp y cross-spawn a 7.1.1 para GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh y GHSA-w3gc-668g-rf8f. La cuarentena global de 14 días permanece y las excepciones son exactas."
     },
     {
       "path": "pnpm-workspace.yaml",
       "upstream_git_blob_sha1": "6917b2c605f3ef16f6b2c7a616d526c0ba3215db",
-      "local_sha256": "b130216d424874ab97ba32ef26bdcbcadbe790822ebc47fa53f04674434a2ebc",
+      "local_sha256": "515494e1ed135ef42a99d830c5f1715085ee8738c73a9674c8164d34739c55da",
       "mode": "100644",
-      "reason": "Actualiza overrides dirigidos para dompurify, react-router y ws tras OSV; conserva cuarentena pnpm de 14 días y no fija releases recientes de cross-spawn/websocket-driver."
+      "reason": "Añade overrides exactos a tar 7.5.24 y cross-spawn 7.1.1 con excepciones de release-age específicas y documentadas; conserva minimumReleaseAge=20160. Tar 8.x no se fuerza porque node-gyp y node-pre-gyp usan APIs de streaming incompatibles."
     },
     {
       "path": "providers/__init__.py",
@@ -374,11 +395,39 @@
       "reason": "Regresión para rutas symlink equivalentes y expectativas portables de rutas canónicas en snapshots de workspace."
     },
     {
+      "path": "tests/approval/test_approval.py",
+      "upstream_git_blob_sha1": "bf711e34423a950e11c9949d8dd6fd2cecce9c44",
+      "local_sha256": "7f8b09a27f32069cb452affb47e554b914f0ca0c8dbd6d526194365149603b03",
+      "mode": "100644",
+      "reason": "Regression coverage for protected system destinations and benign macOS temporary paths."
+    },
+    {
+      "path": "tests/approval/test_command_guards.py",
+      "upstream_git_blob_sha1": "f818b742a6ecd18e757bca0d34538bb29b6dbf03",
+      "local_sha256": "00b21349f52b78ceb2b7984168c17b389e97e3cd04c77416df2d57ae7c9642c4",
+      "mode": "100644",
+      "reason": "Keep hard self-delete protection intact while the approval fixture targets a synthetic path outside the temporary runner environment."
+    },
+    {
       "path": "tests/approval/test_zaur_locked_approval.py",
       "upstream_git_blob_sha1": null,
       "local_sha256": "c5a2f5fc350b858dc5605a506d269b0625e03948519e9fe7bd71224230054db6",
       "mode": "100644",
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/docker/test_tui_prebuilt_bundle.py",
+      "upstream_git_blob_sha1": "12fcf336f018b74164bc9d322b98ba5545bd16b6",
+      "local_sha256": "d3e81240ea179a325f6c7f8fe74922bc5715e8e6b541685771f4fbc9d6c15a29",
+      "mode": "100644",
+      "reason": "Assert optional Photon and unofficial WhatsApp integrations are absent from the default runtime image."
+    },
+    {
+      "path": "tests/gateway/fixtures/bot_authority_peer.py",
+      "upstream_git_blob_sha1": "974fdc6ba0dca713a2c56d5d8143a7ec33db020d",
+      "local_sha256": "37c6fb6c3c0b9387bdf3a69153ba9204f0cefbe8bcb16b9dd1138ee2a2a8006c",
+      "mode": "100644",
+      "reason": "Correct the synthetic peer JSON-RPC frame so it exercises a valid 2.0 request."
     },
     {
       "path": "tests/gateway/test_api_server_jobs.py",
@@ -393,6 +442,13 @@
       "local_sha256": "6427acf34db12c86385422c6871be123507af8a263b854300ea774f138b22d64",
       "mode": "100644",
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_session_client_env.py",
+      "upstream_git_blob_sha1": "7ff892c4a49e9db0788b24aaea7fc238bfa0ba81",
+      "local_sha256": "bbc0d4bcb163042acaddf16b88cd0d0e1dcc26717fed86027572d3b4a02cb4ec",
+      "mode": "100644",
+      "reason": "Make environment tests assert client/daemon isolation while allowing the managed launcher PATH prefix; stub LaunchAgent side effects."
     },
     {
       "path": "tests/gateway/test_zaur_gateway_surface.py",
@@ -472,11 +528,39 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/persistence_sqlite/admin/test_recovery_parity.py",
+      "upstream_git_blob_sha1": "0e22cac95ce6cd369a7aaea4c9fa09a49c3d8f8b",
+      "local_sha256": "06aeeae9a5e875f9e15ad4e4912e7fa48e5724915e626a2cf24a644384c600d3",
+      "mode": "100644",
+      "reason": "Normalize only generated per-output identity metadata while retaining recovery parity assertions."
+    },
+    {
+      "path": "tests/persistence_sqlite/core/test_cross_vm_fs_wal_refusal.py",
+      "upstream_git_blob_sha1": "4f6ad400d4a7a5cabac2a327bc12cff55815c224",
+      "local_sha256": "82d78acd801348d1af01ae7ba64b687b206d812ec948d8eab99dee305e89b6f2",
+      "mode": "100644",
+      "reason": "Run synthetic Linux mountinfo parser fixtures under an explicit Linux platform without changing the product platform gate."
+    },
+    {
+      "path": "tests/persistence_sqlite/core/test_guest_durability_barriers.py",
+      "upstream_git_blob_sha1": "a09323b73c451c24d544c26bda7bba2b01eaaece",
+      "local_sha256": "e1b9937ca7cbbd9556b19c1544855ba51056646d26aa38ab160ad9d6644fbc6e",
+      "mode": "100644",
+      "reason": "Assert the documented Darwin FULL synchronous floor and preserve Linux behavior."
+    },
+    {
       "path": "tests/tools/test_memory_tool.py",
       "upstream_git_blob_sha1": "d970906c2f6b9c25ebf98356ff183861a60385e2",
       "local_sha256": "06fc753d6696cea2d33999bbd4aa994ec6607bb11d3eb21948cc9f8cda769981",
       "mode": "100644",
       "reason": "Regresión ZAUR: una indisponibilidad sintética del módulo de aprobación no debe permitir persistir una escritura de memoria."
+    },
+    {
+      "path": "tests/tools/test_sudo_password_redaction.py",
+      "upstream_git_blob_sha1": "e25ee5e921c26afdc1abf218a742cc04aa1ac394",
+      "local_sha256": "250223c87d5bd84c41326b560f69b64325378421db18b5c71a2383f4360bdf41",
+      "mode": "100644",
+      "reason": "Route the test through a synthetic sudo executable and limit signal-guard bypass to a test-owned child process."
     },
     {
       "path": "tests/tui_gateway/test_tui_gateway_ws.py",
@@ -549,18 +633,25 @@
       "reason": "Actualiza únicamente filelock y semver a versiones corregidas para avisos OSV; sus locks se regeneraron con uv y el escaneo posterior confirmó que ambos avisos desaparecieron."
     },
     {
+      "path": "website/.npmrc",
+      "upstream_git_blob_sha1": "adc852ebcc1a52d1b4333c5834bc7db8b410a956",
+      "local_sha256": "5aa1ca1fabff8587629737e3e29a9a73c48eafee038d4dcd61cf6393d4c7549e",
+      "mode": "100644",
+      "reason": "Añade excepciones temporales de release-age específicas a websocket-driver (override SockJS 0.8.3) y cross-spawn (override 7.1.1); mantiene min-release-age=14 días. Retirar al vencer los plazos del 15 dic 19:39 UTC y 12 dic 23:09 UTC."
+    },
+    {
       "path": "website/package-lock.json",
       "upstream_git_blob_sha1": "3c8137aba241aef79336354e82e037fab0c55fd2",
-      "local_sha256": "24fe519d0729188860270ee6723de1e3568e4bc4fea2617c6cf7bde0cfda8977",
+      "local_sha256": "43242b41c5325592623f3ef25b57b8b7d32b469996039d12e793cfccb27c866d",
       "mode": "100644",
-      "reason": "Regenerado con npm 11.20.0 en modo package-lock-only para reflejar los overrides compatibles del website."
+      "reason": "Regenerado con npm fijado; reemplaza cross-spawn 7.0.6 por 7.1.1 y websocket-driver 0.7.5 por 0.8.3 (websocket-extensions 0.2.0) bajo el website; npm ci, typecheck, build:fast y smoke SockJS/Faye pasaron."
     },
     {
       "path": "website/package.json",
       "upstream_git_blob_sha1": "50228a3e717e8f2fee16c08d4822c37fa3d732e0",
-      "local_sha256": "22f8a796b22629f6115d5408693d6992d571f17767c1a735c680057eff84c99a",
+      "local_sha256": "3bd07fff9e29ed728e7aae293d82992063dad6a3a20c6e412dcd78e0829cece7",
       "mode": "100644",
-      "reason": "Actualiza overrides de website para dompurify, http-proxy-middleware y ws tras revisión de advisories; no afirma compatibilidad visual ni build ejecutado."
+      "reason": "Añade override npm cross-spawn 7.1.1 para los advisories Windows y override anidado SockJS→websocket-driver 0.8.3 para ocho advisories del servidor de desarrollo Docusaurus. Ambos se probaron con npm ci/typecheck/build y smoke SockJS/Faye."
     }
   ],
   "verified_on": "2026-12-08",
@@ -577,5 +668,25 @@
     "verification_error": "extra local paths in live engine inventory (ignored .hermes/.pytest-cache/.ruff-cache/.venv) before upstream comparison",
     "upstream_tree_correspondence": "last established for clean archive at HEAD 3d724ab; current working engine has three lint-only local delta edits whose SHA-256 values match this manifest but require archive-based verifier rerun",
     "signature_verified": false
-  }
+  },
+  "latest_tracked_worktree_verification": {
+    "verified_on_utc": "2026-12-08T17:20:29.491699+00:00",
+    "branch": "Fase_1C-Inferencia_local_real",
+    "head": "0caba1c733d80ed74aab913e655d8d8ddecb6995",
+    "head_tree": "0bb2192c0c2294689582b1ae7592e6857b44ee4c",
+    "working_tree_snapshot_sha256": "4bc2c1d3dcdfd0d6e0de80cd36066deb2d8d67e6699473b2b0ae6f281a6e6d60",
+    "snapshot_method": "copied every tracked engine path from the current worktree, preserving modifications and excluding ignored/untracked build artefacts",
+    "tracked_engine_files": 28336,
+    "authorized_local_additions": 9,
+    "checkout_eol_normalized_files": 44,
+    "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "excluded_upstream_files": 74,
+    "result": "PASS",
+    "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+    "verified_bytes": 277072534,
+    "verified_files": 28336,
+    "verified_local_deltas": 84,
+    "verified_upstream_files": 28327
+  },
+  "post_verification_delta": "The current tracked engine worktree, including local modifications, passed scripts/verify_hermes_vendor.py in a clean tracked-file snapshot; 28,327 upstream paths, 74 intentional exclusions, 9 authorized additions, 72 local modifications, 44 checkout EOL normalizations, zero unexpected differences. Ignored build artefacts in the live checkout were not copied to the clean snapshot and remain preserved. The pinned tag signature remains unverified."
 }

@@ -121,6 +121,22 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             runtime,
         )
 
+    def test_locked_runtime_does_not_build_or_ship_the_hermes_webapp(self) -> None:
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        staging = (ROOT / "scripts/stage_hermes_payload.py").read_text(encoding="utf-8")
+        config = (ROOT / "config/hermes.yaml").read_text(encoding="utf-8")
+        policy = (ROOT / "engine/hermes_cli/main.py").read_text(encoding="utf-8")
+
+        self.assertNotIn("webapp_build", dockerfile)
+        self.assertNotIn("apps/desktop/dist-webapp", dockerfile)
+        self.assertIn('"apps/desktop"', staging)
+        self.assertIn("webapp:\n  enabled: false", config)
+        self.assertIn('command in {"serve", "webapp", "desktop", "gui"}', policy)
+        self.assertIn(
+            "test ! -e /opt/hermes-agent/apps/desktop/dist-webapp",
+            (ROOT / "scripts/compose-smoke.sh").read_text(encoding="utf-8"),
+        )
+
     def test_compose_smoke_checks_filtered_runtime_image(self) -> None:
         smoke = (ROOT / "scripts/compose-smoke.sh").read_text(encoding="utf-8")
         for expected in (
@@ -140,7 +156,6 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py",
         ):
             self.assertIn(expected, smoke)
-
         preflight = smoke.index("scripts/check_compose_smoke_preflight.py")
         network_preflight = smoke.index(
             'docker network ls --filter "label=com.docker.compose.project=${PROJECT_NAME}"'
@@ -173,6 +188,12 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         )[0]
         self.assertIn("without reading logs", startup_failure)
         self.assertNotIn("preflight refused", startup_failure)
+
+    def test_hermes_runtime_recipe_does_not_package_photon_sidecar(self) -> None:
+        """The optional Photon SDKs stay in source and out of runtime layers."""
+        dockerfile = (ROOT / "engine/Dockerfile").read_text(encoding="utf-8")
+        self.assertNotIn("plugins/platforms/photon/sidecar/", dockerfile)
+        self.assertNotIn("npm ci --no-audit --fetch-retries=5", dockerfile)
 
     def test_smoke_preflight_accepts_only_an_empty_generated_project(self) -> None:
         project = "zaur-smoke-fixture"

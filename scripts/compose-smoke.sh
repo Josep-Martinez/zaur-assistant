@@ -136,7 +136,7 @@ wait_healthy() {
         esac
         sleep 2
     done
-    failure "$service did not become healthy (last state: $status)"
+    failure "$service did not become healthy after attempt $attempt/90 (last state: $status)"
 }
 
 for service in llm-gateway hermes; do
@@ -184,6 +184,7 @@ fi
     'test ! -e /opt/zaur/engine \
         && test -f /opt/hermes-agent/zaur-runtime-payload.json \
         && test ! -e /opt/hermes-agent/apps/desktop \
+        && test ! -e /opt/hermes-agent/apps/desktop/dist-webapp \
         && test ! -e /opt/hermes-agent/apps/shared \
         && test ! -e /opt/hermes-agent/plugins/platforms/photon \
         && test ! -e /opt/hermes-agent/scripts/whatsapp-bridge \

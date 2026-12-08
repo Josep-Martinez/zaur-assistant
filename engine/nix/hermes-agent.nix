@@ -14,7 +14,6 @@
   writeText,
   callPackage,
   runCommand,
-  electron,
   git,
   openssh,
   ffmpeg-headless,
@@ -413,24 +412,6 @@ stdenv.mkDerivation (finalAttrs: {
         devVenv
         pmPython
         ;
-
-      # `hermesDesktop` references `finalAttrs.finalPackage` (this whole
-      # derivation, after all overrides are applied) so the desktop wrapper
-      # can pin its `hermes` command via HERMES_DESKTOP_HERMES. The
-      # deployment override then picks up the fully wrapped
-      # `hermes` binary — venv with all deps, bundled skills/plugins,
-      # runtime PATH (ripgrep/git/ffmpeg/etc).  No re-implementation
-      # of the agent resolution in the desktop wrapper.
-      hermesDesktop = callPackage ./desktop.nix {
-        inherit
-          hermesNpmLib
-          electron
-          installStampFile
-          generatedIcons
-          ;
-        python3 = python;
-        hermesAgent = finalAttrs.finalPackage;
-      };
 
       devShellHook = ''
         export HERMES_PYTHON=${devVenv}/bin/python3
