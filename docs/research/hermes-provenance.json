@@ -201,9 +201,9 @@
     {
       "path": "gateway/session_policy.py",
       "upstream_git_blob_sha1": "88244069cafd7e5410ca1de59b33a232233c70c8",
-      "local_sha256": "f0f3dc9ad865279de21e3c16fcb6b5249f264f50ee9cef2f68b038bfd06b3d9e",
+      "local_sha256": "14a3c02fb47242569ca0764c3b2f7e2d4d270182c0aa3a59015d61124e9a5bd6",
       "mode": "100644",
-      "reason": "Centraliza la política de autorización de sesiones de ZAUR."
+      "reason": "Cambios ZAUR de política de sesiones; además se sustituyen tres factories vacías equivalentes por dict para cumplir Ruff (sin cambio funcional)."
     },
     {
       "path": "gateway/session_shell.py",
@@ -460,9 +460,9 @@
     {
       "path": "tests/hermes_cli/test_zaur_plugin_policy.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "33548446d6a9e0a37f00dcf378a9a892b03cc1fc6c412d441dfe56b330d4303d",
+      "local_sha256": "e59dc1705d99d892cc4fe974674fff55711f7a8a696052424d0cf6dda1879ff7",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "Regresiones ZAUR de plugins/proveedores; ajustes Ruff de imports y factory vacía equivalentes (sin cambio de comportamiento de las pruebas)."
     },
     {
       "path": "tests/hermes_cli/test_zaur_policy.py",
@@ -481,9 +481,9 @@
     {
       "path": "tests/tui_gateway/test_tui_gateway_ws.py",
       "upstream_git_blob_sha1": "36f151ae9040538624b0639a98af74b9d93e6bed",
-      "local_sha256": "b7c67f42e98a8612ae6856147648da6052db2672f5c22102d9e731d1a6de77a4",
+      "local_sha256": "0e05aad6d4e36fcdab2964690ed6f12ed7123b482b727fedb9cbd86def0552cc",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "Regresiones ZAUR JSON-RPC/WebSocket; ajustes Ruff de factories vacías y retorno redundante (sin cambio funcional)."
     },
     {
       "path": "tools/mcp/discovery.py",
@@ -564,5 +564,18 @@
     }
   ],
   "verified_on": "2026-12-08",
-  "verification_method": "The manifest records the pinned upstream tree and each intentional ZAUR delta. The latest 2026-12-08 verification created a clean git archive of the current ZAUR HEAD, fetched the pinned upstream commit into a temporary partial Git repository because GitHub REST was rate-limited, then compared upstream git tree/blob object IDs, paths, normalized content and modes with the local inventory. It found 28,327 verified upstream files, 74 intentional exclusions, 71 declared deltas, 44 prescribed EOL normalizations, and zero unexpected path/content/mode differences. This verifies content correspondence to Git objects returned by the upstream repository, not authorship or signed provenance. The pinned tag/commit has no verifiable signature."
+  "verification_method": "The last successful 2026-12-08 verification created a clean git archive of ZAUR HEAD 3d724ab, fetched the pinned upstream commit into a temporary partial Git repository because GitHub REST was rate-limited, then compared upstream git tree/blob object IDs, paths, normalized content and modes with the local inventory. It found 28,327 verified upstream files, 74 intentional exclusions, 71 declared deltas, 44 prescribed EOL normalizations, and zero unexpected path/content/mode differences. The current checkout follow-up below records three later style-only delta edits and a verifier attempt that could not compare the live tree because ignored artifacts were present. This verifies content correspondence to Git objects returned by the upstream repository, not authorship or signed provenance. The pinned tag/commit has no verifiable signature.",
+  "current_checkout_followup": {
+    "branch": "Fase_1C-Inferencia_local_real",
+    "head": "ae6caaf6246151491de9f359dabd543ca1760797",
+    "tree": "5f526722846e510a47834d54f798f82f60a35ee3",
+    "declared_delta_hashes_checked": 71,
+    "declared_delta_hash_mismatches": 0,
+    "full_vendor_verification": "not_verified",
+    "verification_attempt_exit_code": 1,
+    "verification_attempt_evidence": ".zaur/dev-evidence/20261208T131735.484355Z-hermes-vendor-live-check",
+    "verification_error": "extra local paths in live engine inventory (ignored .hermes/.pytest-cache/.ruff-cache/.venv) before upstream comparison",
+    "upstream_tree_correspondence": "last established for clean archive at HEAD 3d724ab; current working engine has three lint-only local delta edits whose SHA-256 values match this manifest but require archive-based verifier rerun",
+    "signature_verified": false
+  }
 }

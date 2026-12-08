@@ -91,7 +91,7 @@ case "${1:-}" in
         exit 65
         ;;
     stop)
-        launchctl bootout "$LABEL" 2>/dev/null || true
+        exec python3 "$PROJECT_ROOT/scripts/macos/zaur_launch_agent_control.py" stop
         ;;
     restart)
         printf 'Refusing to restart the unconfined Hermes LaunchAgent; macOS confinement is not implemented.\n' >&2

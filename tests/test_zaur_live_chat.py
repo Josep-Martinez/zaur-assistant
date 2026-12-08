@@ -596,7 +596,7 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                 websocket._reply(request, {"admission_id": "synthetic-admission"})
 
         websocket.send = failing_send  # type: ignore[method-assign]
-        secret_prompt = "synthetic-private-prompt"
+        private_prompt_fixture = "synthetic-private-prompt"
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
@@ -606,8 +606,8 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                                           attach_fn=lambda _timeout: attach_info(),
                                           connect_fn=connect) as session:
             with self.assertRaises(chat.ZaurChatError) as raised:
-                await session.submit(secret_prompt, turn_timeout=2)
-        self.assertNotIn(secret_prompt, str(raised.exception))
+                await session.submit(private_prompt_fixture, turn_timeout=2)
+        self.assertNotIn(private_prompt_fixture, str(raised.exception))
         self.assertNotIn("private detail", str(raised.exception))
 
     async def test_runtime_session_rejects_enabled_tools_before_prompt(self) -> None:

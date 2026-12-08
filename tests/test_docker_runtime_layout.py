@@ -74,6 +74,11 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             builder,
             "the PM runtime Python target must survive builder-stage removal and volume seeding",
         )
+        self.assertIn(
+            "UV_CACHE_DIR=/var/lib/zaur/cache/uv",
+            builder,
+            "uv bootstrap cache must use writable ZAUR builder state, not the service home",
+        )
         self.assertNotIn("UV_PYTHON_INSTALL_DIR", runtime)
         self.assertIn(
             "COPY --chown=10001:10001 scripts/stage_hermes_payload.py /opt/zaur/scripts/stage_hermes_payload.py",

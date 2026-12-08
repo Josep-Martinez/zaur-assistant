@@ -2,6 +2,17 @@
 
 > Este encabezado actualiza el estado al reanudar después de la pausa. El resto del documento contiene registros y contexto históricos; si una cifra contradice este resumen, prevalece esta sección.
 
+## Continuación posterior — 8 de diciembre de 2026
+
+- Código actual revisado: `/Users/josep/Projects/zaur-assistant`, branch `Fase_1C-Inferencia_local_real`, HEAD `ae6caaf6246151491de9f359dabd543ca1760797`, tree HEAD `5f526722846e510a47834d54f798f82f60a35ee3`. Se preservaron las modificaciones existentes; no se hizo reset, commit, push ni merge.
+- Cambios del turno: parada administrativa de LaunchAgent de ZAUR acotada y con timeout, registro persistente sanitizado de evidencias, UV cache de builder Docker en ruta escribible, regresiones para stop/layout/evidence, correcciones Ruff/ty localizadas y actualización de hashes de tres deltas Hermes. No hubo cambios de lockfile/dependencias ni reducción de hallazgos OSV.
+- Evidencia actual en `.zaur/dev-evidence/` (ignorada por Git): root 136/136 (`20261208T130847.623935Z-root-suite-current-final`); Hermes canónico locked 138/138 (`20261208T130920.845171Z-hermes-locked-regressions-current`); telemetría 116/116 (`20261208T131022.888244Z-hermes-telemetry-regressions-current`); Ruff engine/scripts/tests y ty scripts pasan. Builds/smokes ARM64 y AMD64 emulado pasan en los IDs de `docs/testing-and-ci.md`. El formato Ruff global queda con 13 archivos existentes que se negaron a reformatear en bloque.
+- Verificador `scripts/verify_hermes_vendor.py` no validó el árbol vivo actual: exit 1 antes de comparar deltas, por rutas locales ignoradas en `engine/` (`.hermes`, `.pytest_cache`, `.ruff_cache`, `.venv`). La verificación contra el upstream sigue probada para el archive anterior `3d724ab`; los nuevos hashes de deltas están declarados, pero falta revalidar con archive limpio.
+- Fase 1A sigue parcial: dos críticos OSV (`cross-spawn@7.0.6`, `websocket-driver@0.7.5`) y hallazgos altos siguen abiertos; no se alteraron locks por cuarentena/compatibilidad. Licencias Photon, eSpeak/WhatsApp opcionales, recursos y SBOM instalado/imagen/distribución siguen pendientes; CI hosted y Nix también.
+- Fase 1C sigue parcial. No se inició ZAUR ni se hizo inferencia actual porque el servidor Ollama GUI reportó `OLLAMA_NO_CLOUD=0`; el listener observado era `127.0.0.1:11434`, sin modelos cargados. `start`/`restart` siguen fallando cerrados; `stop` ahora limita bootout al LaunchAgent exacto, propaga errores y timeoutea, pero no detiene gateways manuales. Tool calling, memoria semántica y schema server-side continúan sin validación live.
+- Ollama está activo al inicio de esta continuación y debe pararse/validarse antes de entregar. `ollama ps` estaba vacío. No hay runtime ZAUR iniciado. Mantener la Fase 2 sin iniciar.
+- Nota de toolchain: una primera llamada `uv run` capturada bajo HOME temporal apuntó el Python de `engine/.venv` al intérprete descargado dentro de la carpeta efímera. Se reconstruyó el entorno mediante `uv sync --locked --group dev --no-install-project` con `/Users/josep/.local/share/uv/python/cpython-3.14-macos-aarch64-none/bin/python3.14` explícito; la restauración pasó y las posteriores validaciones Ruff/ty/root/Hermes/telemetría pasaron.
+
 ## Identidad y cambios preservados
 
 - Repositorio: `/Users/josep/Projects/zaur-assistant`. Rama `Fase_1C-Inferencia_local_real`. HEAD `3d724ab387a2d4b41cec21d3946ef7ce6c07b069`; tree `52857b8d2e3f6148724771aeff57b19a40f6e284`.
@@ -117,3 +128,15 @@ Continuar desde este estado; no reiniciar fases ni descartar cambios. Revisar pr
 6. Al terminar, descargar modelos de memoria, detener Ollama/ZAUR, verificar dos veces procesos y puertos, y dejar el Mac en reposo.
 
 No se hizo commit, push, merge, descarga de modelos, cambio de configuración permanente del sistema ni build Docker en esta ejecución.
+
+## Cierre de la continuación posterior — 8 dic 2026
+
+Esta sección supersede únicamente las notas de servicio de la reanudación anterior; las secciones previas permanecen como historial.
+
+- Antes de detener Ollama, `ollama ps` mostró la tabla vacía. Proceso observado PID 74072, listener solo IPv4 `127.0.0.1:11434`; no se inició inferencia.
+- Primer `launchctl bootout` exit 0 relanzó Ollama inmediatamente. `launchctl disable` temporal del label exacto `application.com.electron.ollama.38369002.38369008` y `bootout` salieron 0. Después `launchctl enable` restauró el estado predeterminado/habilitado original (exit 0). Primera verificación posterior 5 s: no hay proceso Ollama, job visible ni listener en 11434. Segunda comprobación tras 10 s registrada en `.zaur/dev-evidence/20261208T132357.672852Z-final-environment-closure`: procesos Ollama/Docker target ninguno, job ausente, listeners TCP 11434/8765/8000/3000/2375/2376 ninguno. Esta operación fue reversible; el estado original habilitado quedó restaurado.
+- ZAUR Engine/gateway/relay/simuladores no se iniciaron. No hay contenedores ZAUR; se conservaron imágenes. Docker Desktop estaba abierto al comenzar; el subcomando `docker desktop stop` no existe (exit 1). El cierre GUI oficial `osascript -e 'tell application "Docker Desktop" to quit'` salió 0; después no había procesos `/Applications/Docker.app/Contents` y el daemon no respondía. No quedaron contenedores activos.
+- Runs persistentes: raíz 136/136 (`20261208T130847.623935Z-root-suite-current-final`), Hermes locked 138/138 (`20261208T130920.845171Z-hermes-locked-regressions-current`), telemetría 116/116 (`20261208T131022.888244Z-hermes-telemetry-regressions-current`), lint Ruff de engine/scripts/tests y ty scripts pasan. Formato global Ruff falla en 13 archivos existentes; actionlint/ShellCheck no disponibles.
+- Las suites/builds no cierran 1C: no hubo inferencia actual porque el servidor informaba `OLLAMA_NO_CLOUD=0`; `start`/`restart` siguen fallando cerrados, `stop` no gestiona gateways manuales, tool calling/memoria/schema server-side siguen pendientes.
+- Fase 1A continúa parcial: OSV mantiene 2 críticas y 32 altas atribuibles; no se modificaron locks ni se redujeron avisos. Licencias, SBOM instalado/imagen/distribución, Nix y CI hosted siguen pendientes.
+- HEAD sigue `ae6caaf6246151491de9f359dabd543ca1760797`; tree HEAD `5f526722846e510a47834d54f798f82f60a35ee3`. Sin commit, push, merge, reset ni descarte de cambios. Fase 2 no iniciada.

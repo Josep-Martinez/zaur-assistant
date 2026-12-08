@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib.util
 from contextlib import redirect_stderr
 from io import StringIO
-import sys
 import tempfile
 from pathlib import Path
 import unittest
@@ -27,13 +26,20 @@ class LaunchAgentTests(unittest.TestCase):
             launch_agents = home / "Library" / "LaunchAgents"
             with patch.object(Path, "home", return_value=home):
                 with redirect_stderr(error):
-                    result = MODULE.main([
-                        "--hermes", "/tmp/synthetic/hermes",
-                        "--home", "/tmp/synthetic/hermes-home",
-                        "--runtime-home", "/tmp/synthetic/runtime-home",
-                        "--base-dir", str(home / "ZAUR"),
-                        "--model", "qwen3.5:4b",
-                    ])
+                    result = MODULE.main(
+                        [
+                            "--hermes",
+                            "/tmp/synthetic/hermes",
+                            "--home",
+                            "/tmp/synthetic/hermes-home",
+                            "--runtime-home",
+                            "/tmp/synthetic/runtime-home",
+                            "--base-dir",
+                            str(home / "ZAUR"),
+                            "--model",
+                            "qwen3.5:4b",
+                        ]
+                    )
             self.assertEqual(result, 65)
             self.assertIn("confinement launcher", error.getvalue())
             self.assertFalse(launch_agents.exists())

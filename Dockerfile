@@ -41,7 +41,8 @@ ARG DEBIAN_FRONTEND=noninteractive
 # The upstream installer uses uv only to bootstrap PM. Keep its interpreter
 # under HERMES_HOME so PM's selected runtime symlink remains valid after the
 # builder stage is discarded and a new named volume is seeded.
-ENV UV_PYTHON_INSTALL_DIR=/var/lib/zaur/hermes/tools/uv-bootstrap-python
+ENV UV_PYTHON_INSTALL_DIR=/var/lib/zaur/hermes/tools/uv-bootstrap-python \
+    UV_CACHE_DIR=/var/lib/zaur/cache/uv
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

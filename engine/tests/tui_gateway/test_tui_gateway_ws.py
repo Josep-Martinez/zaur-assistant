@@ -199,7 +199,7 @@ def test_ws_rejects_malformed_jsonrpc_before_heartbeat_or_dispatch(
     monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
     monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
     monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
-    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "resolve_skin", dict)
     monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
     monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
     monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
@@ -242,7 +242,7 @@ def test_ws_notification_dispatches_effect_but_suppresses_inline_and_worker_repl
     monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
     monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
     monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
-    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "resolve_skin", dict)
     monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
     monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
     monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
@@ -292,7 +292,7 @@ def test_ws_ping_notification_has_no_heartbeat_reply(monkeypatch):
     monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
     monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
     monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
-    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "resolve_skin", dict)
     monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
     monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
     monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
@@ -332,7 +332,7 @@ def test_ws_notification_deferred_async_writes_suppress_replies_but_keep_events_
     monkeypatch.setattr(ws_mod, "_note_dashboard_client_activity", lambda **_kwargs: None)
     monkeypatch.setattr(ws_mod, "_disable_nagle", lambda _ws: None)
     monkeypatch.setattr(ws_mod, "_start_backend_liveness", lambda: None)
-    monkeypatch.setattr(server, "resolve_skin", lambda: {})
+    monkeypatch.setattr(server, "resolve_skin", dict)
     monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)
     monkeypatch.setattr(server, "_ensure_lease_watcher", lambda: None)
     monkeypatch.setattr(server, "register_live_transport", lambda _transport: None)
@@ -379,7 +379,6 @@ def test_ws_notification_deferred_async_writes_suppress_replies_but_keep_events_
                 completed.set()
 
             asyncio.create_task(deferred_reply())
-            return None
 
     authorities = []
 

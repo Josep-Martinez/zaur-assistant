@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 import traceback
-from typing import Any, AsyncIterator, Callable, Mapping, Protocol, Sequence
+from typing import Any, AsyncGenerator, Callable, Mapping, Protocol, Sequence, cast
 from urllib.parse import urlsplit
 import uuid
 
@@ -48,9 +48,10 @@ class ReplayGapError(ZaurChatError):
 
 
 class WebSocketLike(Protocol):
-    subprotocol: str | None
+    @property
+    def subprotocol(self) -> str | None: ...
 
-    async def send(self, data: str) -> None: ...
+    async def send(self, message: str) -> None: ...
 
     async def recv(self) -> str | bytes: ...
 
@@ -190,16 +191,17 @@ def _run_attach(timeout_seconds: float = START_TIMEOUT_SECONDS) -> AttachInfo:
 
 
 @asynccontextmanager
-async def _connect_websocket(attach: AttachInfo) -> AsyncIterator[WebSocketLike]:
+async def _connect_websocket(attach: AttachInfo) -> AsyncGenerator[WebSocketLike, None]:
     """Open the canonical local socket, bypassing ambient proxy settings."""
     _validate_attach_info(attach)
     try:
+        from websockets import Subprotocol
         from websockets.asyncio.client import connect
     except ImportError:
         raise ZaurChatError("the pinned Hermes environment does not provide websockets") from None
     yielded = False
     try:
-        async with connect(attach.url, subprotocols=list(attach.protocols), origin=None,
+        async with connect(attach.url, subprotocols=cast(list[Subprotocol], list(attach.protocols)), origin=None,
                            open_timeout=10, close_timeout=2, max_size=MAX_FRAME_BYTES,
                            proxy=None) as websocket:
             if websocket.subprotocol != GATEWAY_PROTOCOL:
@@ -447,7 +449,7 @@ async def open_live_session(
     connect_fn: Callable[[AttachInfo], Any] = _connect_websocket,
     timeout_seconds: float = START_TIMEOUT_SECONDS,
     resume_session_key: str | None = None,
-) -> AsyncIterator[LiveSession]:
+) -> AsyncGenerator[LiveSession, None]:
     """Start/attach and create a locked chat session after the required live opt-in."""
     selected_env = os.environ if env is None else env
     if selected_env.get("ZAUR_LIVE_OLLAMA") != "1":

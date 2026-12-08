@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.macos import zaur_runtime_checks as checks
+from scripts.macos import zaur_launch_agent_control as launch_agent_control
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -120,7 +121,9 @@ class OllamaCheckTests(unittest.TestCase):
             run=fake_run,
             connection_factory=FakeConnection,
         )
-        self.assertEqual(commands, [["/fake/lsof", "-nP", "-iTCP:11434", "-sTCP:LISTEN"]])
+        self.assertEqual(
+            commands, [["/fake/lsof", "-nP", "-iTCP:11434", "-sTCP:LISTEN"]]
+        )
 
     def test_missing_model_fails_without_any_pull_command(self) -> None:
         class NoModelConnection(FakeConnection):
@@ -135,13 +138,19 @@ class OllamaCheckTests(unittest.TestCase):
             calls.append(list(argv))
             return Completed(lsof_row("127.0.0.1:11434"))
 
-        with self.assertRaisesRegex(checks.RuntimeCheckError, "required local model is not installed"):
+        with self.assertRaisesRegex(
+            checks.RuntimeCheckError, "required local model is not installed"
+        ):
             checks.check_ollama(
-                lsof_path="/fake/lsof", run=fake_run, connection_factory=NoModelConnection
+                lsof_path="/fake/lsof",
+                run=fake_run,
+                connection_factory=NoModelConnection,
             )
         self.assertEqual(calls, [["/fake/lsof", "-nP", "-iTCP:11434", "-sTCP:LISTEN"]])
 
-    def test_runtime_health_uses_effective_session_probe_without_submitting_prompt(self) -> None:
+    def test_runtime_health_uses_effective_session_probe_without_submitting_prompt(
+        self,
+    ) -> None:
         calls: list[str] = []
 
         class FakeSession:
@@ -191,7 +200,7 @@ class MacosCliTests(unittest.TestCase):
         self.launcher.chmod(0o755)
         self.python = self.root / "python"
         self.python.write_text(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$ZAUR_TEST_CALLS\"\nexit \"${ZAUR_TEST_CHILD_EXIT:-0}\"\n"
+            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit "${ZAUR_TEST_CHILD_EXIT:-0}"\n'
         )
         self.python.chmod(0o755)
         self.client = self.root / "zaur_live_chat.py"
@@ -230,10 +239,26 @@ class MacosCliTests(unittest.TestCase):
                 self.assertIn("unconfined Hermes LaunchAgent", result.stderr)
                 self.assertFalse(self.calls.exists())
 
+    def test_stop_dispatches_to_the_bounded_managed_launch_agent_controller(
+        self,
+    ) -> None:
+        fake_python = self.root / "python3"
+        fake_python.write_text(
+            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
+        )
+        fake_python.chmod(0o755)
+        result = self.run_cli("stop", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.calls.read_text().strip(),
+            f"{PROJECT_ROOT / 'scripts/macos/zaur_launch_agent_control.py'} stop",
+        )
+
     def test_logs_tails_the_native_gateway_log_without_blocking_test(self) -> None:
         fake_tail = self.root / "tail"
         fake_tail.write_text(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$ZAUR_TEST_CALLS\"\nexit 0\n"
+            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
         )
         fake_tail.chmod(0o755)
         result = self.run_cli("logs", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
@@ -253,7 +278,9 @@ class MacosCliTests(unittest.TestCase):
         self.assertNotIn(" hermes chat", called)
 
     def test_chat_rejects_another_model_before_running_client(self) -> None:
-        result = self.run_cli("chat", "--prompt", "synthetic", extra={"ZAUR_MODEL_NAME": "other:1b"})
+        result = self.run_cli(
+            "chat", "--prompt", "synthetic", extra={"ZAUR_MODEL_NAME": "other:1b"}
+        )
         self.assertEqual(result.returncode, 14)
         self.assertIn("Phase 1C", result.stderr)
         self.assertFalse(self.calls.exists())
@@ -261,17 +288,21 @@ class MacosCliTests(unittest.TestCase):
     def test_ollama_check_dispatches_read_only_checker(self) -> None:
         fake_python = self.root / "python3"
         fake_python.write_text(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$ZAUR_TEST_CALLS\"\nexit 0\n"
+            '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
         )
         fake_python.chmod(0o755)
-        result = self.run_cli("ollama-check", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
+        result = self.run_cli(
+            "ollama-check", extra={"PATH": f"{self.root}:/usr/bin:/bin"}
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"{CHECKER} ollama", self.calls.read_text())
 
-    def test_health_checks_ollama_then_existing_gateway_without_starting_it(self) -> None:
+    def test_health_checks_ollama_then_existing_gateway_without_starting_it(
+        self,
+    ) -> None:
         fake_python3 = self.root / "python3"
         fake_python3.write_text(
-            "#!/bin/sh\nprintf 'ollama-check %s\\n' \"$*\" >> \"$ZAUR_TEST_CALLS\"\nexit 0\n"
+            '#!/bin/sh\nprintf \'ollama-check %s\\n\' "$*" >> "$ZAUR_TEST_CALLS"\nexit 0\n'
         )
         fake_python3.chmod(0o755)
         result = self.run_cli("health", extra={"PATH": f"{self.root}:/usr/bin:/bin"})
@@ -282,6 +313,144 @@ class MacosCliTests(unittest.TestCase):
         self.assertIn(f"{CHECKER} runtime --client {self.client}", calls[1])
         self.assertTrue(self.launcher.exists())
         self.assertNotIn("gateway run", "\n".join(calls))
+
+
+class LaunchAgentStopTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.commands: list[list[str]] = []
+
+    @staticmethod
+    def result(argv: list[str], code: int = 0, stdout: str = "", stderr: str = ""):
+        return subprocess.CompletedProcess(argv, code, stdout, stderr)
+
+    def test_missing_managed_job_fails_when_manual_runtime_cannot_be_verified(
+        self,
+    ) -> None:
+        missing = 'Bad request.\nCould not find service "com.zaur.hermes" in domain for user gui: 501\n'
+
+        def run(argv, **kwargs):
+            self.commands.append(list(argv))
+            return self.result(list(argv), 113, stderr=missing)
+
+        with self.assertRaisesRegex(
+            launch_agent_control.LaunchAgentControlError,
+            "cannot verify whether a manually started gateway is running",
+        ):
+            launch_agent_control.stop_launch_agent(uid=501, run=run)
+        self.assertEqual(len(self.commands), 1)
+        self.assertEqual(self.commands[0][-2:], ["print", "gui/501/com.zaur.hermes"])
+
+    def test_missing_managed_job_is_reported_as_stop_failure_to_user(self) -> None:
+        error = launch_agent_control.LaunchAgentControlError(
+            "no managed ZAUR LaunchAgent is loaded; stop cannot verify whether a manually started gateway is running"
+        )
+        with (
+            patch.object(launch_agent_control, "stop_launch_agent", side_effect=error),
+            patch("sys.stderr") as stderr,
+        ):
+            result = launch_agent_control.main(["stop"])
+
+        self.assertEqual(result, 1)
+        stderr.write.assert_any_call(
+            "zaur-stop: no managed ZAUR LaunchAgent is loaded; stop cannot verify whether a manually started gateway is running"
+        )
+
+    def test_unexpected_launchctl_113_error_is_not_treated_as_stopped(self) -> None:
+        def run(argv, **kwargs):
+            return self.result(list(argv), 113, stderr="Bad request.\ninvalid domain\n")
+
+        with self.assertRaisesRegex(
+            launch_agent_control.LaunchAgentControlError,
+            "could not inspect the ZAUR LaunchAgent",
+        ):
+            launch_agent_control.stop_launch_agent(uid=501, run=run)
+
+    def test_launchctl_inspection_timeout_fails_without_bootout(self) -> None:
+        calls: list[list[str]] = []
+
+        def run(argv, **kwargs):
+            calls.append(list(argv))
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+        with self.assertRaisesRegex(
+            launch_agent_control.LaunchAgentControlError,
+            r"could not inspect the ZAUR LaunchAgent \(TimeoutExpired\)",
+        ):
+            launch_agent_control.stop_launch_agent(uid=501, run=run)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][-2:], ["print", "gui/501/com.zaur.hermes"])
+
+    def test_stop_boots_out_only_fixed_job_and_waits_for_unload(self) -> None:
+        missing = 'Bad request.\nCould not find service "com.zaur.hermes" in domain for user gui: 501\n'
+        outcomes = [
+            (0, "state = running\n", ""),
+            (0, "", ""),
+            (113, "", missing),
+        ]
+
+        def run(argv, **kwargs):
+            self.commands.append(list(argv))
+            code, stdout, stderr = outcomes.pop(0)
+            return self.result(list(argv), code, stdout, stderr)
+
+        message = launch_agent_control.stop_launch_agent(
+            uid=501, run=run, timeout_seconds=1, sleep=lambda _delay: None
+        )
+
+        self.assertIn("LaunchAgent unloaded", message)
+        self.assertEqual(
+            [command[-2:] for command in self.commands],
+            [
+                ["print", "gui/501/com.zaur.hermes"],
+                ["bootout", "gui/501/com.zaur.hermes"],
+                ["print", "gui/501/com.zaur.hermes"],
+            ],
+        )
+
+    def test_bootout_error_propagates_while_managed_job_remains_loaded(self) -> None:
+        outcomes = [
+            (0, "state = running\n", ""),
+            (37, "", "synthetic failure"),
+            (0, "state = running\n", ""),
+        ]
+
+        def run(argv, **kwargs):
+            code, stdout, stderr = outcomes.pop(0)
+            return self.result(list(argv), code, stdout, stderr)
+
+        with self.assertRaisesRegex(
+            launch_agent_control.LaunchAgentControlError, "bootout failed.*37"
+        ):
+            launch_agent_control.stop_launch_agent(uid=501, run=run)
+
+    def test_stop_timeout_is_bounded_and_never_signals_a_process(self) -> None:
+        outcomes = [
+            (0, "state = running\n", ""),
+            (0, "", ""),
+            (0, "state = running\n", ""),
+        ]
+
+        def run(argv, **kwargs):
+            self.commands.append(list(argv))
+            code, stdout, stderr = outcomes.pop(0)
+            return self.result(list(argv), code, stdout, stderr)
+
+        with self.assertRaisesRegex(
+            launch_agent_control.LaunchAgentControlError,
+            "timed out.*no process was signalled",
+        ):
+            launch_agent_control.stop_launch_agent(
+                uid=501,
+                run=run,
+                monotonic=lambda: 1.0,
+                sleep=lambda _delay: self.fail(
+                    "timeout must not sleep past its deadline"
+                ),
+                timeout_seconds=0,
+            )
+        self.assertEqual(
+            [command[1] for command in self.commands], ["print", "bootout", "print"]
+        )
 
 
 if __name__ == "__main__":
