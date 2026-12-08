@@ -7,12 +7,15 @@ FROM ${UBUNTU_IMAGE} AS runtime-base
 
 ARG DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update \
+COPY scripts/apt-get-update-retry.sh /usr/local/bin/zaur-apt-get-update-retry
+RUN chmod 0755 /usr/local/bin/zaur-apt-get-update-retry \
+    && /usr/local/bin/zaur-apt-get-update-retry \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         libatomic1 \
         python3 \
         python3-venv \
+    && rm -f /usr/local/bin/zaur-apt-get-update-retry \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 zaur \
@@ -22,6 +25,7 @@ RUN groupadd --gid 10001 zaur \
         /home/zaur/.local/bin \
         /opt/zaur/config \
         /opt/zaur/scripts \
+        /opt/zaur/scripts/macos \
         /opt/hermes-agent \
         /var/lib/zaur/hermes \
         /var/lib/zaur/config \
@@ -44,11 +48,14 @@ ARG DEBIAN_FRONTEND=noninteractive
 ENV UV_PYTHON_INSTALL_DIR=/var/lib/zaur/hermes/tools/uv-bootstrap-python \
     UV_CACHE_DIR=/var/lib/zaur/cache/uv
 
-RUN apt-get update \
+COPY scripts/apt-get-update-retry.sh /usr/local/bin/zaur-apt-get-update-retry
+RUN chmod 0755 /usr/local/bin/zaur-apt-get-update-retry \
+    && /usr/local/bin/zaur-apt-get-update-retry \
     && apt-get install -y --no-install-recommends \
         curl \
         git \
         python3-pip \
+    && rm -f /usr/local/bin/zaur-apt-get-update-retry \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --chown=10001:10001 config/hermes.yaml /opt/zaur/config/hermes.yaml
@@ -85,6 +92,9 @@ COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/conta
 COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py
 COPY --chown=10001:10001 scripts/config_audit.py /opt/zaur/scripts/config_audit.py
 COPY --chown=10001:10001 scripts/check_hermes_runtime_artifacts.py /opt/zaur/scripts/check_hermes_runtime_artifacts.py
+COPY --chown=10001:10001 scripts/macos/stdio_ollama_bridge.py /opt/zaur/scripts/macos/stdio_ollama_bridge.py
+COPY --chown=10001:10001 scripts/macos/isolated_gateway_supervisor.py /opt/zaur/scripts/macos/isolated_gateway_supervisor.py
+COPY --chown=10001:10001 scripts/zaur_live_chat.py /opt/zaur/scripts/zaur_live_chat.py
 COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
 
 USER 10001:10001

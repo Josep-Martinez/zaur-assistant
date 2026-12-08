@@ -2,8 +2,11 @@ ARG UBUNTU_IMAGE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28
 FROM ${UBUNTU_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \
+COPY scripts/apt-get-update-retry.sh /usr/local/bin/zaur-apt-get-update-retry
+RUN chmod 0755 /usr/local/bin/zaur-apt-get-update-retry \
+    && /usr/local/bin/zaur-apt-get-update-retry \
     && apt-get install -y --no-install-recommends python3 \
+    && rm -f /usr/local/bin/zaur-apt-get-update-retry \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 zaur \

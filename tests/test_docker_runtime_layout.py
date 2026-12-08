@@ -116,6 +116,18 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             runtime,
         )
         self.assertIn("scripts/check_hermes_runtime_artifacts.py", runtime)
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/macos/stdio_ollama_bridge.py /opt/zaur/scripts/macos/stdio_ollama_bridge.py",
+            runtime,
+        )
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/macos/isolated_gateway_supervisor.py /opt/zaur/scripts/macos/isolated_gateway_supervisor.py",
+            runtime,
+        )
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/zaur_live_chat.py /opt/zaur/scripts/zaur_live_chat.py",
+            runtime,
+        )
         self.assertNotIn(
             "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/ /var/lib/zaur/hermes/",
             runtime,
