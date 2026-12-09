@@ -18,6 +18,23 @@ from unittest.mock import patch
 from scripts.macos import stdio_ollama_bridge as bridge
 
 TEST_MODEL = "synthetic-model:1"
+ANSWER_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {"answer": {"type": "integer", "minimum": 0, "maximum": 100}},
+    "required": ["answer"],
+    "additionalProperties": False,
+}
+
+
+def _response_format(schema: dict[str, object] | None = None) -> dict[str, object]:
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "synthetic_answer",
+            "strict": True,
+            "schema": schema or ANSWER_SCHEMA,
+        },
+    }
 
 
 def _chat_body(**overrides: object) -> bytes:
@@ -461,9 +478,7 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(
             bridge.ProtocolError, "structured responses must be non-streaming"
         ):
-            bridge.validate_chat_body(
-                _chat_body(response_format={"type": "json_object"})
-            )
+            bridge.validate_chat_body(_chat_body(response_format=_response_format()))
 
     def test_only_reasoning_effort_none_is_accepted(self) -> None:
         self.assertEqual(
@@ -496,6 +511,10 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             _chat_body(top_p=2.0),
             _chat_body(max_tokens=0),
             _chat_body(response_format={"type": "json_schema"}),
+            _chat_body(response_format={"type": "json_object"}),
+            _chat_body(
+                response_format=_response_format({**ANSWER_SCHEMA, "$ref": "#/x"})
+            ),
             _chat_body(stream_options={"include_usage": 1}),
             _chat_body(stream_options={"include_usage": True}, stream=False),
             _chat_body(stream_options={"include_usage": True, "unknown": False}),
@@ -583,10 +602,138 @@ class StdioOllamaBridgeTests(unittest.TestCase):
 
     def test_native_chat_json_format_is_explicit(self) -> None:
         native_bytes, _ = bridge.ollama_native_chat_body(
-            _chat_body(stream=False, response_format={"type": "json_object"}),
+            _chat_body(stream=False, response_format=_response_format()),
             model_name=TEST_MODEL,
         )
-        self.assertEqual(json.loads(native_bytes)["format"], "json")
+        self.assertEqual(json.loads(native_bytes)["format"], ANSWER_SCHEMA)
+
+    def test_strict_structured_output_schema_subset(self) -> None:
+        schema = bridge.validate_response_format(_response_format())
+        self.assertEqual(
+            bridge.validate_structured_response('{"answer":42}', schema),
+            {"answer": 42},
+        )
+        invalid_outputs = (
+            '{"answer":true}',  # bool is not an integer
+            '{"answer":101}',
+            '{"answer":42,"extra":false}',
+            "{}",
+            '{"answer":"42"}',
+            '{"answer":NaN}',
+            '{"answer":42,"answer":43}',
+            "not-json",
+        )
+        for content in invalid_outputs:
+            with self.subTest(content=content), self.assertRaises(bridge.ProtocolError):
+                bridge.validate_structured_response(content, schema)
+
+    def test_structured_schema_rejects_unsupported_and_unbounded_shapes(self) -> None:
+        bad_schemas = (
+            {**ANSWER_SCHEMA, "pattern": "^x"},
+            {**ANSWER_SCHEMA, "additionalProperties": True},
+            {**ANSWER_SCHEMA, "required": ["absent"]},
+            {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": bridge.MAX_STRUCTURED_ARRAY_ITEMS + 1,
+            },
+            {
+                "type": "object",
+                "properties": {"x": {"type": "string", "maxLength": 999999}},
+                "required": ["x"],
+                "additionalProperties": False,
+            },
+            {
+                "type": "object",
+                "properties": {"x": {"type": "object"}},
+                "required": ["x"],
+                "additionalProperties": False,
+            },
+        )
+        for schema in bad_schemas:
+            with self.subTest(schema=schema), self.assertRaises(bridge.ProtocolError):
+                bridge.validate_response_format(_response_format(schema))
+        nested: dict[str, object] = {"type": "integer"}
+        for index in range(bridge.MAX_STRUCTURED_SCHEMA_DEPTH + 1):
+            nested = {
+                "type": "object",
+                "properties": {f"level{index}": nested},
+                "required": [f"level{index}"],
+                "additionalProperties": False,
+            }
+        with self.assertRaises(bridge.ProtocolError):
+            bridge.validate_response_format(_response_format(nested))
+        large_properties = {
+            f"{index:02d}" + ("x" * 126): {"type": "integer"}
+            for index in range(bridge.MAX_STRUCTURED_PROPERTIES)
+        }
+        oversized = {
+            "type": "object",
+            "properties": large_properties,
+            "required": list(large_properties),
+            "additionalProperties": False,
+        }
+        with self.assertRaises(bridge.ProtocolError):
+            bridge.validate_response_format(_response_format(oversized))
+        with self.assertRaisesRegex(bridge.ProtocolError, "size limit"):
+            bridge.validate_structured_response(
+                '{"answer":"' + ("x" * bridge.MAX_STRUCTURED_RESPONSE_BYTES) + '"}',
+                bridge.validate_response_format(_response_format()),
+            )
+
+    def test_structured_array_and_string_limits_are_enforced(self) -> None:
+        array_schema = {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 4},
+            "minItems": 1,
+            "maxItems": 2,
+        }
+        schema = bridge.validate_response_format(_response_format(array_schema))
+        self.assertEqual(bridge.validate_structured_response('["ok"]', schema), ["ok"])
+        for content in ("[]", '["ok", "yes", "extra"]', '["longer"]'):
+            with self.subTest(content=content), self.assertRaises(bridge.ProtocolError):
+                bridge.validate_structured_response(content, schema)
+
+    def test_broker_validates_structured_output_before_success_response(self) -> None:
+        good = _native_event('{"answer":42}', done=True).rstrip(b"\n")
+        connection = _FakeConnection(_FakeResponse(200, "application/json", [good]))
+        broker = self._broker()
+        job = bridge._Inflight(connection)  # type: ignore[arg-type]
+        broker._proxy_request(
+            "c" * 32,
+            _chat_body(stream=False, response_format=_response_format()),
+            job,
+        )
+        broker.stdin.seek(0)
+        frames = []
+        while frame := bridge.read_frame(broker.stdin):
+            frames.append(frame)
+        self.assertEqual(frames[0]["type"], "response_start")
+        self.assertEqual(frames[0]["status"], 200)
+        self.assertEqual(frames[-1]["type"], "response_end")
+        upstream_body = json.loads(connection.request_call[2]["body"])
+        self.assertEqual(upstream_body["format"], ANSWER_SCHEMA)
+
+        bad = _native_event('{"answer":42,"extra":"not allowed"}', done=True).rstrip(
+            b"\n"
+        )
+        failed_connection = _FakeConnection(
+            _FakeResponse(200, "application/json", [bad])
+        )
+        failed_broker = self._broker()
+        failed_job = bridge._Inflight(failed_connection)  # type: ignore[arg-type]
+        failed_broker._proxy_request(
+            "d" * 32,
+            _chat_body(stream=False, response_format=_response_format()),
+            failed_job,
+        )
+        failed_broker.stdin.seek(0)
+        failed_frames = []
+        while frame := bridge.read_frame(failed_broker.stdin):
+            failed_frames.append(frame)
+        self.assertEqual(failed_frames[0]["status"], 503)
+        self.assertNotIn(b"not allowed", base64.b64decode(failed_frames[1]["data"]))
+        self.assertEqual(failed_frames[-1]["type"], "response_end")
 
     def test_request_deadline_is_applied_to_http_connection(self) -> None:
         connection = bridge.http.client.HTTPConnection("127.0.0.1", 11434)

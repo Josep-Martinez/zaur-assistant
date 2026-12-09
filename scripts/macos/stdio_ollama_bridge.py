@@ -49,6 +49,16 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 MAX_FRAME_BYTES = MAX_BODY_BYTES + 64 * 1024
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 MAX_NDJSON_LINE_BYTES = 64 * 1024
+MAX_STRUCTURED_SCHEMA_BYTES = 8 * 1024
+MAX_STRUCTURED_RESPONSE_BYTES = 256 * 1024
+MAX_STRUCTURED_SCHEMA_DEPTH = 8
+MAX_STRUCTURED_JSON_DEPTH = 24
+MAX_STRUCTURED_SCHEMA_NODES = 128
+MAX_STRUCTURED_VALUE_NODES = 2048
+MAX_STRUCTURED_PROPERTIES = 64
+MAX_STRUCTURED_ARRAY_ITEMS = 256
+MAX_STRUCTURED_STRING_CHARS = 16_384
+MAX_STRUCTURED_NUMBER_ABS = 1_000_000_000_000_000
 FRAME_CHUNK_BYTES = 24 * 1024
 HTTP_TIMEOUT_SECONDS = 180.0
 HEALTH_TIMEOUT_SECONDS = 4.0
@@ -96,6 +106,10 @@ POLICY_REASON_CODES = {
     "stream must be boolean": "stream_type",
     "max_tokens outside allowed range": "max_tokens_range",
     "response_format is not allowed": "response_format",
+    "response schema is invalid": "response_schema_invalid",
+    "structured response exceeds size limit": "structured_response_limit",
+    "structured response is invalid JSON": "structured_response_json",
+    "structured response does not match schema": "structured_response_schema",
     "reasoning_effort must be none": "reasoning_effort",
     "request route is not allowed": "route_rejected",
     "request body must be text": "body_type",
@@ -278,6 +292,254 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return value
 
 
+def _json_nesting_exceeds(raw: str, limit: int) -> bool:
+    """Bound JSON parser nesting without counting delimiters inside strings."""
+    depth = 0
+    quoted = False
+    escaped = False
+    for char in raw:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif char in "]}":
+            depth -= 1
+    return False
+
+
+def _is_json_number(value: Any) -> bool:
+    if type(value) is int:
+        return abs(value) <= MAX_STRUCTURED_NUMBER_ABS
+    return type(value) is float and math.isfinite(value)
+
+
+def _matches_json_type(value: Any, schema_type: str) -> bool:
+    if schema_type == "object":
+        return isinstance(value, dict)
+    if schema_type == "array":
+        return isinstance(value, list)
+    if schema_type == "string":
+        return isinstance(value, str)
+    if schema_type == "integer":
+        return type(value) is int
+    if schema_type == "number":
+        return _is_json_number(value)
+    if schema_type == "boolean":
+        return type(value) is bool
+    return schema_type == "null" and value is None
+
+
+def _validate_schema_node(schema: Any, *, depth: int, state: dict[str, int]) -> None:
+    """Validate the deliberately small, recursive JSON Schema subset accepted here."""
+    state["nodes"] += 1
+    if (
+        depth > MAX_STRUCTURED_SCHEMA_DEPTH
+        or state["nodes"] > MAX_STRUCTURED_SCHEMA_NODES
+        or not isinstance(schema, dict)
+    ):
+        raise ProtocolError("response schema is invalid")
+    common = {"type", "enum", "title", "description"}
+    schema_type = schema.get("type")
+    if not isinstance(schema_type, str) or schema_type not in {
+        "object",
+        "array",
+        "string",
+        "integer",
+        "number",
+        "boolean",
+        "null",
+    }:
+        raise ProtocolError("response schema is invalid")
+    for metadata in ("title", "description"):
+        value = schema.get(metadata)
+        if metadata in schema and (not isinstance(value, str) or len(value) > 256):
+            raise ProtocolError("response schema is invalid")
+
+    allowed = set(common)
+    if schema_type == "object":
+        allowed.update({"properties", "required", "additionalProperties"})
+        properties = schema.get("properties")
+        required = schema.get("required")
+        if (
+            not isinstance(properties, dict)
+            or len(properties) > MAX_STRUCTURED_PROPERTIES
+            or schema.get("additionalProperties") is not False
+            or not isinstance(required, list)
+            or any(not isinstance(key, str) for key in required)
+            or len(required) != len(set(required))
+            or not set(required).issubset(properties)
+            or any(not isinstance(key, str) or len(key) > 128 for key in properties)
+        ):
+            raise ProtocolError("response schema is invalid")
+        for child in properties.values():
+            _validate_schema_node(child, depth=depth + 1, state=state)
+    elif schema_type == "array":
+        allowed.update({"items", "minItems", "maxItems"})
+        if "items" not in schema:
+            raise ProtocolError("response schema is invalid")
+        minimum = schema.get("minItems", 0)
+        maximum = schema.get("maxItems", MAX_STRUCTURED_ARRAY_ITEMS)
+        if (
+            type(minimum) is not int
+            or type(maximum) is not int
+            or not 0 <= minimum <= maximum <= MAX_STRUCTURED_ARRAY_ITEMS
+        ):
+            raise ProtocolError("response schema is invalid")
+        _validate_schema_node(schema["items"], depth=depth + 1, state=state)
+    elif schema_type == "string":
+        allowed.update({"minLength", "maxLength"})
+        minimum = schema.get("minLength", 0)
+        maximum = schema.get("maxLength", MAX_STRUCTURED_STRING_CHARS)
+        if (
+            type(minimum) is not int
+            or type(maximum) is not int
+            or not 0 <= minimum <= maximum <= MAX_STRUCTURED_STRING_CHARS
+        ):
+            raise ProtocolError("response schema is invalid")
+    elif schema_type in {"integer", "number"}:
+        allowed.update({"minimum", "maximum"})
+        minimum = schema.get("minimum", -MAX_STRUCTURED_NUMBER_ABS)
+        maximum = schema.get("maximum", MAX_STRUCTURED_NUMBER_ABS)
+        if (
+            not _is_json_number(minimum)
+            or not _is_json_number(maximum)
+            or not -MAX_STRUCTURED_NUMBER_ABS
+            <= minimum
+            <= maximum
+            <= MAX_STRUCTURED_NUMBER_ABS
+        ):
+            raise ProtocolError("response schema is invalid")
+    if set(schema) - allowed:
+        raise ProtocolError("response schema is invalid")
+
+    if "enum" in schema:
+        values = schema["enum"]
+        if (
+            not isinstance(values, list)
+            or not 1 <= len(values) <= 64
+            or any(isinstance(value, (dict, list)) for value in values)
+            or any(not _matches_json_type(value, schema_type) for value in values)
+        ):
+            raise ProtocolError("response schema is invalid")
+
+
+def validate_response_format(value: Any) -> dict[str, Any]:
+    """Accept only strict named JSON Schema responses from a bounded keyword subset."""
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"type", "json_schema"}
+        or value.get("type") != "json_schema"
+    ):
+        raise ProtocolError("response_format is not allowed")
+    spec = value.get("json_schema")
+    if (
+        not isinstance(spec, dict)
+        or set(spec) != {"name", "strict", "schema"}
+        or not isinstance(spec.get("name"), str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", spec["name"])
+        or spec.get("strict") is not True
+    ):
+        raise ProtocolError("response schema is invalid")
+    schema = spec.get("schema")
+    try:
+        encoded = json.dumps(
+            schema, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError):
+        raise ProtocolError("response schema is invalid") from None
+    if len(encoded) > MAX_STRUCTURED_SCHEMA_BYTES or _json_nesting_exceeds(
+        encoded.decode("utf-8"), MAX_STRUCTURED_JSON_DEPTH
+    ):
+        raise ProtocolError("response schema is invalid")
+    _validate_schema_node(schema, depth=0, state={"nodes": 0})
+    return schema
+
+
+def _validate_json_value(
+    value: Any, schema: Mapping[str, Any], *, depth: int, state: dict[str, int]
+) -> None:
+    state["nodes"] += 1
+    if (
+        depth > MAX_STRUCTURED_SCHEMA_DEPTH
+        or state["nodes"] > MAX_STRUCTURED_VALUE_NODES
+    ):
+        raise ProtocolError("structured response does not match schema")
+    schema_type = schema["type"]
+    if not _matches_json_type(value, schema_type):
+        raise ProtocolError("structured response does not match schema")
+    if "enum" in schema and not any(
+        type(value) is type(item) and value == item for item in schema["enum"]
+    ):
+        raise ProtocolError("structured response does not match schema")
+    if schema_type == "object":
+        properties = schema["properties"]
+        required = schema["required"]
+        if (
+            len(value) > MAX_STRUCTURED_PROPERTIES
+            or set(value) - set(properties)
+            or set(required) - set(value)
+        ):
+            raise ProtocolError("structured response does not match schema")
+        for key, child in value.items():
+            _validate_json_value(child, properties[key], depth=depth + 1, state=state)
+    elif schema_type == "array":
+        if (
+            not schema.get("minItems", 0)
+            <= len(value)
+            <= schema.get("maxItems", MAX_STRUCTURED_ARRAY_ITEMS)
+        ):
+            raise ProtocolError("structured response does not match schema")
+        for item in value:
+            _validate_json_value(item, schema["items"], depth=depth + 1, state=state)
+    elif schema_type == "string":
+        if (
+            not schema.get("minLength", 0)
+            <= len(value)
+            <= schema.get("maxLength", MAX_STRUCTURED_STRING_CHARS)
+        ):
+            raise ProtocolError("structured response does not match schema")
+    elif schema_type in {"integer", "number"}:
+        if (
+            abs(value) > MAX_STRUCTURED_NUMBER_ABS
+            or value < schema.get("minimum", -MAX_STRUCTURED_NUMBER_ABS)
+            or value > schema.get("maximum", MAX_STRUCTURED_NUMBER_ABS)
+        ):
+            raise ProtocolError("structured response does not match schema")
+
+
+def validate_structured_response(content: str, schema: Mapping[str, Any]) -> Any:
+    """Parse and deterministically validate the complete, bounded JSON response."""
+    try:
+        raw = content.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ProtocolError("structured response is invalid JSON") from None
+    if (
+        not raw
+        or len(raw) > MAX_STRUCTURED_RESPONSE_BYTES
+        or _json_nesting_exceeds(content, MAX_STRUCTURED_JSON_DEPTH)
+    ):
+        raise ProtocolError("structured response exceeds size limit")
+    try:
+        value = json.loads(
+            content,
+            parse_constant=_reject_json_constant,
+            object_pairs_hook=_unique_object,
+        )
+    except (json.JSONDecodeError, ProtocolError, RecursionError):
+        raise ProtocolError("structured response is invalid JSON") from None
+    _validate_json_value(value, schema, depth=0, state={"nodes": 0})
+    return value
+
+
 def write_frame(
     stream: IO[bytes], value: Mapping[str, Any], *, lock: threading.Lock | None = None
 ) -> None:
@@ -327,13 +589,15 @@ def validate_chat_body(
         raw = body
         if not raw or len(raw.encode("utf-8")) > MAX_BODY_BYTES:
             raise ProtocolError("body size outside limit")
+    if _json_nesting_exceeds(raw, MAX_STRUCTURED_JSON_DEPTH):
+        raise ProtocolError("body nesting exceeds limit")
     try:
         payload = json.loads(
             raw,
             parse_constant=_reject_json_constant,
             object_pairs_hook=_unique_object,
         )
-    except (json.JSONDecodeError, ProtocolError):
+    except (json.JSONDecodeError, ProtocolError, RecursionError):
         raise ProtocolError("body must be valid JSON") from None
     if not isinstance(payload, dict):
         raise ProtocolError("body must be a JSON object")
@@ -407,10 +671,8 @@ def validate_chat_body(
             or any(not isinstance(item, str) or len(item) > 256 for item in stop)
         ):
             raise ProtocolError("stop value outside allowed shape")
-    if "response_format" in payload and payload["response_format"] != {
-        "type": "json_object"
-    }:
-        raise ProtocolError("response_format is not allowed")
+    if "response_format" in payload:
+        validate_response_format(payload["response_format"])
     if payload.get("stream") is True and "response_format" in payload:
         raise ProtocolError("structured responses must be non-streaming")
     if "reasoning_effort" in payload and payload["reasoning_effort"] != "none":
@@ -447,7 +709,7 @@ def ollama_native_chat_body(
         "options": options,
     }
     if "response_format" in payload:
-        native["format"] = "json"
+        native["format"] = validate_response_format(payload["response_format"])
     return (
         json.dumps(native, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
         payload,
@@ -711,7 +973,12 @@ def validate_response_frame(frame: Mapping[str, Any]) -> None:
         raise ProtocolError("invalid response id")
 
 
-def validate_nonstream_response(body: bytes, *, model_name: str) -> None:
+def validate_nonstream_response(
+    body: bytes,
+    *,
+    model_name: str,
+    response_schema: Mapping[str, Any] | None = None,
+) -> None:
     """Reject malformed or unexpected OpenAI-compatible Ollama chat responses."""
     if not 1 <= len(body) <= MAX_RESPONSE_BYTES:
         raise ProtocolError("upstream response size outside limit")
@@ -743,6 +1010,8 @@ def validate_nonstream_response(body: bytes, *, model_name: str) -> None:
             raise ProtocolError("upstream tool-call completion is not allowed")
         if not isinstance(message.get("content"), str):
             raise ProtocolError("upstream assistant content is invalid")
+        if response_schema is not None:
+            validate_structured_response(message["content"], response_schema)
 
 
 def _fixed_docker_argv(container_id: str) -> list[str]:
@@ -1099,7 +1368,16 @@ class HostBroker:
                     model_name=self.model_name,
                     created=int(time.time()),
                 )
-                validate_nonstream_response(response_body, model_name=self.model_name)
+                response_schema = (
+                    validate_response_format(input_payload["response_format"])
+                    if "response_format" in input_payload
+                    else None
+                )
+                validate_nonstream_response(
+                    response_body,
+                    model_name=self.model_name,
+                    response_schema=response_schema,
+                )
                 self._send(
                     {
                         "type": "response_start",
