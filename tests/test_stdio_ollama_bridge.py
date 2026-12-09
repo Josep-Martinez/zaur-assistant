@@ -28,6 +28,28 @@ def _chat_body(**overrides: object) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
 
+def _native_event(content: str, *, done: bool = False) -> bytes:
+    payload: dict[str, object] = {
+        "model": TEST_MODEL,
+        "created_at": "2026-12-09T12:00:00Z",
+        "message": {"role": "assistant", "content": content},
+        "done": done,
+    }
+    if done:
+        payload.update(
+            {
+                "done_reason": "stop",
+                "total_duration": 100,
+                "load_duration": 0,
+                "prompt_eval_count": 3,
+                "prompt_eval_duration": 30,
+                "eval_count": 2,
+                "eval_duration": 20,
+            }
+        )
+    return json.dumps(payload, separators=(",", ":")).encode() + b"\n"
+
+
 class _FakeResponse:
     def __init__(self, status: int, content_type: str, chunks: list[bytes]) -> None:
         self.status = status
@@ -63,7 +85,7 @@ class _FakeConnection:
 
 class _CancellationRaceResponse(_FakeResponse):
     def __init__(self, closed: threading.Event) -> None:
-        super().__init__(200, "text/event-stream", [])
+        super().__init__(200, "application/x-ndjson", [])
         self.closed_event = closed
 
     def read1(self, _size: int) -> bytes:
@@ -122,7 +144,11 @@ class StdioOllamaBridgeTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.model_env = patch.dict(
             "os.environ",
-            {"ZAUR_MODEL_NAME": TEST_MODEL, "ZAUR_MODEL_CONTEXT": "65536"},
+            {
+                "ZAUR_MODEL_NAME": TEST_MODEL,
+                "ZAUR_MODEL_CONTEXT": "4096",
+                "ZAUR_MODEL_MAX_OUTPUT_TOKENS": "768",
+            },
         )
         cls.model_env.start()
 
@@ -220,43 +246,72 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                         json.dumps(payload).encode(), model_name=TEST_MODEL
                     )
 
-    def test_tool_call_fields_and_completion_are_rejected_in_sse(self) -> None:
+    def test_native_ollama_events_reject_tool_fields_and_unexpected_shapes(
+        self,
+    ) -> None:
+        valid = {
+            "model": TEST_MODEL,
+            "created_at": "2026-12-09T12:00:00Z",
+            "message": {"role": "assistant", "content": "synthetic"},
+            "done": False,
+        }
         invalid_events = (
-            {
-                "model": TEST_MODEL,
-                "choices": [
-                    {
-                        "index": 0,
-                        "delta": {"content": "synthetic", "tool_calls": []},
-                    }
-                ],
-            },
-            {
-                "model": TEST_MODEL,
-                "choices": [
-                    {
-                        "index": 0,
-                        "delta": {"function_call": {}},
-                    }
-                ],
-            },
-            {
-                "model": TEST_MODEL,
-                "choices": [
-                    {
-                        "index": 0,
-                        "delta": {"content": "synthetic"},
-                        "finish_reason": "tool_calls",
-                    }
-                ],
-            },
+            {**valid, "model": "other:1"},
+            {**valid, "unexpected": "field"},
+            {**valid, "message": {**valid["message"], "tool_calls": []}},
+            {**valid, "message": {**valid["message"], "thinking": "hidden"}},
+            {**valid, "message": {"role": "user", "content": "synthetic"}},
+            {**valid, "done": 1},
+            {**valid, "total_duration": 3},
+            {**valid, "created_at": None},
         )
-        for payload in invalid_events:
-            with self.subTest(payload=payload):
-                validator = bridge.SSEValidator(model_name=TEST_MODEL)
-                event = f"data: {json.dumps(payload)}\n\n".encode()
+        for event in invalid_events:
+            with self.subTest(event=event):
                 with self.assertRaises(bridge.ProtocolError):
-                    validator.feed(event)
+                    bridge.validate_ollama_chat_event(event, model_name=TEST_MODEL)
+
+    def test_native_final_event_requires_bounded_usage_and_completion(self) -> None:
+        final = {
+            "model": TEST_MODEL,
+            "created_at": "2026-12-09T12:00:00Z",
+            "message": {"role": "assistant", "content": "synthetic"},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 3,
+            "eval_count": 2,
+            "total_duration": 100,
+            "load_duration": 0,
+            "prompt_eval_duration": 30,
+            "eval_duration": 20,
+        }
+        bridge.validate_ollama_chat_event(final, model_name=TEST_MODEL)
+        for invalid in (
+            {**final, "prompt_eval_cached_count": 4},
+            {**final, "done_reason": "tool_calls"},
+            {**final, "eval_count": True},
+            {**final, "eval_count": 769},
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(bridge.ProtocolError):
+                    bridge.validate_ollama_chat_event(invalid, model_name=TEST_MODEL)
+        omitted_zero_counts = {
+            key: value for key, value in final.items() if key != "prompt_eval_count"
+        }
+        bridge.validate_ollama_chat_event(omitted_zero_counts, model_name=TEST_MODEL)
+        self.assertEqual(bridge._ollama_usage(omitted_zero_counts)["total_tokens"], 2)
+        with self.assertRaisesRegex(bridge.ProtocolError, "usage is missing"):
+            bridge.validate_ollama_chat_event(
+                {key: value for key, value in final.items() if key != "eval_count"},
+                model_name=TEST_MODEL,
+            )
+
+    def test_native_final_event_enforces_explicit_output_limit(self) -> None:
+        final = json.loads(_native_event("synthetic", done=True))
+        final["eval_count"] = 3
+        with self.assertRaisesRegex(bridge.ProtocolError, "output exceeded"):
+            bridge.validate_ollama_chat_event(
+                final, model_name=TEST_MODEL, max_output_tokens=2
+            )
 
     def test_model_must_come_from_central_runtime_environment(self) -> None:
         self.assertEqual(
@@ -382,10 +437,8 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             {"include_usage": True},
         )
         self.assertEqual(
-            bridge.validate_chat_body(_chat_body(options={"num_ctx": 65536}))[
-                "options"
-            ],
-            {"num_ctx": 65536},
+            bridge.validate_chat_body(_chat_body(options={"num_ctx": 4096}))["options"],
+            {"num_ctx": 4096},
         )
 
     def test_only_reasoning_effort_none_is_accepted(self) -> None:
@@ -467,56 +520,49 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                         json.dumps(invalid).encode(), model_name=TEST_MODEL
                     )
 
-    def test_sse_stream_validation_rejects_bad_or_incomplete_events(self) -> None:
-        valid_event = b'data: {"model":"synthetic-model:1","choices":[{"index":0,"delta":{"content":"ok"}}]}\n\n'
-        validator = bridge.SSEValidator(model_name=TEST_MODEL)
-        accepted = []
-        for chunk in (valid_event[:17], valid_event[17:], b"data: [DONE]\n\n"):
-            accepted.extend(validator.feed(chunk))
-        validator.finish()
-        self.assertEqual(len(accepted), 2)
+    def test_native_ollama_event_parser_rejects_bad_json_and_oversized_lines(
+        self,
+    ) -> None:
+        for raw in (b"{broken", b'{"model":"x","model":"y"}'):
+            with self.subTest(raw=raw), self.assertRaises(bridge.ProtocolError):
+                bridge.parse_ollama_chat_event(raw, model_name=TEST_MODEL)
+        with self.assertRaises(bridge.ProtocolError):
+            bridge.parse_ollama_chat_event(
+                b" " * (bridge.MAX_NDJSON_LINE_BYTES + 1), model_name=TEST_MODEL
+            )
 
-        invalid = bridge.SSEValidator(model_name=TEST_MODEL)
-        with self.assertRaises(bridge.ProtocolError):
-            invalid.feed(b'data: {"model":"other","choices":[]}\n\n')
-        incomplete = bridge.SSEValidator(model_name=TEST_MODEL)
-        incomplete.feed(valid_event)
-        with self.assertRaises(bridge.ProtocolError):
-            incomplete.finish()
-        after_done = bridge.SSEValidator(model_name=TEST_MODEL)
-        after_done.feed(b"data: [DONE]\n\n")
-        with self.assertRaises(bridge.ProtocolError):
-            after_done.feed(valid_event)
-
-        usage_event = (
-            b'data: {"model":"synthetic-model:1","choices":[],"usage":'
-            b'{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\n'
+    def test_native_chat_request_uses_fixed_model_context_and_output_budget(
+        self,
+    ) -> None:
+        request = _chat_body(temperature=0.25, top_p=0.8, seed=7)
+        native_bytes, original = bridge.ollama_native_chat_body(
+            request, model_name=TEST_MODEL
         )
-        usage = bridge.SSEValidator(model_name=TEST_MODEL)
-        self.assertEqual(usage.feed(usage_event), [usage_event])
-        usage.feed(b"data: [DONE]\n\n")
-        usage.finish()
+        native = json.loads(native_bytes)
+        self.assertEqual(original["model"], TEST_MODEL)
+        self.assertEqual(native["model"], TEST_MODEL)
+        self.assertEqual(native["options"]["num_ctx"], 4096)
+        self.assertEqual(native["options"]["num_predict"], 768)
+        self.assertEqual(native["options"]["temperature"], 0.25)
+        self.assertEqual(native["options"]["top_p"], 0.8)
+        self.assertEqual(native["options"]["seed"], 7)
+        self.assertIs(native["think"], False)
+        self.assertEqual(native["stream"], True)
+        stop_bytes, _ = bridge.ollama_native_chat_body(
+            _chat_body(stop="END"), model_name=TEST_MODEL
+        )
+        self.assertEqual(json.loads(stop_bytes)["options"]["stop"], ["END"])
+        with self.assertRaisesRegex(bridge.ProtocolError, "max_tokens"):
+            bridge.ollama_native_chat_body(
+                _chat_body(max_tokens=769), model_name=TEST_MODEL
+            )
 
-        for invalid_usage in (
-            {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 6},
-            {"prompt_tokens": 3, "completion_tokens": 2},
-            {
-                "prompt_tokens": 3,
-                "completion_tokens": True,
-                "total_tokens": 4,
-            },
-        ):
-            bad_usage = bridge.SSEValidator(model_name=TEST_MODEL)
-            event = json.dumps(
-                {
-                    "model": TEST_MODEL,
-                    "choices": [],
-                    "usage": invalid_usage,
-                }
-            ).encode()
-            with self.subTest(invalid_usage=invalid_usage):
-                with self.assertRaises(bridge.ProtocolError):
-                    bad_usage.feed(b"data: " + event + b"\n\n")
+    def test_native_chat_json_format_is_explicit(self) -> None:
+        native_bytes, _ = bridge.ollama_native_chat_body(
+            _chat_body(response_format={"type": "json_object"}),
+            model_name=TEST_MODEL,
+        )
+        self.assertEqual(json.loads(native_bytes)["format"], "json")
 
     def test_request_deadline_is_applied_to_http_connection(self) -> None:
         connection = bridge.http.client.HTTPConnection("127.0.0.1", 11434)
@@ -598,11 +644,11 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         bridge.validate_request_frame(frame, model_name=TEST_MODEL)
         self.assertEqual(bridge.UPSTREAM_HOST, "127.0.0.1")
         self.assertEqual(bridge.UPSTREAM_PORT, 11434)
-        self.assertEqual(bridge.UPSTREAM_PATH, "/v1/chat/completions")
+        self.assertEqual(bridge.UPSTREAM_PATH, "/api/chat")
         self.assertNotIn("url", frame)
 
     def test_broker_forwards_non_streaming_json_to_fixed_route(self) -> None:
-        response_body = b'{"model":"synthetic-model:1","choices":[{"index":0,"message":{"role":"assistant","content":"synthetic"}}]}'
+        response_body = _native_event("synthetic", done=True).rstrip(b"\n")
         connection = _FakeConnection(
             _FakeResponse(200, "application/json", [response_body])
         )
@@ -620,21 +666,30 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             ["response_start", "response_chunk", "response_end"],
         )
         self.assertEqual(frames[0]["content_type"], "application/json")
-        self.assertEqual(base64.b64decode(frames[1]["data"]), response_body)
+        converted = json.loads(base64.b64decode(frames[1]["data"]))
+        self.assertEqual(converted["model"], TEST_MODEL)
+        self.assertEqual(converted["choices"][0]["message"]["content"], "synthetic")
+        self.assertEqual(converted["usage"]["total_tokens"], 5)
         self.assertEqual(connection.request_call[0:2], ("POST", bridge.UPSTREAM_PATH))
+        upstream_body = json.loads(connection.request_call[2]["body"])
+        self.assertEqual(upstream_body["options"]["num_ctx"], 4096)
+        self.assertEqual(upstream_body["options"]["num_predict"], 768)
+        self.assertIs(upstream_body["think"], False)
         self.assertTrue(connection.closed)
 
-    def test_broker_forwards_streaming_sse_chunks(self) -> None:
-        chunks = [
-            b'data: {"model":"synthetic-model:1","choices":[{"index":0,"delta":{"content":"token-1"}}]}\n\n',
-            b"data: [DONE]\n\n",
-        ]
+    def test_broker_translates_native_ndjson_stream_to_complete_sse(self) -> None:
+        first = _native_event("token-1")
+        chunks = [first[:7], first[7:], _native_event("", done=True)]
         connection = _FakeConnection(
-            _FakeResponse(200, "text/event-stream; charset=utf-8", chunks)
+            _FakeResponse(200, "application/x-ndjson; charset=utf-8", chunks)
         )
         broker = self._broker()
         job = bridge._Inflight(connection)  # type: ignore[arg-type]
-        broker._proxy_request("e" * 32, _chat_body(stream=True), job)
+        broker._proxy_request(
+            "e" * 32,
+            _chat_body(stream=True, stream_options={"include_usage": True}),
+            job,
+        )
         broker.stdin.seek(0)
         frames = []
         while frame := bridge.read_frame(broker.stdin):
@@ -645,7 +700,41 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             for frame in frames
             if frame["type"] == "response_chunk"
         )
-        self.assertEqual(returned, b"".join(chunks))
+        self.assertIn(b'"content":"token-1"', returned)
+        self.assertIn(b'"prompt_tokens":3', returned)
+        self.assertTrue(returned.endswith(b"data: [DONE]\n\n"))
+        self.assertEqual(frames[-1]["type"], "response_end")
+
+    def test_broker_withholds_stream_when_final_usage_exceeds_output_limit(
+        self,
+    ) -> None:
+        final = json.loads(_native_event("", done=True))
+        final["eval_count"] = 769
+        connection = _FakeConnection(
+            _FakeResponse(
+                200,
+                "application/x-ndjson",
+                [_native_event("already streamed"), json.dumps(final).encode() + b"\n"],
+            )
+        )
+        broker = self._broker()
+        job = bridge._Inflight(connection)  # type: ignore[arg-type]
+        broker._proxy_request("9" * 32, _chat_body(stream=True), job)
+        broker.stdin.seek(0)
+        frames = []
+        while frame := bridge.read_frame(broker.stdin):
+            frames.append(frame)
+        self.assertEqual(
+            [frame["type"] for frame in frames],
+            ["response_start", "response_chunk", "response_end"],
+        )
+        self.assertEqual(frames[0]["status"], 503)
+        returned = b"".join(
+            base64.b64decode(frame["data"])
+            for frame in frames
+            if frame["type"] == "response_chunk"
+        )
+        self.assertNotIn(b"already streamed", returned)
 
     def test_cancel_suppresses_only_httpclient_close_read_race(self) -> None:
         connection = _CancellationRaceConnection()
@@ -674,9 +763,11 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         self.assertTrue(connection.closed)
 
     def test_cancel_handling_does_not_mask_upstream_protocol_errors(self) -> None:
-        malformed = b'data: {"model":"other","choices":[]}\n\n'
+        malformed = _native_event("synthetic", done=True).replace(
+            f'"{TEST_MODEL}"'.encode(), b'"other:1"', 1
+        )
         connection = _FakeConnection(
-            _FakeResponse(200, "text/event-stream", [malformed])
+            _FakeResponse(200, "application/x-ndjson", [malformed])
         )
         broker = self._broker()
         job = bridge._Inflight(connection)  # type: ignore[arg-type]
@@ -686,8 +777,10 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         while frame := bridge.read_frame(broker.stdin):
             frames.append(frame)
         self.assertEqual(
-            [frame["type"] for frame in frames], ["response_start", "response_abort"]
+            [frame["type"] for frame in frames],
+            ["response_start", "response_chunk", "response_end"],
         )
+        self.assertEqual(frames[0]["status"], 503)
 
     def test_broker_rejects_redirect_without_following_it(self) -> None:
         connection = _FakeConnection(

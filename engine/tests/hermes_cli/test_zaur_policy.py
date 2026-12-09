@@ -12,6 +12,139 @@ def test_locked_profile_is_opt_in_and_requires_exact_value(monkeypatch):
     assert zaur_policy.is_locked_mode({"zaur": {"security_profile": "locked-v1"}})
 
 
+def test_locked_output_token_limit_is_validated_and_applied():
+    from types import SimpleNamespace
+
+    locked = {
+        "zaur": {"security_profile": "locked-v1", "max_output_tokens": "768"}
+    }
+    agent = SimpleNamespace(max_tokens=None, _session_init_model_config={"max_tokens": None})
+    assert zaur_policy.apply_locked_output_token_limit(agent, locked) == 768
+    assert agent.max_tokens == 768
+    assert agent._zaur_output_token_limit == 768
+    assert agent._session_init_model_config["max_tokens"] == 768
+
+
+def test_locked_output_token_limit_preserves_smaller_request_and_clamps_larger():
+    from types import SimpleNamespace
+
+    locked = {"zaur": {"security_profile": "locked-v1", "max_output_tokens": 768}}
+    small = SimpleNamespace(max_tokens=64)
+    large = SimpleNamespace(max_tokens=4096)
+    assert zaur_policy.apply_locked_output_token_limit(small, locked) == 64
+    assert zaur_policy.apply_locked_output_token_limit(large, locked) == 768
+
+
+def test_locked_output_token_limit_rejects_missing_or_out_of_policy_values():
+    for raw in (None, "${ZAUR_MODEL_MAX_OUTPUT_TOKENS}", 15, 8193, True):
+        config = {"zaur": {"security_profile": "locked-v1", "max_output_tokens": raw}}
+        try:
+            zaur_policy.locked_output_token_limit(config)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid locked output token limit: {raw!r}")
+
+
+def test_locked_output_token_limit_fails_closed_for_failed_config_read(monkeypatch):
+    from hermes_cli.config_read_errors import FailedConfigRead
+
+    monkeypatch.setenv("ZAUR_CONFIG_FILE", "/synthetic/config.yaml")
+    fallback = FailedConfigRead(
+        {"zaur": {"security_profile": "locked-v1", "max_output_tokens": 768}},
+        error=ValueError("synthetic parse failure"),
+    )
+    try:
+        zaur_policy.locked_output_token_limit(fallback)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted a degraded locked ZAUR configuration")
+
+
+def test_final_locked_request_payload_clamps_overrides_and_fills_default():
+    from types import SimpleNamespace
+
+    from hermes_cli.zaur_policy import clamp_locked_output_tokens
+
+    agent = SimpleNamespace(_zaur_output_token_limit=768, max_tokens=768)
+    assert clamp_locked_output_tokens(agent, {"max_tokens": 8192}) == {
+        "max_tokens": 768
+    }
+    assert clamp_locked_output_tokens(agent, {"temperature": 0.1}) == {
+        "temperature": 0.1,
+        "max_tokens": 768,
+    }
+
+
+def test_final_locked_request_payload_rejects_invalid_output_override():
+    from types import SimpleNamespace
+
+    from hermes_cli.zaur_policy import clamp_locked_output_tokens
+
+    agent = SimpleNamespace(_zaur_output_token_limit=768, max_tokens=768)
+    for value in (0, True, "8192"):
+        try:
+            clamp_locked_output_tokens(agent, {"max_tokens": value})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid output override: {value!r}")
+
+
+def test_execution_middleware_cannot_raise_locked_output_ceiling(monkeypatch):
+    from types import SimpleNamespace
+
+    from agent.turn_api_call import perform_api_call
+
+    sent = []
+    response = object()
+    agent = SimpleNamespace(
+        _zaur_output_token_limit=768,
+        max_tokens=768,
+        api_mode=None,
+        provider="custom",
+        base_url="http://127.0.0.1:11434/v1",
+        model="qwen3.5:4b",
+        platform="cli",
+        session_id="synthetic-session",
+        _disable_streaming=True,
+        _has_stream_consumers=lambda: False,
+        _model_request_active=None,
+        _pending_redirect_lock=None,
+        _interruptible_api_call=lambda kwargs: sent.append(kwargs) or response,
+        _has_pending_redirect=lambda: False,
+    )
+
+    def middleware(kwargs, callback, **_metadata):
+        return callback({**kwargs, "max_tokens": 9_000})
+
+    monkeypatch.setattr("hermes_cli.middleware.run_llm_execution_middleware", middleware)
+    monkeypatch.setattr(
+        "agent.relay_llm.execute",
+        lambda kwargs, callback, **_metadata: callback(kwargs),
+    )
+    verdict = perform_api_call(
+        agent,
+        api_kwargs={"model": agent.model, "max_tokens": 768},
+        _original_api_kwargs={"model": agent.model, "max_tokens": 768},
+        _llm_middleware_trace=[],
+        _moa_prepared_request=None,
+        _retry=SimpleNamespace(),
+        thinking_spinner=None,
+        retry_count=0,
+        api_call_count=1,
+        api_request_id="synthetic-request",
+        effective_task_id=None,
+        turn_id="synthetic-turn",
+        interrupted=False,
+    )
+
+    assert verdict.action == "fallthrough"
+    assert verdict.response is response
+    assert sent[0]["max_tokens"] == 768
+
+
 def test_zaur_runtime_identity_stays_locked_when_profile_key_is_missing_or_changed(
     monkeypatch,
 ):

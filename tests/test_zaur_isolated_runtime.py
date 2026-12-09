@@ -58,12 +58,21 @@ def compose_config() -> dict[str, object]:
                     },
                 ],
                 "environment": {
+                    "HOME": "/home/zaur",
+                    "HERMES_HOME": runtime.HERMES_HOME,
+                    "XDG_STATE_HOME": "/var/lib/zaur/hermes/state",
+                    "ZAUR_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
+                    "ZAUR_DEFAULT_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
+                    "ZAUR_LLM_BASE_URL": runtime.INFERENCE_URL,
                     "ZAUR_MODEL_NAME": runtime.MODEL_NAME,
                     "ZAUR_MODEL_CONTEXT": str(runtime.MODEL_CONTEXT_TOKENS),
+                    "ZAUR_MODEL_MAX_OUTPUT_TOKENS": str(
+                        runtime.MODEL_MAX_OUTPUT_TOKENS
+                    ),
+                    "ZAUR_HERMES_BIN": runtime.HERMES_COMMAND,
+                    "ZAUR_LIVE_OLLAMA": "1",
                     "ZAUR_INFERENCE_PROFILE": runtime.INFERENCE_PROFILE,
-                    "ZAUR_LLM_BASE_URL": runtime.INFERENCE_URL,
                     "OLLAMA_NO_CLOUD": "1",
-                    "XDG_STATE_HOME": "/var/lib/zaur/hermes/state",
                 },
             }
         },
@@ -85,12 +94,22 @@ def inspect_container() -> dict[str, object]:
                 "com.docker.compose.service": runtime.SERVICE_NAME,
             },
             "Env": [
+                "PATH=/home/zaur/.local/bin:/usr/local/bin:/usr/bin:/bin",
+                "PYTHONDONTWRITEBYTECODE=1",
+                "PYTHONUNBUFFERED=1",
+                "HOME=/home/zaur",
+                "HERMES_HOME=/var/lib/zaur/hermes",
+                "XDG_STATE_HOME=/var/lib/zaur/hermes/state",
+                "ZAUR_CONFIG_FILE=/opt/zaur/config/hermes.yaml",
+                "ZAUR_DEFAULT_CONFIG_FILE=/opt/zaur/config/hermes.yaml",
+                f"ZAUR_LLM_BASE_URL={runtime.INFERENCE_URL}",
                 f"ZAUR_MODEL_NAME={runtime.MODEL_NAME}",
                 f"ZAUR_MODEL_CONTEXT={runtime.MODEL_CONTEXT_TOKENS}",
+                f"ZAUR_MODEL_MAX_OUTPUT_TOKENS={runtime.MODEL_MAX_OUTPUT_TOKENS}",
+                f"ZAUR_HERMES_BIN={runtime.HERMES_COMMAND}",
+                "ZAUR_LIVE_OLLAMA=1",
                 f"ZAUR_INFERENCE_PROFILE={runtime.INFERENCE_PROFILE}",
-                f"ZAUR_LLM_BASE_URL={runtime.INFERENCE_URL}",
                 "OLLAMA_NO_CLOUD=1",
-                "XDG_STATE_HOME=/var/lib/zaur/hermes/state",
             ],
         },
         "State": {"Running": True},
@@ -155,6 +174,36 @@ class RuntimePolicyTests(unittest.TestCase):
         config = compose_config()
         config["services"]["hermes"]["command"] = ["/bin/sh", "-c", "anything"]  # type: ignore[index]
         with self.assertRaisesRegex(runtime.RuntimeControlError, "fixed idle command"):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_compose_policy_enforces_resource_ceilings(self) -> None:
+        # The checked-in 2 CPU / 4 GiB / 128 PID configuration is accepted.
+        runtime.validate_compose_config(compose_config(), project_root=PROJECT_ROOT)
+        mutations = (
+            ("pids_limit", 129, "pids_limit exceeds policy maximum"),
+            ("mem_limit", "5g", "mem_limit exceeds policy maximum"),
+            ("cpus", 2.01, "cpus exceeds policy maximum"),
+        )
+        for key, value, message in mutations:
+            config = compose_config()
+            config["services"]["hermes"][key] = value  # type: ignore[index]
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(runtime.RuntimeControlError, message),
+            ):
+                runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_compose_policy_rejects_undeclared_environment_and_env_file(self) -> None:
+        config = compose_config()
+        config["services"]["hermes"]["environment"]["UNDECLARED_SETTING"] = "1"  # type: ignore[index]
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "undeclared variables"
+        ):
+            runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+        config = compose_config()
+        config["services"]["hermes"]["env_file"] = ["runtime.env"]  # type: ignore[index]
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "env_file"):
             runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
 
     def test_compose_policy_rejects_host_mounts_and_unexpected_service(self) -> None:
@@ -273,15 +322,84 @@ class RuntimePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(runtime.RuntimeControlError, "tmpfs options"):
             runtime.validate_container_inspect(value)
 
+    def test_effective_inspect_enforces_resource_ceilings(self) -> None:
+        # Effective inspect at 2 CPU / 4 GiB / 128 PID is accepted.
+        runtime.validate_container_inspect(inspect_container())
+        mutations = (
+            ("PidsLimit", 129),
+            ("Memory", 4 * 1024**3 + 1),
+            ("NanoCpus", 2_000_000_001),
+        )
+        for key, value in mutations:
+            container = inspect_container()
+            container["HostConfig"][key] = value  # type: ignore[index]
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(
+                    runtime.RuntimeControlError, "exceed policy maximum"
+                ),
+            ):
+                runtime.validate_container_inspect(container)
+
+    def test_effective_inspect_rejects_undeclared_or_duplicate_environment(
+        self,
+    ) -> None:
+        value = inspect_container()
+        value["Config"]["Env"].append("UNDECLARED_SETTING=1")  # type: ignore[index]
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "undeclared environment variables"
+        ):
+            runtime.validate_container_inspect(value)
+
+        value = inspect_container()
+        value["Config"]["Env"].append("OLLAMA_NO_CLOUD=0")  # type: ignore[index]
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "duplicate or empty key"
+        ):
+            runtime.validate_container_inspect(value)
+
     def test_effective_inspect_rejects_wrong_model_or_running_state(self) -> None:
         value = inspect_container()
-        value["Config"]["Env"][0] = "ZAUR_MODEL_NAME=other:latest"  # type: ignore[index]
+        model_env_index = next(
+            index
+            for index, entry in enumerate(value["Config"]["Env"])
+            if entry.startswith("ZAUR_MODEL_NAME=")
+        )
+        value["Config"]["Env"][model_env_index] = "ZAUR_MODEL_NAME=other:latest"  # type: ignore[index]
         with self.assertRaisesRegex(runtime.RuntimeControlError, "model configuration"):
             runtime.validate_container_inspect(value)
         value = inspect_container()
         value["State"]["Running"] = False  # type: ignore[index]
         with self.assertRaisesRegex(runtime.RuntimeControlError, "not running"):
             runtime.validate_container_inspect(value)
+
+    def test_stopped_verified_legacy_context_is_allowed_only_for_retirement(
+        self,
+    ) -> None:
+        legacy = inspect_container()
+        legacy["Config"]["Env"] = [  # type: ignore[index]
+            "ZAUR_MODEL_CONTEXT=65536"
+            if item.startswith("ZAUR_MODEL_CONTEXT=")
+            else item
+            for item in legacy["Config"]["Env"]  # type: ignore[index]
+        ]
+        with self.assertRaises(runtime.RuntimeControlError):
+            runtime.validate_container_inspect(
+                legacy, expected_id=CONTAINER_ID, require_running=False
+            )
+        runtime.validate_container_inspect(
+            legacy,
+            expected_id=CONTAINER_ID,
+            require_running=False,
+            allow_legacy_config_for_stop=True,
+        )
+        with self.assertRaises(runtime.RuntimeControlError):
+            runtime.validate_container_inspect(
+                legacy,
+                expected_id=CONTAINER_ID,
+                require_running=True,
+                allow_legacy_config_for_stop=True,
+            )
 
     def test_remote_and_non_socket_docker_contexts_are_rejected(self) -> None:
         with self.assertRaisesRegex(runtime.RuntimeControlError, "local Unix-socket"):
@@ -372,7 +490,16 @@ class RuntimeManagerTests(unittest.TestCase):
             manager = self.manager(tmp)
         self.assertEqual(manager.env["DOCKER_CONTEXT"], "desktop-linux")
         self.assertNotIn("DOCKER_HOST", manager.env)
-        self.assertEqual(manager.env["PATH"], "/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        self.assertEqual(
+            manager.env["PATH"].split(os.pathsep),
+            [
+                str(Path(manager.docker).parent),
+                "/usr/sbin",
+                "/usr/bin",
+                "/sbin",
+                "/bin",
+            ],
+        )
         self.assertIn("OLLAMA_NO_CLOUD", manager.env)
 
     def test_full_container_id_and_expected_compose_identity_are_required(self) -> None:
@@ -718,19 +845,78 @@ class RuntimeManagerTests(unittest.TestCase):
             manager._resolve_chat_python = mock.Mock(  # type: ignore[method-assign]
                 return_value="/var/lib/zaur/hermes/installs/generation/environments/default/venv/bin/python"
             )
+            child = mock.Mock()
+            child.wait.return_value = 0
             with mock.patch.object(
                 runtime.subprocess,
-                "run",
-                return_value=runtime.subprocess.CompletedProcess([], 0),
+                "Popen",
+                return_value=child,
             ) as launch:
-                self.assertEqual(manager.chat(prompt), 0)
+                self.assertEqual(
+                    manager.chat(
+                        prompt,
+                        resume_session="session:synthetic_1",
+                        show_session_key=True,
+                        metrics_json=True,
+                    ),
+                    0,
+                )
         argv = launch.call_args.args[0]
         options = launch.call_args.kwargs
         self.assertNotIn(prompt, argv)
         self.assertIn("--prompt-stdin", argv)
-        self.assertEqual(options["input"], prompt)
-        self.assertTrue(options["text"])
-        self.assertNotIn("stdin", options)
+        resume_index = argv.index("--resume-session")
+        self.assertEqual(argv[resume_index + 1], "session:synthetic_1")
+        self.assertIn("--show-session-key", argv)
+        self.assertIn("--metrics-json", argv)
+        self.assertEqual(options["stdin"], runtime.subprocess.PIPE)
+        self.assertEqual(child.communicate.call_args.kwargs["input"], prompt.encode())
+        self.assertEqual(
+            child.communicate.call_args.kwargs["timeout"],
+            runtime.CHAT_TIMEOUT_SECONDS,
+        )
+
+    def test_chat_rejects_malformed_resume_session_before_docker_exec(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            with mock.patch.object(runtime.subprocess, "Popen") as launch:
+                with self.assertRaisesRegex(
+                    runtime.RuntimeControlError, "session key is invalid"
+                ):
+                    manager.chat("synthetic", resume_session="../private")
+        launch.assert_not_called()
+
+    def test_chat_interrupt_is_reported_without_traceback_and_reaped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._gateway_attachable = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fake/python")  # type: ignore[method-assign]
+            child = mock.Mock()
+            child.poll.return_value = None
+            child.wait.return_value = 0
+            child.communicate.side_effect = KeyboardInterrupt
+            with mock.patch.object(runtime.subprocess, "Popen", return_value=child):
+                with mock.patch("builtins.print") as output:
+                    self.assertEqual(manager.chat("synthetic"), 130)
+        child.send_signal.assert_called_once_with(runtime.signal.SIGINT)
+        child.wait.assert_called_once_with(timeout=5.0)
+        output.assert_called_once_with(
+            "ZAUR chat cancelled.", file=runtime.sys.stderr, flush=True
+        )
 
 
 if __name__ == "__main__":

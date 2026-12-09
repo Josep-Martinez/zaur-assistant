@@ -3,13 +3,16 @@
 zaur:
   # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.
   security_profile: locked-v1
+  # Bound output generation independently from the model's total context window.
+  max_output_tokens: "${ZAUR_MODEL_MAX_OUTPUT_TOKENS}"
 
 model:
   provider: custom
   default: "${ZAUR_MODEL_NAME}"
   base_url: "${ZAUR_LLM_BASE_URL}"
-  # Hermes v0.23.6 enforces a 64K minimum for reliable agent operation.
-  # This is injected as a validated per-request Ollama num_ctx by the local runtime.
+  # Must match the context window actually served by the fixed local inference endpoint.
+  # The macOS isolated development profile is fixed at 4096; raise it only together with
+  # server configuration and a runtime check of Ollama's effective context (`ollama ps`).
   context_length: "${ZAUR_MODEL_CONTEXT}"
   ollama_num_ctx: "${ZAUR_MODEL_CONTEXT}"
 

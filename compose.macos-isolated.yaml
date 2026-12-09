@@ -23,7 +23,8 @@ services:
       ZAUR_DEFAULT_CONFIG_FILE: /opt/zaur/config/hermes.yaml
       ZAUR_LLM_BASE_URL: http://127.0.0.1:11435/v1
       ZAUR_MODEL_NAME: ${ZAUR_MODEL_NAME:-}
-      ZAUR_MODEL_CONTEXT: ${ZAUR_MODEL_CONTEXT:-65536}
+      ZAUR_MODEL_CONTEXT: ${ZAUR_MODEL_CONTEXT:-4096}
+      ZAUR_MODEL_MAX_OUTPUT_TOKENS: ${ZAUR_MODEL_MAX_OUTPUT_TOKENS:-768}
       ZAUR_HERMES_BIN: /home/zaur/.local/bin/hermes
       ZAUR_LIVE_OLLAMA: "1"
       ZAUR_INFERENCE_PROFILE: macos-isolated-docker

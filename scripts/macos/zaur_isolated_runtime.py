@@ -36,7 +36,8 @@ from urllib.parse import urlsplit
 
 
 MODEL_NAME = "qwen3.5:4b"
-MODEL_CONTEXT_TOKENS = 65536
+MODEL_CONTEXT_TOKENS = 4096
+MODEL_MAX_OUTPUT_TOKENS = 768
 INFERENCE_PROFILE = "macos-isolated-docker"
 INFERENCE_URL = "http://127.0.0.1:11435/v1"
 SERVICE_NAME = "hermes"
@@ -44,6 +45,9 @@ PROJECT_NAME = "zaur-macos-isolated"
 ISOLATED_COMPOSE_FILE = "compose.macos-isolated.yaml"
 ISOLATED_IMAGE = "zaur-hermes:dev"
 EXPECTED_TMPFS_BYTES = {"/tmp": 64 * 1024**2, "/run": 8 * 1024**2}
+MAX_CONTAINER_PIDS = 128
+MAX_CONTAINER_MEMORY_BYTES = 4 * 1024**3
+MAX_CONTAINER_NANO_CPUS = 2_000_000_000
 GATEWAY_SUPERVISOR_SCRIPT = "/opt/zaur/scripts/macos/isolated_gateway_supervisor.py"
 CONTAINER_ENTRYPOINT = "/opt/zaur/scripts/container-entrypoint.sh"
 HEALTH_SCRIPT = "/opt/zaur/scripts/container-health.py"
@@ -51,6 +55,11 @@ LIVE_CHAT_SCRIPT = "/opt/zaur/scripts/zaur_live_chat.py"
 HERMES_COMMAND = "/home/zaur/.local/bin/hermes"
 HERMES_HOME = "/var/lib/zaur/hermes"
 CONTAINER_UID = "10001:10001"
+CONTAINER_IMAGE_ENV = {
+    "PATH": "/home/zaur/.local/bin:/usr/local/bin:/usr/bin:/bin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONUNBUFFERED": "1",
+}
 COMMAND_TIMEOUT_SECONDS = 20.0
 BUILD_TIMEOUT_SECONDS = 1800.0
 MAX_BUILD_LOG_BYTES = 32 * 1024 * 1024
@@ -79,6 +88,7 @@ def _environment(home: Path, context_name: str) -> dict[str, str]:
         "DOCKER_CONTEXT": context_name,
         "ZAUR_MODEL_NAME": MODEL_NAME,
         "ZAUR_MODEL_CONTEXT": str(MODEL_CONTEXT_TOKENS),
+        "ZAUR_MODEL_MAX_OUTPUT_TOKENS": str(MODEL_MAX_OUTPUT_TOKENS),
         "ZAUR_INFERENCE_PROFILE": INFERENCE_PROFILE,
         "ZAUR_LLM_BASE_URL": INFERENCE_URL,
         "ZAUR_LLM_MODE": "ollama",
@@ -104,13 +114,67 @@ def _parse_compose_env(service: Mapping[str, Any]) -> dict[str, str]:
     if isinstance(raw, list):
         result: dict[str, str] = {}
         for item in raw:
-            if isinstance(item, str) and "=" in item:
-                key, value = item.split("=", 1)
-                result[key] = value
+            if not isinstance(item, str) or "=" not in item:
+                raise RuntimeControlError(
+                    "isolated Compose environment has an invalid entry"
+                )
+            key, value = item.split("=", 1)
+            if not key or key in result:
+                raise RuntimeControlError(
+                    "isolated Compose environment has a duplicate or empty key"
+                )
+            result[key] = value
         return result
     if isinstance(raw, dict):
-        return {str(key): str(value) for key, value in raw.items() if value is not None}
+        if any(
+            not isinstance(key, str) or not key or value is None
+            for key, value in raw.items()
+        ):
+            raise RuntimeControlError(
+                "isolated Compose environment has an invalid key or value"
+            )
+        return {key: str(value) for key, value in raw.items()}
     raise RuntimeControlError("isolated Compose environment has an invalid shape")
+
+
+def _expected_compose_environment() -> dict[str, str]:
+    return {
+        "HOME": "/home/zaur",
+        "HERMES_HOME": HERMES_HOME,
+        "XDG_STATE_HOME": HERMES_HOME + "/state",
+        "ZAUR_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
+        "ZAUR_DEFAULT_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
+        "ZAUR_LLM_BASE_URL": INFERENCE_URL,
+        "ZAUR_MODEL_NAME": MODEL_NAME,
+        "ZAUR_MODEL_CONTEXT": str(MODEL_CONTEXT_TOKENS),
+        "ZAUR_MODEL_MAX_OUTPUT_TOKENS": str(MODEL_MAX_OUTPUT_TOKENS),
+        "ZAUR_HERMES_BIN": HERMES_COMMAND,
+        "ZAUR_LIVE_OLLAMA": "1",
+        "ZAUR_INFERENCE_PROFILE": INFERENCE_PROFILE,
+        "OLLAMA_NO_CLOUD": "1",
+    }
+
+
+def _expected_container_environment() -> dict[str, str]:
+    # Docker inspection includes both the pinned image ENV and Compose overrides.
+    return {**CONTAINER_IMAGE_ENV, **_expected_compose_environment()}
+
+
+def _parse_container_environment(config: Mapping[str, Any]) -> dict[str, str]:
+    raw = config.get("Env")
+    if not isinstance(raw, list):
+        raise RuntimeControlError("runtime container environment is missing")
+    result: dict[str, str] = {}
+    for item in raw:
+        if not isinstance(item, str) or "=" not in item:
+            raise RuntimeControlError("runtime container environment is malformed")
+        key, value = item.split("=", 1)
+        if not key or key in result:
+            raise RuntimeControlError(
+                "runtime container environment has a duplicate or empty key"
+            )
+        result[key] = value
+    return result
 
 
 def _finite_positive_resource(value: Any, *, key: str) -> float:
@@ -285,8 +349,17 @@ def validate_compose_config(config: Mapping[str, Any], *, project_root: Path) ->
         raise RuntimeControlError("isolated Hermes service must set no-new-privileges")
     if service.get("user") not in {CONTAINER_UID, "10001"}:
         raise RuntimeControlError("isolated Hermes service must run as UID 10001")
-    for key in ("pids_limit", "mem_limit", "cpus"):
-        _finite_positive_resource(service.get(key), key=key)
+    resource_limits = {
+        "pids_limit": MAX_CONTAINER_PIDS,
+        "mem_limit": MAX_CONTAINER_MEMORY_BYTES,
+        "cpus": MAX_CONTAINER_NANO_CPUS / 1_000_000_000,
+    }
+    for key, maximum in resource_limits.items():
+        effective = _finite_positive_resource(service.get(key), key=key)
+        if key == "pids_limit" and not effective.is_integer():
+            raise RuntimeControlError("isolated Hermes pids_limit must be an integer")
+        if effective > maximum:
+            raise RuntimeControlError(f"isolated Hermes {key} exceeds policy maximum")
     expected_volumes = {
         "hermes_data": "/var/lib/zaur/hermes",
     }
@@ -321,7 +394,24 @@ def validate_compose_config(config: Mapping[str, Any], *, project_root: Path) ->
         raise RuntimeControlError(
             "isolated Hermes named volume must use the fixed Docker-managed volume"
         )
+    if "env_file" in service:
+        raise RuntimeControlError(
+            "isolated Compose cannot add undeclared env_file variables"
+        )
     env = _parse_compose_env(service)
+    expected_env = _expected_compose_environment()
+    if set(env) - set(expected_env):
+        raise RuntimeControlError(
+            "isolated Compose environment has undeclared variables"
+        )
+    if set(env) != set(expected_env):
+        raise RuntimeControlError(
+            "isolated Compose environment is missing declared variables"
+        )
+    if env != expected_env:
+        raise RuntimeControlError(
+            "isolated Compose environment differs from the fixed policy"
+        )
     if env.get("ZAUR_MODEL_NAME") != MODEL_NAME:
         raise RuntimeControlError(
             "isolated Hermes must use the centrally configured Phase 1C model"
@@ -432,6 +522,47 @@ def validate_container_inspect(
         raise RuntimeControlError("runtime container has no immutable image ID")
     if expected_image_id is not None and image_id != expected_image_id:
         raise RuntimeControlError("runtime container immutable image ID changed")
+    actual_environment = _parse_container_environment(config)
+    expected_environment = _expected_container_environment()
+    undeclared_environment = set(actual_environment) - set(expected_environment)
+    if undeclared_environment:
+        raise RuntimeControlError(
+            "runtime container has undeclared environment variables"
+        )
+    legacy_stop = allow_legacy_config_for_stop and not require_running
+    allowed_legacy_missing = (
+        {"ZAUR_MODEL_CONTEXT", "ZAUR_MODEL_MAX_OUTPUT_TOKENS", "XDG_STATE_HOME"}
+        if legacy_stop
+        else set()
+    )
+    missing_environment = set(expected_environment) - set(actual_environment)
+    if missing_environment - allowed_legacy_missing:
+        raise RuntimeControlError(
+            "runtime container is missing declared environment variables"
+        )
+    environment_error = {
+        "ZAUR_MODEL_NAME": "runtime model configuration differs from policy",
+        "ZAUR_MODEL_CONTEXT": "runtime context size differs from policy",
+        "ZAUR_MODEL_MAX_OUTPUT_TOKENS": "runtime output token limit differs from policy",
+        "ZAUR_INFERENCE_PROFILE": "runtime inference profile differs from policy",
+        "ZAUR_LLM_BASE_URL": "runtime inference endpoint differs from policy",
+        "OLLAMA_NO_CLOUD": "runtime cloud inference gate differs from policy",
+        "XDG_STATE_HOME": "runtime state directory differs from policy",
+    }
+    for key, expected_value in expected_environment.items():
+        if key not in actual_environment or actual_environment[key] == expected_value:
+            continue
+        if (
+            legacy_stop
+            and key == "ZAUR_MODEL_CONTEXT"
+            and actual_environment[key] == "65536"
+        ):
+            continue
+        raise RuntimeControlError(
+            environment_error.get(
+                key, "runtime container environment differs from the fixed policy"
+            )
+        )
     if (
         container.get("Path") != CONTAINER_ENTRYPOINT
         or config.get("Entrypoint") != [CONTAINER_ENTRYPOINT]
@@ -461,11 +592,19 @@ def validate_container_inspect(
         raise RuntimeControlError("runtime container lacks no-new-privileges")
     if host.get("PortBindings") not in (None, {}, []):
         raise RuntimeControlError("runtime container publishes ports")
+    effective_limits = {
+        "PidsLimit": MAX_CONTAINER_PIDS,
+        "Memory": MAX_CONTAINER_MEMORY_BYTES,
+        "NanoCpus": MAX_CONTAINER_NANO_CPUS,
+    }
     if any(
-        type(host.get(key)) is not int or host[key] <= 0
-        for key in ("PidsLimit", "Memory", "NanoCpus")
+        type(host.get(key)) is not int or host[key] <= 0 for key in effective_limits
     ):
         raise RuntimeControlError("runtime container resource limits are not effective")
+    if any(host[key] > maximum for key, maximum in effective_limits.items()):
+        raise RuntimeControlError(
+            "runtime container resource limits exceed policy maximum"
+        )
     if host.get("Devices") not in (None, []) or host.get("VolumesFrom") not in (
         None,
         [],
@@ -533,9 +672,20 @@ def validate_container_inspect(
         )
     model_context = _config_value(container, "ZAUR_MODEL_CONTEXT")
     if model_context != str(MODEL_CONTEXT_TOKENS) and not (
-        allow_legacy_config_for_stop and not require_running and model_context is None
+        allow_legacy_config_for_stop
+        and not require_running
+        and model_context in {None, "65536"}
     ):
         raise RuntimeControlError("runtime context size does not match local policy")
+    model_output_tokens = _config_value(container, "ZAUR_MODEL_MAX_OUTPUT_TOKENS")
+    if model_output_tokens != str(MODEL_MAX_OUTPUT_TOKENS) and not (
+        allow_legacy_config_for_stop
+        and not require_running
+        and model_output_tokens is None
+    ):
+        raise RuntimeControlError(
+            "runtime output token limit does not match local policy"
+        )
     if _config_value(container, "ZAUR_INFERENCE_PROFILE") != INFERENCE_PROFILE:
         raise RuntimeControlError(
             "runtime inference profile is not the isolated profile"
@@ -1770,11 +1920,27 @@ class RuntimeSupervisor:
                 "could not read the fixed Hermes log path"
             ) from None
 
-    def chat(self, prompt: str | None, *, interactive: bool = False) -> int:
+    def chat(
+        self,
+        prompt: str | None,
+        *,
+        interactive: bool = False,
+        resume_session: str | None = None,
+        show_session_key: bool = False,
+        metrics_json: bool = False,
+    ) -> int:
         if interactive == (prompt is not None):
             raise RuntimeControlError(
                 "choose exactly one of prompt or interactive chat"
             )
+        if resume_session is not None and not re.fullmatch(
+            r"[A-Za-z0-9._:-]{1,256}", resume_session
+        ):
+            raise RuntimeControlError("stored ZAUR session key is invalid")
+        if type(show_session_key) is not bool:
+            raise RuntimeControlError("session-key display flag is invalid")
+        if type(metrics_json) is not bool:
+            raise RuntimeControlError("metrics display flag is invalid")
         if prompt is not None and (
             not prompt.strip() or "\0" in prompt or len(prompt.encode("utf-8")) > 20_000
         ):
@@ -1819,21 +1985,39 @@ class RuntimeSupervisor:
         if interactive:
             command.insert(4, "--tty")
         command.append("--interactive" if interactive else "--prompt-stdin")
+        if resume_session is not None:
+            command.extend(("--resume-session", resume_session))
+        if show_session_key:
+            command.append("--show-session-key")
+        if metrics_json:
+            command.append("--metrics-json")
         try:
-            run_options: dict[str, Any] = {
-                "env": self.env,
-                "stdout": None,
-                "stderr": None,
-                "timeout": CHAT_TIMEOUT_SECONDS,
-                "check": False,
-                "shell": False,
-            }
-            if interactive:
-                run_options["stdin"] = None
-            else:
-                run_options["input"] = prompt
-                run_options["text"] = True
-            return subprocess.run(command, **run_options).returncode
+            child = subprocess.Popen(
+                command,
+                env=self.env,
+                stdin=None if interactive else subprocess.PIPE,
+                stdout=None,
+                stderr=None,
+                shell=False,
+                text=False,
+            )
+            try:
+                if interactive:
+                    return child.wait(timeout=CHAT_TIMEOUT_SECONDS)
+                child.communicate(
+                    input=prompt.encode("utf-8") if prompt is not None else None,
+                    timeout=CHAT_TIMEOUT_SECONDS,
+                )
+                return child.wait(timeout=0)
+            except KeyboardInterrupt:
+                _reap_chat_process(child, graceful_signal=signal.SIGINT)
+                print("ZAUR chat cancelled.", file=sys.stderr, flush=True)
+                return 130
+            except subprocess.TimeoutExpired:
+                _reap_chat_process(child, graceful_signal=signal.SIGTERM)
+                raise RuntimeControlError(
+                    "ZAUR chat exceeded its 30-minute bound"
+                ) from None
         except subprocess.TimeoutExpired:
             raise RuntimeControlError(
                 "ZAUR chat exceeded its 30-minute bound"
@@ -1842,6 +2026,28 @@ class RuntimeSupervisor:
             raise RuntimeControlError(
                 "could not attach to the isolated ZAUR chat client"
             ) from None
+
+
+def _reap_chat_process(child: subprocess.Popen[bytes], *, graceful_signal: int) -> None:
+    """Stop and reap only the exact Docker exec child created for this chat."""
+    if child.poll() is not None:
+        return
+    try:
+        child.send_signal(graceful_signal)
+    except ProcessLookupError:
+        pass
+    try:
+        child.wait(timeout=5.0)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    child.terminate()
+    try:
+        child.wait(timeout=2.0)
+        return
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait(timeout=2.0)
 
 
 def default_state_dir() -> Path:
@@ -1862,6 +2068,9 @@ def execute(
     state_dir: Path | None = None,
     prompt: str | None = None,
     interactive: bool = False,
+    resume_session: str | None = None,
+    show_session_key: bool = False,
+    metrics_json: bool = False,
     follow: bool = False,
 ) -> str | int:
     """Stable entrypoint for ``scripts/macos/zaur``; accepts actions, never commands."""
@@ -1882,7 +2091,13 @@ def execute(
         "status": runtime.status,
         "health": runtime.health,
         "logs": lambda: runtime.logs(follow=follow),
-        "chat": lambda: runtime.chat(prompt, interactive=interactive),
+        "chat": lambda: runtime.chat(
+            prompt,
+            interactive=interactive,
+            resume_session=resume_session,
+            show_session_key=show_session_key,
+            metrics_json=metrics_json,
+        ),
     }
     selected = actions.get(action)
     if selected is None:
@@ -1914,6 +2129,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     chat_mode = parser.add_mutually_exclusive_group()
     chat_mode.add_argument("--prompt")
     chat_mode.add_argument("--interactive", action="store_true")
+    parser.add_argument("--resume-session")
+    parser.add_argument("--show-session-key", action="store_true")
+    parser.add_argument("--metrics-json", action="store_true")
     args = parser.parse_args(argv)
     try:
         result = execute(
@@ -1923,6 +2141,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             state_dir=args.state_dir,
             prompt=args.prompt,
             interactive=args.interactive,
+            resume_session=args.resume_session,
+            show_session_key=args.show_session_key,
+            metrics_json=args.metrics_json,
             follow=args.follow,
         )
         if isinstance(result, int):

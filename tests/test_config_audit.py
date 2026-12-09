@@ -49,11 +49,7 @@ class ConfigAuditTests(unittest.TestCase):
             original.replace(
                 "security_profile: locked-v1\n", "security_profile: off\n"
             ),
-            original.replace(
-                "zaur:\n  # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.\n"
-                "  security_profile: locked-v1\n\n",
-                "",
-            ),
+            original.replace("  security_profile: locked-v1\n", ""),
         ):
             with self.subTest(altered=altered_text[:80]):
                 with tempfile.TemporaryDirectory() as directory:

@@ -20,7 +20,13 @@ class RuntimeExecuteApiTests(unittest.TestCase):
                 ),
                 fake.chat.return_value,
             )
-        fake.chat.assert_called_once_with("Synthetic hello", interactive=False)
+        fake.chat.assert_called_once_with(
+            "Synthetic hello",
+            interactive=False,
+            resume_session=None,
+            show_session_key=False,
+            metrics_json=False,
+        )
 
     def test_execute_rejects_an_unrecognized_operation(self) -> None:
         with mock.patch.object(runtime, "RuntimeSupervisor"):

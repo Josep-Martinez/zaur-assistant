@@ -1,8 +1,28 @@
 # Pruebas, CI y estado de validación
 
-**Revisión:** 8 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada. No se conectaron cuentas ni se descargaron modelos.
+**Revisión:** 9 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. No se conectaron cuentas ni se descargaron modelos.
 
-## Revalidación actual — HEAD 62a2bcd
+## Validación más reciente — revisión del 9 de diciembre
+
+Identidad: rama `Fase_1C-Inferencia_local_real`, HEAD `a7f0b61d9b1cc254997de841caf14997448f92da`, tree de HEAD `3b4ba1ad7c46d246e2a891a775810cb9af31dda9`. La verificación de procedencia del snapshot actual cubrió 28.216 archivos rastreados de `engine/`, con SHA-256 `7f656be494e59db3a0e8ef7caa2d39054065e8d9e2c8b4524690786972f708d3`: 28.203 archivos upstream, 279 deltas locales (13 adiciones), 198 exclusiones deliberadas y 44 normalizaciones CRLF; cero diferencias inesperadas. El diff de implementación exacto se conserva en `vendor-current-snapshot.json`. Las evidencias de comandos están en `.zaur/dev-evidence/20261209T-final-validation-post-cap/`. Las tablas del 8 dic son históricas y no describen el árbol actual.
+
+| Comprobación | Resultado actual | Evidencia y límite |
+| --- | --- | --- |
+| Suite raíz ZAUR | **238/238**, exit 0 | `root-suite-final.log`; pruebas unitarias/sintéticas, sin modelo. |
+| Hermes bloque runtime/model context/output budget | **113/113**, exit 0; runner canónico, 5 archivos | `hermes-regressions-final.log`; subset afectado, no suite Hermes completa. |
+| Bridge local y buffer stream | **35/35**, exit 0 | `bridge-buffered-stream-tests.log`; incluye evento final sin conteo, exceso de output y withholding antes de publicar; solo transporte sintético. |
+| Generación de catálogo | **14/14**, exit 0 | `plugin-catalog-removal-tests.log`; no hace aparecer los manifests WhatsApp retirados. |
+| Inferencia real ZAUR→Ollama | español “Azul”, inglés “42”; salida de métricas reporta `provider=custom`, `fallback_model=null` | `chat-spanish-current.log`, `chat-english-current.log`; datos sintéticos, modelo local qwen3.5:4b. El contexto se recuperó después de `restart` en una misma sesión (`chat-context-*`). |
+| Modelo/contexto | digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, `nvfp4`, runner `mlx`, GPU, 4096 tokens efectivos | `/api/ps` y `ollama ps`; no se midió un contexto superior. |
+| Confinamiento Docker experimental | UID 10001, rootfs RO, red none, 4 GiB, 2 CPU, PID 128, caps ALL descartadas, `no-new-privileges`; cero puertos; solo volumen ZAUR | `runtime-inspect.txt`, `runtime-identity-probes.log`, `runtime-network-probes.log`, `runtime-rootfs-write-probe.log`. `/tmp` y `/run` son tmpfs acotados; no son rootfs. Egress a IP pública y gateway Docker recibió `connect_ex=101`; `/Users` y socket Docker ausentes. No valida Linux de producción ni otro dispositivo físico. |
+| Límites de salida y streaming | `num_predict` limitado a 768, se exige `eval_count` terminal dentro del techo y se almacena el stream hasta validarlo | No hay primer token enviado en vivo; el cliente recibe datos compatibles con SSE al terminar la generación. Las cifras de token son las reportadas por Ollama, no un tokenizer contado en el bridge. |
+| OSV Scanner 2.7.1 | **12 ocurrencias / 11 grupos únicos; 5 altos, 5 moderados, 1 bajo; exit 1** | `.zaur/dev-evidence/20261209T-final-validation-post-cap/osv-after-sbom.json`. Diez grupos apuntan al placeholder `hermes-agent@0.0.0`; el advisory minimatch de terceros es uno solo y se repite en lock y SBOM (`11.0.9`). Los dos grupos moderados del SPDX obsoleto desaparecen tras regenerarlo. |
+| Lint y policy | Ruff engine/scripts/tests, format, `ty`, policy/config audit, secrets, ShellCheck 0.9.0, actionlint 1.7.12 y `git diff --check` pasan | Salida reproducida en `.zaur/dev-evidence/20261209T-final-validation-post-cap/shellcheck-actionlint.log`; ShellCheck corre en Ubuntu 24.04 amd64 aislado y actionlint se verifica con el SHA fijado en el workflow. |
+| CI hosted | Última ejecución consultada: `48131939372`, HEAD `62a2bcd`, failure | `remote-ci-48131939372.log`. Es anterior al árbol actual; no se ha hecho push, por lo que su resultado no valida los arreglos locales ni este snapshot. |
+
+La respuesta streamed se retiene hasta verificar su evento terminal y el contador de salida, así que las pruebas confirman finalización/sintaxis del transporte pero no streaming de baja latencia. No se implementó memoria semántica ni llamada de herramienta autorizada: el runtime mantiene 0 schemas; tampoco hay esquema JSON server-side verificado. La conversación de reanudación demuestra historial/contexto de sesión, no memoria de largo plazo. Ollama, ZAUR, Docker y los procesos de desarrollo se cerrarán y comprobarán al final; el estado final se anotará en una evidencia de cierre.
+
+## Evidencia anterior — HEAD 62a2bcd (8 de diciembre)
 
 Identidad al inicio: rama `Fase_1C-Inferencia_local_real`, HEAD `62a2bcd68f37a8b55aa488c05b83720769e3a263`, tree `985b50861cedc0d9602c6e6c9b0a87e9276ef693`, checkout limpio y sincronizado con `origin`. Las evidencias nuevas incluyen el diff local capturado por `capture_dev_evidence.py`; después del inicio no se alteraron dependencias ni el motor. La evidencia del bloque anterior con HEAD `0caba1c` se reconcilia: su `working-diff.patch` SHA-256 `a42bddb0bfe38eb717ed074630455c3895a228cb5c59fc2cb27573b636e491ba` coincide con `git diff --binary 0caba1c..62a2bcd`; no significa que la inferencia Docker haya funcionado.
 

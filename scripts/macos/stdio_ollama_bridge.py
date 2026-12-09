@@ -38,7 +38,8 @@ from typing import IO, Any, Mapping, cast
 PROTOCOL_VERSION = 1
 UPSTREAM_HOST = "127.0.0.1"
 UPSTREAM_PORT = 11434
-UPSTREAM_PATH = "/v1/chat/completions"
+UPSTREAM_PATH = "/api/chat"
+UPSTREAM_STREAM_CONTENT_TYPE = "application/x-ndjson"
 BRIDGE_HOST = "127.0.0.1"
 BRIDGE_PORT = 11435
 BRIDGE_PATH = "/v1/chat/completions"
@@ -47,9 +48,11 @@ CONTAINER_BRIDGE_PATH = "/opt/zaur/scripts/macos/stdio_ollama_bridge.py"
 MAX_BODY_BYTES = 2 * 1024 * 1024
 MAX_FRAME_BYTES = MAX_BODY_BYTES + 64 * 1024
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+MAX_NDJSON_LINE_BYTES = 64 * 1024
 FRAME_CHUNK_BYTES = 24 * 1024
 HTTP_TIMEOUT_SECONDS = 180.0
 HEALTH_TIMEOUT_SECONDS = 4.0
+MAX_MODEL_OUTPUT_TOKENS = 768
 HANDSHAKE_TIMEOUT_SECONDS = 10.0
 PARTIAL_FRAME_TIMEOUT_SECONDS = 30.0
 MAX_MESSAGES = 64
@@ -182,9 +185,18 @@ def configured_context(env: Mapping[str, str] | None = None) -> int:
     """Read and validate the fixed context size injected by ZAUR's trusted runtime."""
     source = os.environ if env is None else env
     raw = source.get("ZAUR_MODEL_CONTEXT", "")
-    if raw != "65536":
+    if raw != "4096":
         raise ProtocolError("ZAUR_MODEL_CONTEXT is missing or invalid")
-    return 65536
+    return 4096
+
+
+def configured_max_output_tokens(env: Mapping[str, str] | None = None) -> int:
+    """Read the fixed, bounded output budget injected by ZAUR's trusted runtime."""
+    source = os.environ if env is None else env
+    raw = source.get("ZAUR_MODEL_MAX_OUTPUT_TOKENS", "")
+    if raw != str(MAX_MODEL_OUTPUT_TOKENS):
+        raise ProtocolError("ZAUR_MODEL_MAX_OUTPUT_TOKENS is missing or invalid")
+    return MAX_MODEL_OUTPUT_TOKENS
 
 
 def _read_exact(
@@ -374,7 +386,7 @@ def validate_chat_body(
             raise ProtocolError("only the configured Ollama context is allowed")
     if "max_tokens" in payload:
         value = payload["max_tokens"]
-        if type(value) is not int or not 1 <= value <= 8192:
+        if type(value) is not int or not 1 <= value <= configured_max_output_tokens():
             raise ProtocolError("max_tokens outside allowed range")
     _expect_number(payload, "temperature", 0.0, 2.0)
     _expect_number(payload, "top_p", 0.0, 1.0)
@@ -402,6 +414,230 @@ def validate_chat_body(
     if "reasoning_effort" in payload and payload["reasoning_effort"] != "none":
         raise ProtocolError("reasoning_effort must be none")
     return payload
+
+
+def ollama_native_chat_body(
+    body: bytes | str, *, model_name: str | None = None
+) -> tuple[bytes, dict[str, Any]]:
+    """Translate the narrow OpenAI chat envelope into fixed Ollama-native fields."""
+    payload = validate_chat_body(body, model_name=model_name)
+    options: dict[str, Any] = {
+        "num_ctx": configured_context(),
+        "num_predict": payload.get("max_tokens", configured_max_output_tokens()),
+    }
+    for key in (
+        "temperature",
+        "top_p",
+        "stop",
+        "presence_penalty",
+        "frequency_penalty",
+        "seed",
+    ):
+        if key in payload:
+            options[key] = payload[key]
+    if isinstance(options.get("stop"), str):
+        options["stop"] = [options["stop"]]
+    native: dict[str, Any] = {
+        "model": payload["model"],
+        "messages": payload["messages"],
+        "stream": payload.get("stream", False),
+        "think": False,
+        "options": options,
+    }
+    if "response_format" in payload:
+        native["format"] = "json"
+    return (
+        json.dumps(native, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
+        payload,
+    )
+
+
+_OLLAMA_CHAT_EVENT_FIELDS = {
+    "model",
+    "created_at",
+    "message",
+    "done",
+    "done_reason",
+    "total_duration",
+    "load_duration",
+    "prompt_eval_count",
+    "prompt_eval_cached_count",
+    "prompt_eval_duration",
+    "eval_count",
+    "eval_duration",
+}
+_OLLAMA_CHAT_MESSAGE_FIELDS = {"role", "content", "thinking"}
+_OLLAMA_CHAT_METRIC_FIELDS = {
+    "total_duration",
+    "load_duration",
+    "prompt_eval_count",
+    "prompt_eval_cached_count",
+    "prompt_eval_duration",
+    "eval_count",
+    "eval_duration",
+}
+
+
+def validate_ollama_chat_event(
+    event: Mapping[str, Any],
+    *,
+    model_name: str,
+    max_output_tokens: int | None = None,
+) -> dict[str, Any]:
+    """Validate one native Ollama chat response object without retaining its text."""
+    if set(event) - _OLLAMA_CHAT_EVENT_FIELDS:
+        raise ProtocolError("native Ollama response has unexpected fields")
+    if event.get("model") != model_name:
+        raise ProtocolError("native Ollama response used an unexpected model")
+    if not isinstance(event.get("created_at"), str):
+        raise ProtocolError("native Ollama response timestamp is invalid")
+    message = event.get("message")
+    if (
+        not isinstance(message, dict)
+        or set(message) - _OLLAMA_CHAT_MESSAGE_FIELDS
+        or message.get("role") != "assistant"
+        or not isinstance(message.get("content"), str)
+        or ("thinking" in message and message.get("thinking") != "")
+    ):
+        raise ProtocolError("native Ollama assistant message is invalid")
+    if type(event.get("done")) is not bool:
+        raise ProtocolError("native Ollama completion flag is invalid")
+    if "done_reason" in event and event["done_reason"] not in {"stop", "length"}:
+        raise ProtocolError("native Ollama completion reason is invalid")
+    for key in _OLLAMA_CHAT_METRIC_FIELDS & event.keys():
+        if type(event[key]) is not int or event[key] < 0:
+            raise ProtocolError("native Ollama usage metric is invalid")
+    if event["done"]:
+        if "eval_count" not in event:
+            raise ProtocolError("native Ollama completion usage is missing")
+        prompt_eval_count = event.get("prompt_eval_count", 0)
+        cached = event.get("prompt_eval_cached_count", 0)
+        if cached > prompt_eval_count:
+            raise ProtocolError("native Ollama cached usage is invalid")
+        output_limit = (
+            configured_max_output_tokens()
+            if max_output_tokens is None
+            else max_output_tokens
+        )
+        if event.get("eval_count", 0) > output_limit:
+            raise ProtocolError("native Ollama output exceeded the configured limit")
+    elif "done_reason" in event or _OLLAMA_CHAT_METRIC_FIELDS.intersection(event):
+        raise ProtocolError("native Ollama emitted final metadata before completion")
+    return dict(event)
+
+
+def parse_ollama_chat_event(
+    raw: bytes, *, model_name: str, max_output_tokens: int | None = None
+) -> dict[str, Any]:
+    """Decode one bounded native Ollama JSON object with duplicate-key rejection."""
+    if not raw or len(raw) > MAX_NDJSON_LINE_BYTES:
+        raise ProtocolError("native Ollama event size is outside limits")
+    try:
+        value = json.loads(
+            raw.decode("utf-8"),
+            parse_constant=_reject_json_constant,
+            object_pairs_hook=_unique_object,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ProtocolError):
+        raise ProtocolError("native Ollama event is invalid JSON") from None
+    if not isinstance(value, dict):
+        raise ProtocolError("native Ollama event is not an object")
+    return validate_ollama_chat_event(
+        value, model_name=model_name, max_output_tokens=max_output_tokens
+    )
+
+
+def _ollama_usage(event: Mapping[str, Any]) -> dict[str, int]:
+    prompt_tokens = event.get("prompt_eval_count", 0)
+    completion_tokens = event.get("eval_count", 0)
+    return {
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": prompt_tokens + completion_tokens,
+    }
+
+
+def ollama_chat_event_to_sse(
+    event: Mapping[str, Any],
+    *,
+    request_id: str,
+    model_name: str,
+    created: int,
+    include_usage: bool,
+) -> list[bytes]:
+    """Convert one validated Ollama NDJSON object to bounded OpenAI SSE events."""
+    message = event["message"]
+    output: list[bytes] = []
+
+    def emit(payload: Mapping[str, Any]) -> None:
+        encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(
+            "utf-8"
+        )
+        output.append(b"data: " + encoded + b"\n\n")
+
+    base = {
+        "id": f"chatcmpl-{request_id}",
+        "object": "chat.completion.chunk",
+        "created": created,
+        "model": model_name,
+    }
+    content = message["content"]
+    if content:
+        emit(
+            {
+                **base,
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {"content": content},
+                        "finish_reason": None,
+                    }
+                ],
+            }
+        )
+    if event["done"]:
+        emit(
+            {
+                **base,
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {},
+                        "finish_reason": event.get("done_reason", "stop"),
+                    }
+                ],
+            }
+        )
+        if include_usage:
+            emit({**base, "choices": [], "usage": _ollama_usage(event)})
+        output.append(b"data: [DONE]\n\n")
+    return output
+
+
+def ollama_chat_event_to_openai_response(
+    event: Mapping[str, Any], *, request_id: str, model_name: str, created: int
+) -> bytes:
+    """Convert one validated native final object into OpenAI chat JSON."""
+    payload = {
+        "id": f"chatcmpl-{request_id}",
+        "object": "chat.completion",
+        "created": created,
+        "model": model_name,
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": event["message"]["content"],
+                },
+                "finish_reason": event.get("done_reason", "stop"),
+            }
+        ],
+        "usage": _ollama_usage(event),
+    }
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
 
 
 def validate_request_frame(
@@ -505,105 +741,6 @@ def validate_nonstream_response(body: bytes, *, model_name: str) -> None:
             raise ProtocolError("upstream tool-call completion is not allowed")
         if not isinstance(message.get("content"), str):
             raise ProtocolError("upstream assistant content is invalid")
-
-
-class SSEValidator:
-    """Incremental validator for OpenAI-compatible streaming response events."""
-
-    def __init__(self, *, model_name: str) -> None:
-        self.model_name = model_name
-        self.pending = bytearray()
-        self.saw_done = False
-        self.total_bytes = 0
-
-    def feed(self, chunk: bytes) -> list[bytes]:
-        self.total_bytes += len(chunk)
-        if self.total_bytes > MAX_RESPONSE_BYTES:
-            raise ProtocolError("upstream stream exceeds limit")
-        self.pending.extend(chunk)
-        accepted: list[bytes] = []
-        while True:
-            lf_end = self.pending.find(b"\n\n")
-            crlf_end = self.pending.find(b"\r\n\r\n")
-            candidates = [(lf_end, 2), (crlf_end, 4)]
-            candidates = [(index, width) for index, width in candidates if index >= 0]
-            if not candidates:
-                if len(self.pending) > 64 * 1024:
-                    raise ProtocolError("upstream SSE event exceeds limit")
-                break
-            index, width = min(candidates)
-            event = bytes(self.pending[: index + width])
-            del self.pending[: index + width]
-            if self._validate_event(event):
-                accepted.append(event)
-        return accepted
-
-    def finish(self) -> None:
-        if self.pending.strip():
-            raise ProtocolError("upstream ended inside an SSE event")
-        if not self.saw_done:
-            raise ProtocolError("upstream SSE response was incomplete")
-
-    def _validate_event(self, event: bytes) -> bool:
-        if self.saw_done and event.strip():
-            raise ProtocolError("upstream sent data after SSE completion")
-        try:
-            decoded = event.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ProtocolError("upstream SSE event is not UTF-8") from None
-        data_lines = [
-            line[5:].lstrip(" ")
-            for line in decoded.replace("\r\n", "\n").splitlines()
-            if line.startswith("data:")
-        ]
-        if not data_lines:
-            return True
-        data = "\n".join(data_lines)
-        if data == "[DONE]":
-            self.saw_done = True
-            return True
-        try:
-            payload = json.loads(
-                data,
-                parse_constant=_reject_json_constant,
-                object_pairs_hook=_unique_object,
-            )
-        except (json.JSONDecodeError, ProtocolError):
-            raise ProtocolError("upstream SSE data is invalid JSON") from None
-        if not isinstance(payload, dict):
-            raise ProtocolError("upstream SSE data must be an object")
-        model = payload.get("model")
-        if not isinstance(model, str) or model != self.model_name:
-            raise ProtocolError("upstream stream used an unexpected model")
-        choices = payload.get("choices")
-        if not isinstance(choices, list):
-            raise ProtocolError("upstream stream has no choices")
-        if not choices:
-            usage = payload.get("usage")
-            if (
-                not isinstance(usage, dict)
-                or set(usage) != {"prompt_tokens", "completion_tokens", "total_tokens"}
-                or any(type(usage[key]) is not int or usage[key] < 0 for key in usage)
-                or usage["total_tokens"]
-                != usage["prompt_tokens"] + usage["completion_tokens"]
-            ):
-                raise ProtocolError("upstream usage chunk is invalid")
-            return True
-        for choice in choices:
-            if (
-                not isinstance(choice, dict)
-                or type(choice.get("index")) is not int
-                or not isinstance(choice.get("delta"), dict)
-            ):
-                raise ProtocolError("upstream stream choice is invalid")
-            delta = choice["delta"]
-            if "tool_calls" in delta or "function_call" in delta:
-                raise ProtocolError("upstream tool calls are not allowed")
-            if choice.get("finish_reason") == "tool_calls":
-                raise ProtocolError("upstream tool-call completion is not allowed")
-            if "content" in delta and not isinstance(delta["content"], str):
-                raise ProtocolError("upstream stream content is invalid")
-        return True
 
 
 def _fixed_docker_argv(container_id: str) -> list[str]:
@@ -808,16 +945,28 @@ class HostBroker:
 
     def _proxy_request(self, request_id: str, body: bytes, job: _Inflight) -> None:
         total = 0
+        forwarded_total = 0
         deadline = time.monotonic() + HTTP_TIMEOUT_SECONDS
         response_started = False
         try:
+            native_body, input_payload = ollama_native_chat_body(
+                body, model_name=self.model_name
+            )
+            expected_stream = bool(input_payload.get("stream", False))
+            include_usage = bool(
+                (input_payload.get("stream_options") or {}).get("include_usage")
+            )
+            client_type = "text/event-stream" if expected_stream else "application/json"
+            upstream_type = (
+                UPSTREAM_STREAM_CONTENT_TYPE if expected_stream else "application/json"
+            )
             _apply_request_deadline(job.connection, deadline)
             job.connection.request(
                 "POST",
                 UPSTREAM_PATH,
-                body=body,
+                body=native_body,
                 headers={
-                    "Accept": "application/json, text/event-stream",
+                    "Accept": "application/json, application/x-ndjson",
                     "Content-Type": "application/json",
                     "Connection": "close",
                     "User-Agent": "zaur-local-stdio-relay/1",
@@ -825,18 +974,10 @@ class HostBroker:
             )
             _apply_request_deadline(job.connection, deadline)
             response = job.connection.getresponse()
-            expected_stream = bool(
-                validate_chat_body(body, model_name=self.model_name).get(
-                    "stream", False
-                )
-            )
             content_type = (
                 response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
             )
-            expected_type = (
-                "text/event-stream" if expected_stream else "application/json"
-            )
-            if response.status != 200 or content_type != expected_type:
+            if response.status != 200 or content_type != upstream_type:
                 status = 503 if response.status == 404 else 502
                 message = (
                     "local model unavailable"
@@ -845,17 +986,11 @@ class HostBroker:
                 )
                 self._send_error(request_id, status, message)
                 return
-            self._send(
-                {
-                    "type": "response_start",
-                    "id": request_id,
-                    "status": 200,
-                    "content_type": expected_type,
-                }
-            )
-            response_started = True
             if expected_stream:
-                validator = SSEValidator(model_name=self.model_name)
+                pending = bytearray()
+                buffered_stream = bytearray()
+                saw_done = False
+                created = int(time.time())
                 while True:
                     if job.cancelled.is_set():
                         return
@@ -866,15 +1001,58 @@ class HostBroker:
                     total += len(chunk)
                     if total > MAX_RESPONSE_BYTES:
                         raise ProtocolError("inference response exceeds limit")
-                    for event in validator.feed(chunk):
-                        self._send(
-                            {
-                                "type": "response_chunk",
-                                "id": request_id,
-                                "data": base64.b64encode(event).decode("ascii"),
-                            }
+                    pending.extend(chunk)
+                    while True:
+                        line_end = pending.find(b"\n")
+                        if line_end < 0:
+                            if len(pending) > MAX_NDJSON_LINE_BYTES:
+                                raise ProtocolError("native Ollama event exceeds limit")
+                            break
+                        line = bytes(pending[:line_end]).rstrip(b"\r")
+                        del pending[: line_end + 1]
+                        if not line.strip():
+                            continue
+                        if saw_done:
+                            raise ProtocolError(
+                                "native Ollama sent data after completion"
+                            )
+                        event = parse_ollama_chat_event(
+                            line, model_name=self.model_name
                         )
-                validator.finish()
+                        for output_event in ollama_chat_event_to_sse(
+                            event,
+                            request_id=request_id,
+                            model_name=self.model_name,
+                            created=created,
+                            include_usage=include_usage,
+                        ):
+                            buffered_stream.extend(output_event)
+                            if len(buffered_stream) > MAX_RESPONSE_BYTES:
+                                raise ProtocolError("inference response exceeds limit")
+                        saw_done = event["done"]
+                if pending.strip() or not saw_done:
+                    raise ProtocolError("native Ollama stream was incomplete")
+                self._send(
+                    {
+                        "type": "response_start",
+                        "id": request_id,
+                        "status": 200,
+                        "content_type": client_type,
+                    }
+                )
+                response_started = True
+                for offset in range(0, len(buffered_stream), FRAME_CHUNK_BYTES):
+                    output_chunk = buffered_stream[offset : offset + FRAME_CHUNK_BYTES]
+                    forwarded_total += len(output_chunk)
+                    if forwarded_total > MAX_RESPONSE_BYTES:
+                        raise ProtocolError("inference response exceeds limit")
+                    self._send(
+                        {
+                            "type": "response_chunk",
+                            "id": request_id,
+                            "data": base64.b64encode(output_chunk).decode("ascii"),
+                        }
+                    )
             else:
                 chunks: list[bytes] = []
                 while True:
@@ -888,16 +1066,50 @@ class HostBroker:
                     if total > MAX_RESPONSE_BYTES:
                         raise ProtocolError("inference response exceeds limit")
                     chunks.append(chunk)
-                response_body = b"".join(chunks)
+                raw_response = b"".join(chunks)
+                try:
+                    native_response = json.loads(
+                        raw_response.decode("utf-8"),
+                        parse_constant=_reject_json_constant,
+                        object_pairs_hook=_unique_object,
+                    )
+                except (UnicodeDecodeError, json.JSONDecodeError, ProtocolError):
+                    raise ProtocolError(
+                        "native Ollama response is invalid JSON"
+                    ) from None
+                if not isinstance(native_response, dict):
+                    raise ProtocolError("native Ollama response is not an object")
+                event = validate_ollama_chat_event(
+                    native_response, model_name=self.model_name
+                )
+                if not event["done"]:
+                    raise ProtocolError("native Ollama response is incomplete")
+                response_body = ollama_chat_event_to_openai_response(
+                    event,
+                    request_id=request_id,
+                    model_name=self.model_name,
+                    created=int(time.time()),
+                )
                 validate_nonstream_response(response_body, model_name=self.model_name)
+                self._send(
+                    {
+                        "type": "response_start",
+                        "id": request_id,
+                        "status": 200,
+                        "content_type": client_type,
+                    }
+                )
+                response_started = True
                 for offset in range(0, len(response_body), FRAME_CHUNK_BYTES):
+                    output_chunk = response_body[offset : offset + FRAME_CHUNK_BYTES]
+                    forwarded_total += len(output_chunk)
+                    if forwarded_total > MAX_RESPONSE_BYTES:
+                        raise ProtocolError("inference response exceeds limit")
                     self._send(
                         {
                             "type": "response_chunk",
                             "id": request_id,
-                            "data": base64.b64encode(
-                                response_body[offset : offset + FRAME_CHUNK_BYTES]
-                            ).decode("ascii"),
+                            "data": base64.b64encode(output_chunk).decode("ascii"),
                         }
                     )
             self._send({"type": "response_end", "id": request_id})

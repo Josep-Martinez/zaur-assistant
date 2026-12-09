@@ -39,6 +39,7 @@ def audit_config(path: Path) -> list[str]:
     errors: list[str] = []
     for required in (
         "security_profile: locked-v1",
+        'max_output_tokens: "${ZAUR_MODEL_MAX_OUTPUT_TOKENS}"',
         "provider: custom",
         'default: "${ZAUR_MODEL_NAME}"',
         'base_url: "${ZAUR_LLM_BASE_URL}"',
@@ -53,10 +54,7 @@ def audit_config(path: Path) -> list[str]:
             errors.append(f"required config entry is missing: {required}")
 
     if (
-        re.search(
-            r"(?ms)^zaur:\n(?:  #[^\n]*\n)*  security_profile: locked-v1\s*$",
-            text,
-        )
+        re.search(r"(?m)^zaur:\n(?:  #[^\n]*\n)*  security_profile: locked-v1$", text)
         is None
     ):
         errors.append("ZAUR security profile must be locked-v1")

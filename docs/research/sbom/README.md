@@ -1,6 +1,10 @@
 # Inventarios SPDX de los locks de Hermes
 
-## Estado vigente — 8 de diciembre de 2026
+## Estado vigente — 9 de diciembre de 2026
+
+El rescan OSV-Scanner 2.7.1 sobre el lock y SBOM actuales terminó con exit 1: 12 ocurrencias en los archivos y 11 grupos únicos por paquete/versión/advisory, con 5 altos, 5 moderados y 1 bajo. Diez grupos corresponden al placeholder del root editable `hermes-agent@0.0.0` en `engine/uv.lock` y requieren evaluar el código fijado por separado; el único advisory de terceros es `minimatch@11.0.9` (GHSA-3924-r96c-gp9w/CVE-2026-141514), duplicado en lock y SBOM, con 11.0.10 indicada como versión corregida pero bajo cuarentena. El SBOM anterior contenía `minimatch@10.2.6` y dos grupos moderados que no pertenecían al lock; al regenerarlo desde `pnpm-lock.yaml`, esos grupos desaparecieron. Evidencia completa en `.zaur/dev-evidence/20261209T-final-validation-post-cap/osv-after-sbom.json`. No se desactivó ni excluyó el escaneo.
+
+**SBOM PNPM vigente:** SPDX 2.3 con 938 paquetes, regenerado por `pnpm sbom --lockfile-only --sbom-format spdx --sbom-type application` (pnpm 12.15.0); SBOM SHA-256 `c1e483c18fe1df0287e88c8f22a0a35a0dd78b8769140e66b9782e55b97fd956`, lock SHA-256 `68c7ad7d26180013df4d5b3136b27b45e88e2e1446b9dcd0e9be6905fce71edd`. Evidencia y versión de herramienta en `.zaur/dev-evidence/20261209T-final-validation-post-cap/pnpm-sbom-generation.json`. El inventario corresponde al lock resuelto, no a paquetes instalados o al runtime distribuido. Ninguno de los SBOM de lock actuales representa el entorno instalado de esta ejecución.
 
 Los cuatro SPDX de locks conservados inventarían dependencias declaradas o resueltas, no paquetes necesariamente instalados o distribuidos. El Nix Desktop/node-gyp SBOM se retiró al retirar ese output. Los locks/SBOM de Baileys y el adaptador WhatsApp Cloud se retiraron con sus implementaciones; los snapshots históricos citados más abajo no forman parte del inventario de componentes vigentes.
 
@@ -29,7 +33,7 @@ Generados el 6 y 7 de diciembre de 2026 a partir de los locks conservados en `en
 | --- | --- | ---: | --- |
 | `engine-uv.lock.spdx.json` | `engine/uv.lock` | 339 | Cierre Python completo del motor, incluidos extras y variantes de plataforma |
 | `pm-uv.lock.spdx.json` | `engine/pm/uv.lock` | 6 | Cierre Python del gestor de paquetes incluido |
-| `hermes-pnpm-workspace.spdx.json` | `engine/pnpm-lock.yaml` | 1.212 | Dependencias del workspace PNPM |
+| `hermes-pnpm-workspace.spdx.json` | `engine/pnpm-lock.yaml` | 938 | Dependencias resueltas del workspace PNPM; regenerado el 9 dic 2026 |
 | `hermes-website-npm.spdx.json` | `engine/website/package-lock.json` | 1.273 | Dependencias del sitio web upstream |
 
 Fingerprints vigentes de entrada y salida (SHA-256); verificar ambos lados antes de afirmar que un SBOM corresponde a un lock:
@@ -38,14 +42,14 @@ Fingerprints vigentes de entrada y salida (SHA-256); verificar ambos lados antes
 | --- | --- | --- |
 | `engine-uv.lock.spdx.json` | `100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457` | `978bff32ae2241208c0d89624a35b9832c18d7592d7258768226262ed69d45f6` |
 | `pm-uv.lock.spdx.json` | `7cd886aebd40548efa8285f88e97394b74afca9df94cda6f12513219c8d6d03c` | `a18b458736a123a6b1fb6c78d7d05c06cd20664b9e66aec22ebdcf4f09319a75` |
-| `hermes-pnpm-workspace.spdx.json` | `5c59a71ec7b5f2f298d51d6bd63a48c6ec63b54362d7aa46b939828102035081` | `fd76166776992f6480f766fb42b39cd808c841ee3d10012e6426e4bbeada259a` |
+| `hermes-pnpm-workspace.spdx.json` | `68c7ad7d26180013df4d5b3136b27b45e88e2e1446b9dcd0e9be6905fce71edd` | `c1e483c18fe1df0288e87c8f22a0a35a0dd78b8769140e66b9782e55b97fd956` |
 | `hermes-website-npm.spdx.json` | `43242b41c5325592623f3ef25b57b8b7d32b469996039d12e793cfccb27c866d` | `01843b689a64a29f78dac3c23195381e65b99f0bf39c684f6212b63840f7194e` |
 
 Estos cuatro SBOM de locks se inventarían por separado porque describen proyectos y entornos distintos; los recuentos se solapan y no se deben sumar como si fueran paquetes únicos del runtime ZAUR. El escaneo actual enumera 886 declaraciones `UNKNOWN`, muchas repetidas entre lock y SBOM, según la evidencia vigente al inicio de este archivo. Los locks Python y PNPM no guardan licencias por paquete y dejan entradas como `NOASSERTION`; la clasificación de licencia es incompleta, no una conclusión automática de incompatibilidad. El código y las dependencias del bridge Baileys se retiraron del árbol fuente; su SBOM no forma parte del inventario vigente.
 
 Estos documentos son inventarios de dependencias resueltas en archivos fuente, no el SBOM de una instalación concreta de Hermes ni de una distribución ZAUR. `uv.lock` incluye extras y wheels mutuamente excluyentes por plataforma; el lock PNPM cubre aplicaciones upstream que ZAUR no construye. Los locks no contienen licencias suficientes para cerrar la revisión legal. Tampoco inventarían por contenido todos los archivos no asociados a package managers, fuentes tipográficas, imágenes, marcas, datasets, paquetes del sistema operativo o artefactos obtenidos por el instalador.
 
-`engine-uv.lock.spdx.json` y `pm-uv.lock.spdx.json` se regeneran con `python3 scripts/generate_python_lock_sbom.py`. El workspace PNPM se generó con `pnpm 12.15.0 sbom --lockfile-only --sbom-format spdx`; los inventarios npm se generaron con `npm 11.20.0 sbom --package-lock-only --sbom-format spdx` desde sus directorios de proyecto. El bridge WhatsApp Baileys y su `package-lock.json` se eliminaron del árbol; por tanto, su SBOM anterior es solo histórico y no se conserva como inventario activo. Todos los SBOM de lock conservados usan formato SPDX 2.3. El registro Python se creó con la biblioteca estándar y deja las licencias como `NOASSERTION`; no equivale a una clasificación jurídica.
+`engine-uv.lock.spdx.json` y `pm-uv.lock.spdx.json` se regeneran con `python3 scripts/generate_python_lock_sbom.py`. El workspace PNPM se generó con el pnpm fijado `12.15.0 sbom --lockfile-only --sbom-format spdx --sbom-type application`; los inventarios npm se generaron con `npm 11.20.0 sbom --package-lock-only --sbom-format spdx` desde sus directorios de proyecto. El bridge WhatsApp Baileys y su `package-lock.json` se eliminaron del árbol; por tanto, su SBOM anterior es solo histórico y no se conserva como inventario activo. Todos los SBOM de lock conservados usan formato SPDX 2.3. El registro Python se creó con la biblioteca estándar y deja las licencias como `NOASSERTION`; no equivale a una clasificación jurídica.
 
 El SBOM Nix/node-gyp correspondía al output Hermes Desktop/Electron y compilación de `node-pty`. Se retiraron el output Desktop, su derivación y lock y el SBOM; NixOS/Home Manager, el servicio y el output Webapp permanecen. La retirada hizo obsoletas las métricas previas a la poda; el scan post-poda vigente se resume al inicio de este documento y está en la evidencia persistente indicada allí.
 

@@ -20,6 +20,9 @@ Usage: ./zaur macos install|start|stop|restart|status|logs|ollama-check|health|c
 start and restart use the experimental, network-disabled Docker runtime. Docker
 must be a local Docker Desktop context; the Engine has no host mounts or network.
 Use `chat --prompt TEXT` or `chat --interactive` for a confined local session.
+Add `--show-session-key` to retain a synthetic session across runtime restarts,
+then pass it to a later prompt with `--resume-session SESSION_ID`. Add
+`--metrics-json` to report sanitized per-turn timing and token counters.
 Logs expose only the ZAUR Hermes gateway log.
 The upstream Webapp is withheld because it exposes terminal and host files.
 HELP
@@ -70,17 +73,64 @@ case "${1:-}" in
         run_isolated_runtime health
         ;;
     chat)
-        case "${2:-}" in
+        shift
+        case "${1:-}" in
             --prompt)
-                [[ $# -eq 3 ]] || { printf 'Usage: ./zaur macos chat --prompt TEXT\n' >&2; exit 2; }
-                run_isolated_runtime chat --prompt "$3"
+                [[ $# -ge 2 ]] || { printf 'Usage: ./zaur macos chat --prompt TEXT [--resume-session SESSION_ID] [--show-session-key]\n' >&2; exit 2; }
+                prompt="$2"
+                shift 2
+                runtime_chat_args=(--prompt "$prompt")
+                while (($#)); do
+                    case "$1" in
+                        --resume-session)
+                            [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._:-]+$ && ${#2} -le 256 ]] || {
+                                printf 'Invalid or missing session identifier.\n' >&2
+                                exit 2
+                            }
+                            runtime_chat_args+=(--resume-session "$2")
+                            shift 2
+                            ;;
+                        --show-session-key)
+                            runtime_chat_args+=(--show-session-key)
+                            shift
+                            ;;
+                        --metrics-json)
+                            runtime_chat_args+=(--metrics-json)
+                            shift
+                            ;;
+                        *) printf 'Unsupported chat option: %s\n' "$1" >&2; exit 2 ;;
+                    esac
+                done
+                run_isolated_runtime chat "${runtime_chat_args[@]}"
                 ;;
             --interactive)
-                [[ $# -eq 2 ]] || { printf 'Usage: ./zaur macos chat --interactive\n' >&2; exit 2; }
-                run_isolated_runtime chat --interactive
+                shift
+                runtime_chat_args=(--interactive)
+                while (($#)); do
+                    case "$1" in
+                        --resume-session)
+                            [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._:-]+$ && ${#2} -le 256 ]] || {
+                                printf 'Invalid or missing session identifier.\n' >&2
+                                exit 2
+                            }
+                            runtime_chat_args+=(--resume-session "$2")
+                            shift 2
+                            ;;
+                        --show-session-key)
+                            runtime_chat_args+=(--show-session-key)
+                            shift
+                            ;;
+                        --metrics-json)
+                            runtime_chat_args+=(--metrics-json)
+                            shift
+                            ;;
+                        *) printf 'Unsupported chat option: %s\n' "$1" >&2; exit 2 ;;
+                    esac
+                done
+                run_isolated_runtime chat "${runtime_chat_args[@]}"
                 ;;
             *)
-                printf 'Usage: ./zaur macos chat --prompt TEXT | --interactive\n' >&2
+                printf 'Usage: ./zaur macos chat --prompt TEXT [OPTIONS] | --interactive [OPTIONS]\n' >&2
                 exit 2
                 ;;
         esac

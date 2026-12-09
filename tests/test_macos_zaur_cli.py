@@ -308,6 +308,35 @@ class MacosCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_runtime_dispatch("chat", "--interactive")
 
+    def test_chat_supports_resuming_a_session_and_printing_its_key(self) -> None:
+        self.install_fake_python3()
+        result = self.run_cli(
+            "chat",
+            "--prompt",
+            "synthetic",
+            "--resume-session",
+            "session:synthetic_1",
+            "--show-session-key",
+            "--metrics-json",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_runtime_dispatch(
+            "chat",
+            "--prompt",
+            "synthetic",
+            "--resume-session",
+            "session:synthetic_1",
+            "--show-session-key",
+            "--metrics-json",
+        )
+
+    def test_chat_rejects_malformed_session_identifiers(self) -> None:
+        result = self.run_cli(
+            "chat", "--prompt", "synthetic", "--resume-session", "../../etc/passwd"
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Invalid or missing session identifier", result.stderr)
+
     def test_ollama_check_dispatches_read_only_checker(self) -> None:
         fake_python = self.root / "python3"
         fake_python.write_text(

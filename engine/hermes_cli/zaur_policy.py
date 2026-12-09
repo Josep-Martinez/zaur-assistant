@@ -7,6 +7,7 @@ this module is cheap; the configuration loader is imported only when a policy ch
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Mapping
 from ipaddress import ip_address
@@ -140,13 +141,19 @@ def _read_config(
     config: dict[str, Any] | None,
 ) -> tuple[Mapping[str, Any] | None, bool]:
     """Return ``(config, failed)``; import/load lazily so plain Hermes does not pay for this module."""
+    from hermes_cli.config_read_errors import FailedConfigRead
+
     if config is not None:
+        if isinstance(config, FailedConfigRead):
+            return None, True
         return (config, False) if isinstance(config, Mapping) else (None, True)
     try:
         from hermes_cli.config import load_config
 
         loaded = load_config()
     except (Exception, SystemExit):
+        return None, True
+    if isinstance(loaded, FailedConfigRead):
         return None, True
     return (loaded, False) if isinstance(loaded, Mapping) else (None, True)
 
@@ -169,6 +176,82 @@ def is_locked_mode(config: dict | None = None) -> bool:
         return False
     zaur = resolved.get("zaur")
     return isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE
+
+
+def locked_output_token_limit(config: dict | None = None) -> int | None:
+    """Return ZAUR's validated response-token ceiling, or fail closed for bad locked config."""
+    runtime_zaur = _runtime_identifies_zaur()
+    resolved, failed = _read_config(config)
+    zaur = resolved.get("zaur") if isinstance(resolved, Mapping) else None
+    locked = runtime_zaur or (
+        isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE
+    )
+    if not locked:
+        return None
+    if failed or not isinstance(zaur, Mapping):
+        raise ValueError("locked ZAUR configuration is unavailable")
+
+    raw = zaur.get("max_output_tokens")
+    if type(raw) is int:
+        limit = raw
+    elif isinstance(raw, str) and re.fullmatch(r"[1-9][0-9]{0,4}", raw):
+        limit = int(raw)
+    else:
+        raise ValueError("locked ZAUR output token limit is missing or invalid")
+    if not 16 <= limit <= 8192:
+        raise ValueError("locked ZAUR output token limit is outside policy")
+    return limit
+
+
+def apply_locked_output_token_limit(agent: Any, config: dict | None = None) -> int | None:
+    """Bind the locked profile's output ceiling to every primary request and retry."""
+    limit = locked_output_token_limit(config)
+    if limit is None:
+        return None
+
+    current = getattr(agent, "max_tokens", None)
+    effective = min(current, limit) if type(current) is int and current > 0 else limit
+    agent._zaur_output_token_limit = limit
+    agent.max_tokens = effective
+    session_config = getattr(agent, "_session_init_model_config", None)
+    if isinstance(session_config, dict):
+        session_config["max_tokens"] = effective
+    return effective
+
+
+def clamp_locked_output_tokens(agent: Any, request: dict[str, Any]) -> dict[str, Any]:
+    """Clamp the final provider payload after request overrides have been applied."""
+    limit = getattr(agent, "_zaur_output_token_limit", None)
+    if limit is None:
+        return request
+    return clamp_output_token_budget(
+        limit,
+        request,
+        default=getattr(agent, "max_tokens", None),
+    )
+
+
+def clamp_output_token_budget(
+    limit: int, request: dict[str, Any], *, default: int | None = None
+) -> dict[str, Any]:
+    """Clamp a payload using a validated output ceiling carried across Relay middleware."""
+    if type(limit) is not int or not 16 <= limit <= 8192:
+        raise ValueError("locked ZAUR output token limit is invalid")
+    if not isinstance(request, dict):
+        raise ValueError("locked ZAUR request payload is invalid")
+
+    result = dict(request)
+    output_fields = ("max_tokens", "max_completion_tokens", "max_output_tokens")
+    present = [field for field in output_fields if field in result]
+    if not present:
+        result["max_tokens"] = min(default, limit) if type(default) is int and default > 0 else limit
+        present = ["max_tokens"]
+    for field in present:
+        value = result[field]
+        if type(value) is not int or value < 1:
+            raise ValueError("locked ZAUR request output limit is invalid")
+        result[field] = min(value, limit)
+    return result
 
 
 def plugin_is_allowed(name: str, config: dict | None = None) -> bool:

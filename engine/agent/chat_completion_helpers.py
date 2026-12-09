@@ -23,7 +23,7 @@ import hermes_time
 import uuid
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 from hermes_cli.timeouts import get_provider_request_timeout, get_provider_stale_timeout
 from hermes_constants import PARTIAL_STREAM_STUB_ID, FINISH_REASON_LENGTH
@@ -1484,12 +1484,15 @@ def build_api_kwargs(agent, api_messages: list, tools_for_api: list | None = Non
     from agent.opencode_affinity import merge_session_affinity_headers
 
     kwargs = _build_api_kwargs_for_mode(agent, api_messages, tools_for_api)
-    return merge_session_affinity_headers(
+    kwargs = merge_session_affinity_headers(
         kwargs,
         getattr(agent, "provider", None),
         getattr(agent, "base_url", None),
         getattr(agent, "session_id", None),
     )
+    from hermes_cli.zaur_policy import clamp_locked_output_tokens
+
+    return clamp_locked_output_tokens(agent, kwargs)
 
 
 def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | None = None) -> dict:
@@ -2124,7 +2127,8 @@ def _managed_summary_call(agent, api_request_id: str, request, callback, *, retr
         request, callback,
         name=str(getattr(agent, "provider", "") or "provider"), model_name=str(getattr(agent, "model", "") or ""),
         metadata={"api_mode": str(getattr(agent, "api_mode", "") or "chat_completions"),
-            "api_request_id": api_request_id, "call_role": "iteration_summary", "retry_count": retry_count},
+            "api_request_id": api_request_id, "call_role": "iteration_summary", "retry_count": retry_count,
+            "_zaur_output_token_limit": getattr(agent, "_zaur_output_token_limit", None)},
         defer_logical_completion=True,
     )
 
@@ -2387,7 +2391,8 @@ def _relay_stream_metadata(agent, api_mode: str) -> dict:
     call_role = ("delegated" if getattr(agent, "is_subagent", False)
                  else "fallback" if int(getattr(agent, "_fallback_index", 0) or 0) > 0 else "primary")
     return {"api_mode": api_mode, "api_request_id": getattr(agent, "_current_api_request_id", None),
-        "call_role": call_role}
+        "call_role": call_role,
+        "_zaur_output_token_limit": getattr(agent, "_zaur_output_token_limit", None)}
 
 
 def _stream_final_text(response) -> str:

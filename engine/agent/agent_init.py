@@ -10,8 +10,6 @@ Symbols that tests patch on ``run_agent.*`` (``OpenAI``, ``get_tool_definitions`
 from __future__ import annotations
 
 import logging
-import os
-import re
 import sys
 import threading
 import time
@@ -19,7 +17,7 @@ from collections import deque
 from contextlib import suppress
 from datetime import datetime
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, urlparse, urlunparse
 
 from agent.context_compressor import ContextCompressor
@@ -1868,7 +1866,7 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
     agent.compression_idle_compact_after_seconds = cs.idle_compact_after_seconds
 
 
-def _enforce_minimum_context(agent):
+def _enforce_minimum_context(agent, config=None):
     # Reject windows below the 64K floor needed for reliable tool-calling; an explicit
     # positive model.context_length on LM Studio is allowed below the floor.
     _ctx = getattr(agent.context_compressor, "context_length", 0)
@@ -1883,7 +1881,35 @@ def _enforce_minimum_context(agent):
         and not isinstance(agent._config_context_length, bool)
         and agent._config_context_length > 0
     )
-    if _ctx and _ctx < MINIMUM_CONTEXT_LENGTH and not _allow_lmstudio_explicit_below_floor:
+    # ZAUR's locked profile may intentionally expose no model tools. In that case Hermes'
+    # tool-call-oriented 64K floor is unnecessary; permit a local loopback window from 4K upward.
+    # Validate the canonical locked route and compare it to this agent's actual provider/model/URL;
+    # is_local_server() is deliberately too broad here because it also accepts LAN/private hosts.
+    _allow_locked_local_chat_below_floor = False
+    if _ctx >= 4096 and not getattr(agent, "tools", None):
+        try:
+            from hermes_cli.zaur_policy import (
+                is_locked_mode,
+                locked_local_model_config_problem,
+            )
+
+            _model_config = config.get("model") if isinstance(config, dict) else None
+            _allow_locked_local_chat_below_floor = bool(
+                is_locked_mode(config)
+                and locked_local_model_config_problem(config) is None
+                and isinstance(_model_config, dict)
+                and str(agent.provider or "").strip().lower() == "custom"
+                and agent.model == _model_config.get("default")
+                and agent.base_url == _model_config.get("base_url")
+            )
+        except Exception:
+            _allow_locked_local_chat_below_floor = False
+    if (
+        _ctx
+        and _ctx < MINIMUM_CONTEXT_LENGTH
+        and not _allow_lmstudio_explicit_below_floor
+        and not _allow_locked_local_chat_below_floor
+    ):
         floor_k = MINIMUM_CONTEXT_LENGTH // 1000
         if is_local_server(agent.base_url, agent.provider):
             # Any OpenAI-compatible local server (llama.cpp, vLLM, Ollama, ...) — the window is the
@@ -2157,6 +2183,15 @@ def init_agent(
         )
         _agent_cfg = {}
 
+    # ZAUR's locked local relay has a finite output budget. Apply it to the first
+    # request as well as truncation retries; otherwise Hermes can retry at its
+    # generic 4K+ defaults and the relay must reject a request it cannot serve.
+    from hermes_cli.zaur_policy import apply_locked_output_token_limit
+    try:
+        apply_locked_output_token_limit(agent, _agent_cfg)
+    except ValueError as exc:
+        raise RuntimeError("ZAUR locked profile has an invalid output token limit") from exc
+
     _apply_display_config(agent, _agent_cfg, platform)
     _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=memory_manager)
     _apply_agent_section(agent, _agent_cfg)
@@ -2167,9 +2202,9 @@ def init_agent(
     _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_context_length, session_db,
                           persistence=persistence)
     _configure_ollama_num_ctx(agent, _model_cfg, _config_context_length)
-    _enforce_minimum_context(agent)
     _warn_nonagentic_hermes_model(agent)
     _inject_context_engine_tools(agent)
+    _enforce_minimum_context(agent, _agent_cfg)
     _init_usage_state(agent)
     _clamp_compressor_to_ollama_num_ctx(agent)
     _emit_compression_summary(agent, cs)
