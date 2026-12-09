@@ -30,6 +30,7 @@ services:
       ZAUR_INFERENCE_PROFILE: macos-isolated-docker
       ZAUR_TEST_TOOL_PROFILE: ${ZAUR_TEST_TOOL_PROFILE:-}
       ZAUR_TEST_MEMORY_PROFILE: ${ZAUR_TEST_MEMORY_PROFILE:-}
+      ZAUR_MEMORY_APPROVAL_SYNC: ${ZAUR_MEMORY_APPROVAL_SYNC:-}
       OLLAMA_NO_CLOUD: "1"
     volumes:
       - hermes_data:/var/lib/zaur/hermes

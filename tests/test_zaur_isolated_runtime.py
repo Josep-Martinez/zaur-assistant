@@ -75,6 +75,7 @@ def compose_config() -> dict[str, object]:
                     "OLLAMA_NO_CLOUD": "1",
                     runtime.TEST_TOOL_PROFILE_ENV: "",
                     runtime.TEST_MEMORY_PROFILE_ENV: "",
+                    runtime.MEMORY_APPROVAL_SYNC_ENV: "",
                 },
             }
         },
@@ -114,6 +115,7 @@ def inspect_container() -> dict[str, object]:
                 "OLLAMA_NO_CLOUD=1",
                 f"{runtime.TEST_TOOL_PROFILE_ENV}=",
                 f"{runtime.TEST_MEMORY_PROFILE_ENV}=",
+                f"{runtime.MEMORY_APPROVAL_SYNC_ENV}=",
             ],
         },
         "State": {"Running": True},
