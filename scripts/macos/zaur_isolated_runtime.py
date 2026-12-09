@@ -67,6 +67,12 @@ START_TIMEOUT_SECONDS = 60.0
 STOP_TIMEOUT_SECONDS = 10.0
 POLL_INTERVAL_SECONDS = 0.2
 CHAT_TIMEOUT_SECONDS = 1800.0
+TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
+TEST_TOOL_PROFILE = "calculator"
+TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
+TEST_MEMORY_PROFILE = "sqlite-readonly"
+TEST_TOOL_PROFILE_CHOICES = {None, TEST_TOOL_PROFILE}
+TEST_MEMORY_PROFILE_CHOICES = {None, TEST_MEMORY_PROFILE}
 CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{64}$")
 IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 CONTEXT_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$")
@@ -79,8 +85,22 @@ class RuntimeControlError(Exception):
     """Sanitized operational error from the isolated runtime manager."""
 
 
-def _environment(home: Path, context_name: str) -> dict[str, str]:
+def _environment(
+    home: Path,
+    context_name: str,
+    *,
+    test_tool_profile: str | None = None,
+    test_memory_profile: str | None = None,
+) -> dict[str, str]:
     """Minimal env for Docker; never forwards the model process's environment."""
+    if test_tool_profile not in TEST_TOOL_PROFILE_CHOICES:
+        raise RuntimeControlError("unsupported ZAUR test tool profile")
+    if test_memory_profile not in TEST_MEMORY_PROFILE_CHOICES:
+        raise RuntimeControlError("unsupported ZAUR test memory profile")
+    if test_tool_profile is not None and test_memory_profile is not None:
+        raise RuntimeControlError(
+            "ZAUR test tool and memory profiles are mutually exclusive"
+        )
     path = os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
     return {
         "PATH": path,
@@ -93,6 +113,10 @@ def _environment(home: Path, context_name: str) -> dict[str, str]:
         "ZAUR_LLM_BASE_URL": INFERENCE_URL,
         "ZAUR_LLM_MODE": "ollama",
         "OLLAMA_NO_CLOUD": "1",
+        # Compose receives the exact same operator-selected value as the host broker.
+        # Empty is the ordinary locked profile; caller environment is never inherited.
+        TEST_TOOL_PROFILE_ENV: test_tool_profile or "",
+        TEST_MEMORY_PROFILE_ENV: test_memory_profile or "",
     }
 
 
@@ -137,7 +161,18 @@ def _parse_compose_env(service: Mapping[str, Any]) -> dict[str, str]:
     raise RuntimeControlError("isolated Compose environment has an invalid shape")
 
 
-def _expected_compose_environment() -> dict[str, str]:
+def _expected_compose_environment(
+    test_tool_profile: str | None = None,
+    test_memory_profile: str | None = None,
+) -> dict[str, str]:
+    if test_tool_profile not in TEST_TOOL_PROFILE_CHOICES:
+        raise RuntimeControlError("unsupported ZAUR test tool profile")
+    if test_memory_profile not in TEST_MEMORY_PROFILE_CHOICES:
+        raise RuntimeControlError("unsupported ZAUR test memory profile")
+    if test_tool_profile is not None and test_memory_profile is not None:
+        raise RuntimeControlError(
+            "ZAUR test tool and memory profiles are mutually exclusive"
+        )
     return {
         "HOME": "/home/zaur",
         "HERMES_HOME": HERMES_HOME,
@@ -152,12 +187,39 @@ def _expected_compose_environment() -> dict[str, str]:
         "ZAUR_LIVE_OLLAMA": "1",
         "ZAUR_INFERENCE_PROFILE": INFERENCE_PROFILE,
         "OLLAMA_NO_CLOUD": "1",
+        TEST_TOOL_PROFILE_ENV: test_tool_profile or "",
+        TEST_MEMORY_PROFILE_ENV: test_memory_profile or "",
     }
 
 
-def _expected_container_environment() -> dict[str, str]:
+def _expected_container_environment(
+    test_tool_profile: str | None = None,
+    test_memory_profile: str | None = None,
+) -> dict[str, str]:
     # Docker inspection includes both the pinned image ENV and Compose overrides.
-    return {**CONTAINER_IMAGE_ENV, **_expected_compose_environment()}
+    return {
+        **CONTAINER_IMAGE_ENV,
+        **_expected_compose_environment(test_tool_profile, test_memory_profile),
+    }
+
+
+def _container_test_profiles(
+    container: Mapping[str, Any],
+) -> tuple[str | None, str | None]:
+    """Read only the declared test profiles from a verified-shaped inspect object."""
+    config = container.get("Config")
+    if not isinstance(config, dict):
+        raise RuntimeControlError("Docker inspection has no container config")
+    env = _parse_container_environment(config)
+    tool_profile = env.get(TEST_TOOL_PROFILE_ENV, "") or None
+    memory_profile = env.get(TEST_MEMORY_PROFILE_ENV, "") or None
+    if tool_profile not in TEST_TOOL_PROFILE_CHOICES:
+        raise RuntimeControlError("runtime container test tool profile is invalid")
+    if memory_profile not in TEST_MEMORY_PROFILE_CHOICES:
+        raise RuntimeControlError("runtime container test memory profile is invalid")
+    if tool_profile is not None and memory_profile is not None:
+        raise RuntimeControlError("runtime container has conflicting test profiles")
+    return tool_profile, memory_profile
 
 
 def _parse_container_environment(config: Mapping[str, Any]) -> dict[str, str]:
@@ -256,7 +318,13 @@ def _pinned_ubuntu_image(project_root: Path) -> str:
     return values[0]
 
 
-def validate_compose_config(config: Mapping[str, Any], *, project_root: Path) -> None:
+def validate_compose_config(
+    config: Mapping[str, Any],
+    *,
+    project_root: Path,
+    test_tool_profile: str | None = None,
+    test_memory_profile: str | None = None,
+) -> None:
     """Check the security properties in resolved Compose, not source YAML text."""
     services = config.get("services")
     if not isinstance(services, dict) or set(services) != {SERVICE_NAME}:
@@ -399,7 +467,7 @@ def validate_compose_config(config: Mapping[str, Any], *, project_root: Path) ->
             "isolated Compose cannot add undeclared env_file variables"
         )
     env = _parse_compose_env(service)
-    expected_env = _expected_compose_environment()
+    expected_env = _expected_compose_environment(test_tool_profile, test_memory_profile)
     if set(env) - set(expected_env):
         raise RuntimeControlError(
             "isolated Compose environment has undeclared variables"
@@ -483,6 +551,8 @@ def validate_container_inspect(
     expected_image_id: str | None = None,
     require_running: bool = True,
     allow_legacy_config_for_stop: bool = False,
+    test_tool_profile: str | None = None,
+    test_memory_profile: str | None = None,
 ) -> str:
     """Validate Docker's effective runtime configuration and project/service identity."""
     container_id = container.get("Id")
@@ -523,7 +593,9 @@ def validate_container_inspect(
     if expected_image_id is not None and image_id != expected_image_id:
         raise RuntimeControlError("runtime container immutable image ID changed")
     actual_environment = _parse_container_environment(config)
-    expected_environment = _expected_container_environment()
+    expected_environment = _expected_container_environment(
+        test_tool_profile, test_memory_profile
+    )
     undeclared_environment = set(actual_environment) - set(expected_environment)
     if undeclared_environment:
         raise RuntimeControlError(
@@ -531,7 +603,13 @@ def validate_container_inspect(
         )
     legacy_stop = allow_legacy_config_for_stop and not require_running
     allowed_legacy_missing = (
-        {"ZAUR_MODEL_CONTEXT", "ZAUR_MODEL_MAX_OUTPUT_TOKENS", "XDG_STATE_HOME"}
+        {
+            "ZAUR_MODEL_CONTEXT",
+            "ZAUR_MODEL_MAX_OUTPUT_TOKENS",
+            "XDG_STATE_HOME",
+            TEST_TOOL_PROFILE_ENV,
+            TEST_MEMORY_PROFILE_ENV,
+        }
         if legacy_stop
         else set()
     )
@@ -714,6 +792,8 @@ class RuntimeRecord:
     broker_pid: int
     broker_started: str
     broker_command: tuple[str, ...]
+    test_tool_profile: str | None = None
+    test_memory_profile: str | None = None
 
 
 class RuntimeSupervisor:
@@ -730,6 +810,8 @@ class RuntimeSupervisor:
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         docker_binary: str | None = None,
+        test_tool_profile: str | None = None,
+        test_memory_profile: str | None = None,
     ) -> None:
         if not CONTEXT_NAME_RE.fullmatch(docker_context):
             raise RuntimeControlError("a named local Docker context is required")
@@ -741,6 +823,8 @@ class RuntimeSupervisor:
         self.popen = popen
         self.sleep = sleep
         self.monotonic = monotonic
+        self.test_tool_profile: str | None = None
+        self.test_memory_profile: str | None = None
         binary = docker_binary or shutil.which("docker")
         if (
             not binary
@@ -751,7 +835,7 @@ class RuntimeSupervisor:
         self.docker = str(Path(binary).resolve())
         # The broker uses the literal `docker` command; constrain resolution to the
         # already selected executable and system utilities, never the caller's PATH.
-        self.env = _environment(self.host_home, self.context)
+        self._configure_test_profiles(test_tool_profile, test_memory_profile)
         self.env["PATH"] = f"{Path(self.docker).parent}:/usr/sbin:/usr/bin:/sbin:/bin"
         self.record_path = state_dir / "isolated-runtime.json"
         self.image_record_path = state_dir / "isolated-image.json"
@@ -772,6 +856,32 @@ class RuntimeSupervisor:
             "-f",
             str(self.project_root / ISOLATED_COMPOSE_FILE),
         ]
+
+    def _configure_test_profiles(
+        self,
+        tool_profile: str | None,
+        memory_profile: str | None,
+    ) -> None:
+        if tool_profile not in TEST_TOOL_PROFILE_CHOICES:
+            raise RuntimeControlError("unsupported ZAUR test tool profile")
+        if memory_profile not in TEST_MEMORY_PROFILE_CHOICES:
+            raise RuntimeControlError("unsupported ZAUR test memory profile")
+        if tool_profile is not None and memory_profile is not None:
+            raise RuntimeControlError(
+                "ZAUR test tool and memory profiles are mutually exclusive"
+            )
+        self.test_tool_profile = tool_profile
+        self.test_memory_profile = memory_profile
+        self.env = _environment(
+            self.host_home,
+            self.context,
+            test_tool_profile=tool_profile,
+            test_memory_profile=memory_profile,
+        )
+        if hasattr(self, "docker"):
+            self.env["PATH"] = (
+                f"{Path(self.docker).parent}:/usr/sbin:/usr/bin:/sbin:/bin"
+            )
 
     @contextmanager
     def _locked(self) -> Generator[None, None, None]:
@@ -971,7 +1081,12 @@ class RuntimeSupervisor:
             ) from None
         if not isinstance(config, dict):
             raise RuntimeControlError("resolved isolated Compose config is invalid")
-        validate_compose_config(config, project_root=self.project_root)
+        validate_compose_config(
+            config,
+            project_root=self.project_root,
+            test_tool_profile=self.test_tool_profile,
+            test_memory_profile=self.test_memory_profile,
+        )
 
     def _run_logged_build(
         self, argv: Sequence[str], *, timeout: float
@@ -1131,11 +1246,14 @@ class RuntimeSupervisor:
         if container_id is None:
             return
         inspected = self._inspect(container_id)
+        tool_profile, memory_profile = _container_test_profiles(inspected)
         validate_container_inspect(
             inspected,
             expected_id=container_id,
             require_running=False,
             allow_legacy_config_for_stop=True,
+            test_tool_profile=tool_profile,
+            test_memory_profile=memory_profile,
         )
         state = inspected.get("State", {})
         if not isinstance(state, dict) or state.get("Running") is not False:
@@ -1187,7 +1305,11 @@ class RuntimeSupervisor:
             raise RuntimeControlError("isolated Hermes container does not exist")
         value = self._inspect(container_id)
         return validate_container_inspect(
-            value, expected_id=expected, expected_image_id=expected_image_id
+            value,
+            expected_id=expected,
+            expected_image_id=expected_image_id,
+            test_tool_profile=self.test_tool_profile,
+            test_memory_profile=self.test_memory_profile,
         )
 
     def _exec_base(self, container_id: str) -> list[str]:
@@ -1340,7 +1462,18 @@ class RuntimeSupervisor:
         if pid <= 1:
             return None
         result = self._run(
-            ["/bin/ps", "-ww", "-p", str(pid), "-o", "lstart=", "-o", "command="],
+            [
+                "/bin/ps",
+                "-ww",
+                "-p",
+                str(pid),
+                "-o",
+                "uid=",
+                "-o",
+                "lstart=",
+                "-o",
+                "command=",
+            ],
             timeout=COMMAND_TIMEOUT_SECONDS,
             check=False,
         )
@@ -1349,13 +1482,19 @@ class RuntimeSupervisor:
         line = result.stdout.strip()
         if not line:
             return None
-        # macOS ``lstart`` is five whitespace-delimited tokens followed by argv.
-        parts = line.split(None, 5)
-        if len(parts) < 6:
+        # macOS prints the numeric owner, five lstart fields, then argv.
+        parts = line.split(None, 6)
+        if len(parts) != 7:
             return None
-        started = " ".join(parts[:5])
         try:
-            command = tuple(shlex.split(parts[5]))
+            owner = int(parts[0])
+        except ValueError:
+            return None
+        if owner != os.getuid():
+            return None
+        started = " ".join(parts[1:6])
+        try:
+            command = tuple(shlex.split(parts[6]))
         except ValueError:
             return None
         return started, command
@@ -1395,6 +1534,8 @@ class RuntimeSupervisor:
                 broker_pid=payload["broker_pid"],
                 broker_started=payload["broker_started"],
                 broker_command=tuple(payload["broker_command"]),
+                test_tool_profile=payload.get("test_tool_profile"),
+                test_memory_profile=payload.get("test_memory_profile"),
             )
         except (TypeError, KeyError):
             raise RuntimeControlError(
@@ -1407,6 +1548,12 @@ class RuntimeSupervisor:
             or not IMAGE_ID_RE.fullmatch(record.image_id)
             or type(record.broker_pid) is not int
             or record.broker_pid <= 1
+            or record.test_tool_profile not in TEST_TOOL_PROFILE_CHOICES
+            or record.test_memory_profile not in TEST_MEMORY_PROFILE_CHOICES
+            or (
+                record.test_tool_profile is not None
+                and record.test_memory_profile is not None
+            )
             or self._normalize_broker_command(record.broker_command)
             != self._broker_command(record.container_id)
         ):
@@ -1509,6 +1656,8 @@ class RuntimeSupervisor:
             "broker_pid": record.broker_pid,
             "broker_started": record.broker_started,
             "broker_command": list(record.broker_command),
+            "test_tool_profile": record.test_tool_profile,
+            "test_memory_profile": record.test_memory_profile,
         }
         encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         fd, temporary = tempfile.mkstemp(
@@ -1549,6 +1698,18 @@ class RuntimeSupervisor:
             timeout=12.0,
         )
         record = self._record()
+        target_profiles = (self.test_tool_profile, self.test_memory_profile)
+        if (
+            record
+            and (
+                record.test_tool_profile,
+                record.test_memory_profile,
+            )
+            != target_profiles
+        ):
+            raise RuntimeControlError(
+                "runtime is already identified with a different test profile; use restart to change it"
+            )
         if record and self._broker_matches(record):
             try:
                 container_id = self._validated_container(
@@ -1561,15 +1722,18 @@ class RuntimeSupervisor:
                             container_id, "hermes-isolated", START_TIMEOUT_SECONDS
                         )
                     self._wait_gateway_attach(container_id, 12.0)
-                    return "ZAUR isolated runtime is already running."
+                    return self._running_message(already=True)
             except RuntimeControlError:
                 pass
             self._stop_locked(record)
+            self._configure_test_profiles(*target_profiles)
         elif record:
             self._stop_locked(record)
+            self._configure_test_profiles(*target_profiles)
         elif self._container_id() is not None:
             # Recover a container left behind before a PID record was written.
             self._stop_locked(None, allow_stale_image=True)
+            self._configure_test_profiles(*target_profiles)
         image_id = self._require_installed_image()
         self._retire_container_for_rebuilt_image(image_id)
         self._compose(
@@ -1626,6 +1790,8 @@ class RuntimeSupervisor:
             broker.pid,
             identity,
             tuple(broker_command),
+            self.test_tool_profile,
+            self.test_memory_profile,
         )
         self._write_record(record)
         try:
@@ -1636,7 +1802,22 @@ class RuntimeSupervisor:
         except RuntimeControlError:
             self._stop_locked(record)
             raise
-        return "ZAUR isolated runtime started with local Ollama."
+        return self._running_message()
+
+    def _profile_label(self) -> str:
+        if self.test_tool_profile is not None:
+            return f"test-tool={self.test_tool_profile}"
+        if self.test_memory_profile is not None:
+            return f"test-memory={self.test_memory_profile}"
+        return "test-profiles=disabled"
+
+    def _running_message(self, *, already: bool = False) -> str:
+        prefix = (
+            "ZAUR isolated runtime is already running"
+            if already
+            else "ZAUR isolated runtime started"
+        )
+        return f"{prefix} ({self._profile_label()}) with local Ollama."
 
     def _wait_process_identity(
         self, pid: int, command: Sequence[str], timeout: float
@@ -1725,6 +1906,8 @@ class RuntimeSupervisor:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             return True
+        except OSError:
+            return False
         deadline = self.monotonic() + STOP_TIMEOUT_SECONDS
         while self.monotonic() < deadline:
             current = self._ps_identity(pid)
@@ -1741,6 +1924,8 @@ class RuntimeSupervisor:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 return True
+            except OSError:
+                return False
             deadline = self.monotonic() + 2.0
             while self.monotonic() < deadline:
                 if self._ps_identity(pid) is None:
@@ -1768,6 +1953,12 @@ class RuntimeSupervisor:
             )
         container_id = record.container_id if record is not None else active_id
         inspected = self._inspect(container_id)
+        profiles = (
+            (record.test_tool_profile, record.test_memory_profile)
+            if record is not None
+            else _container_test_profiles(inspected)
+        )
+        self._configure_test_profiles(*profiles)
         validate_container_inspect(
             inspected,
             expected_id=container_id,
@@ -1778,6 +1969,8 @@ class RuntimeSupervisor:
             ),
             require_running=False,
             allow_legacy_config_for_stop=True,
+            test_tool_profile=self.test_tool_profile,
+            test_memory_profile=self.test_memory_profile,
         )
         if inspected.get("State", {}).get("Running") is True:
             try:
@@ -1824,7 +2017,10 @@ class RuntimeSupervisor:
         if self._find_exact_brokers(container_id):
             raise RuntimeControlError("an isolated broker remains after stop")
         self._remove_record()
-        return "ZAUR isolated runtime stopped; container state retained."
+        return (
+            f"ZAUR isolated runtime stopped ({self._profile_label()}); "
+            "container state retained."
+        )
 
     def stop(self) -> str:
         with self._locked():
@@ -1832,11 +2028,45 @@ class RuntimeSupervisor:
             record = self._record()
             return self._stop_locked(record)
 
-    def restart(self) -> str:
+    def restart(
+        self,
+        *,
+        test_tool_profile: str | None = None,
+        test_memory_profile: str | None = None,
+        profiles_explicit: bool = False,
+    ) -> str:
+        if type(profiles_explicit) is not bool:
+            raise RuntimeControlError("runtime profile selection is invalid")
+        requested = (test_tool_profile, test_memory_profile)
+        if profiles_explicit and (
+            test_tool_profile not in TEST_TOOL_PROFILE_CHOICES
+            or test_memory_profile not in TEST_MEMORY_PROFILE_CHOICES
+            or (test_tool_profile is not None and test_memory_profile is not None)
+        ):
+            raise RuntimeControlError(
+                "runtime test profiles are invalid or conflicting"
+            )
         with self._locked():
             self._validate_context()
+            record = self._record()
+            if profiles_explicit:
+                target = requested
+            elif record is not None:
+                target = (record.test_tool_profile, record.test_memory_profile)
+            else:
+                target = (None, None)
+            # Validate and stop using the currently running profile; then apply the
+            # requested profile before creating both the container and host broker.
+            current = (
+                (record.test_tool_profile, record.test_memory_profile)
+                if record is not None
+                else (None, None)
+            )
+            self._configure_test_profiles(*current)
             self._validate_compose()
-            self._stop_locked(self._record())
+            self._stop_locked(record)
+            self._configure_test_profiles(*target)
+            self._validate_compose()
             return self._start_locked()
 
     def status(self) -> str:
@@ -1851,21 +2081,28 @@ class RuntimeSupervisor:
                     return "stopped"
                 try:
                     orphan = self._inspect(container_id)
+                    profiles = _container_test_profiles(orphan)
+                    self._configure_test_profiles(*profiles)
                     validate_container_inspect(
                         orphan,
                         expected_id=container_id,
                         expected_image_id=self._require_installed_image(),
                         require_running=False,
+                        test_tool_profile=self.test_tool_profile,
+                        test_memory_profile=self.test_memory_profile,
                     )
                 except RuntimeControlError:
                     return "orphan-container-invalid"
                 return (
-                    "orphaned-container-running"
+                    f"orphaned-container-running ({self._profile_label()})"
                     if orphan.get("State", {}).get("Running") is True
-                    else "orphaned-container-stopped"
+                    else f"orphaned-container-stopped ({self._profile_label()})"
                 )
+            self._configure_test_profiles(
+                record.test_tool_profile, record.test_memory_profile
+            )
             if not self._broker_matches(record):
-                return "stale-broker-record"
+                return f"stale-broker-record ({self._profile_label()})"
             try:
                 container_id = self._validated_container(
                     record.container_id, expected_image_id=record.image_id
@@ -1878,13 +2115,13 @@ class RuntimeSupervisor:
                 return "engine-unhealthy"
             if not self._gateway_attachable(container_id):
                 return "engine-unhealthy"
-            return "running"
+            return f"running ({self._profile_label()})"
 
     def health(self) -> str:
         state = self.status()
-        if state != "running":
+        if not state.startswith("running ("):
             raise RuntimeControlError(f"isolated runtime health failed ({state})")
-        return "ZAUR isolated runtime and local Ollama are healthy."
+        return f"ZAUR isolated runtime and local Ollama are healthy: {state}"
 
     def logs(self, *, follow: bool = False) -> int:
         with self._locked():
@@ -1892,6 +2129,9 @@ class RuntimeSupervisor:
             record = self._record()
             if record is None or not self._broker_matches(record):
                 raise RuntimeControlError("no verified ZAUR runtime logs are available")
+            self._configure_test_profiles(
+                record.test_tool_profile, record.test_memory_profile
+            )
             container_id = self._validated_container(
                 record.container_id, expected_image_id=record.image_id
             )
@@ -1950,6 +2190,9 @@ class RuntimeSupervisor:
             record = self._record()
             if record is None or not self._broker_matches(record):
                 raise RuntimeControlError("ZAUR runtime must be running before chat")
+            self._configure_test_profiles(
+                record.test_tool_profile, record.test_memory_profile
+            )
             container_id = self._validated_container(
                 record.container_id, expected_image_id=record.image_id
             )
@@ -2072,8 +2315,23 @@ def execute(
     show_session_key: bool = False,
     metrics_json: bool = False,
     follow: bool = False,
+    test_tool_profile: str | None = None,
+    test_memory_profile: str | None = None,
+    profiles_explicit: bool = False,
 ) -> str | int:
     """Stable entrypoint for ``scripts/macos/zaur``; accepts actions, never commands."""
+    if profiles_explicit and action not in {"start", "restart"}:
+        raise RuntimeControlError(
+            "test profiles are accepted only by start and restart"
+        )
+    if test_tool_profile not in TEST_TOOL_PROFILE_CHOICES:
+        raise RuntimeControlError("unsupported ZAUR test tool profile")
+    if test_memory_profile not in TEST_MEMORY_PROFILE_CHOICES:
+        raise RuntimeControlError("unsupported ZAUR test memory profile")
+    if test_tool_profile is not None and test_memory_profile is not None:
+        raise RuntimeControlError(
+            "ZAUR test tool and memory profiles are mutually exclusive"
+        )
     expected_root = Path(__file__).resolve().parents[2]
     selected_root = (project_root or expected_root).resolve()
     if selected_root != expected_root:
@@ -2082,12 +2340,22 @@ def execute(
         project_root=selected_root,
         docker_context=docker_context,
         state_dir=state_dir or default_state_dir(),
+        test_tool_profile=(
+            test_tool_profile if action == "start" and profiles_explicit else None
+        ),
+        test_memory_profile=(
+            test_memory_profile if action == "start" and profiles_explicit else None
+        ),
     )
     actions: dict[str, Callable[[], str | int]] = {
         "install": runtime.install,
         "start": runtime.start,
         "stop": runtime.stop,
-        "restart": runtime.restart,
+        "restart": lambda: runtime.restart(
+            test_tool_profile=test_tool_profile,
+            test_memory_profile=test_memory_profile,
+            profiles_explicit=profiles_explicit,
+        ),
         "status": runtime.status,
         "health": runtime.health,
         "logs": lambda: runtime.logs(follow=follow),
@@ -2126,6 +2394,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--docker-context", required=True)
     parser.add_argument("--state-dir", type=Path, default=default_state_dir())
     parser.add_argument("--follow", action="store_true")
+    parser.add_argument(
+        "--test-tool-profile",
+        choices=("none", TEST_TOOL_PROFILE),
+        help="operator-only locked test profile (default: none; lifecycle commands only)",
+    )
+    parser.add_argument(
+        "--test-memory-profile",
+        choices=("none", TEST_MEMORY_PROFILE),
+        help="operator-only read-only memory fixture profile (default: none; lifecycle commands only)",
+    )
     chat_mode = parser.add_mutually_exclusive_group()
     chat_mode.add_argument("--prompt")
     chat_mode.add_argument("--interactive", action="store_true")
@@ -2133,6 +2411,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--show-session-key", action="store_true")
     parser.add_argument("--metrics-json", action="store_true")
     args = parser.parse_args(argv)
+    profiles_explicit = (
+        args.test_tool_profile is not None or args.test_memory_profile is not None
+    )
+    if profiles_explicit and args.command not in {"start", "restart"}:
+        parser.error("test profiles are accepted only by start and restart")
+    test_tool_profile = (
+        TEST_TOOL_PROFILE if args.test_tool_profile == TEST_TOOL_PROFILE else None
+    )
+    test_memory_profile = (
+        TEST_MEMORY_PROFILE if args.test_memory_profile == TEST_MEMORY_PROFILE else None
+    )
+    if test_tool_profile is not None and test_memory_profile is not None:
+        parser.error("choose at most one ZAUR test profile")
     try:
         result = execute(
             args.command,
@@ -2145,6 +2436,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             show_session_key=args.show_session_key,
             metrics_json=args.metrics_json,
             follow=args.follow,
+            test_tool_profile=test_tool_profile,
+            test_memory_profile=test_memory_profile,
+            profiles_explicit=profiles_explicit,
         )
         if isinstance(result, int):
             return result

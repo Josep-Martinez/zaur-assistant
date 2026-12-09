@@ -73,6 +73,8 @@ def compose_config() -> dict[str, object]:
                     "ZAUR_LIVE_OLLAMA": "1",
                     "ZAUR_INFERENCE_PROFILE": runtime.INFERENCE_PROFILE,
                     "OLLAMA_NO_CLOUD": "1",
+                    runtime.TEST_TOOL_PROFILE_ENV: "",
+                    runtime.TEST_MEMORY_PROFILE_ENV: "",
                 },
             }
         },
@@ -110,6 +112,8 @@ def inspect_container() -> dict[str, object]:
                 "ZAUR_LIVE_OLLAMA=1",
                 f"ZAUR_INFERENCE_PROFILE={runtime.INFERENCE_PROFILE}",
                 "OLLAMA_NO_CLOUD=1",
+                f"{runtime.TEST_TOOL_PROFILE_ENV}=",
+                f"{runtime.TEST_MEMORY_PROFILE_ENV}=",
             ],
         },
         "State": {"Running": True},
@@ -205,6 +209,146 @@ class RuntimePolicyTests(unittest.TestCase):
         config["services"]["hermes"]["env_file"] = ["runtime.env"]  # type: ignore[index]
         with self.assertRaisesRegex(runtime.RuntimeControlError, "env_file"):
             runtime.validate_compose_config(config, project_root=PROJECT_ROOT)
+
+    def test_operator_test_profiles_are_exact_mutually_exclusive_and_off_by_default(
+        self,
+    ) -> None:
+        normal = compose_config()
+        runtime.validate_compose_config(normal, project_root=PROJECT_ROOT)
+        environment = normal["services"]["hermes"]["environment"]  # type: ignore[index]
+        self.assertEqual(environment[runtime.TEST_TOOL_PROFILE_ENV], "")
+        self.assertEqual(environment[runtime.TEST_MEMORY_PROFILE_ENV], "")
+
+        calculator = compose_config()
+        calculator_env = calculator["services"]["hermes"]["environment"]  # type: ignore[index]
+        calculator_env[runtime.TEST_TOOL_PROFILE_ENV] = runtime.TEST_TOOL_PROFILE
+        runtime.validate_compose_config(
+            calculator,
+            project_root=PROJECT_ROOT,
+            test_tool_profile=runtime.TEST_TOOL_PROFILE,
+        )
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "fixed policy"):
+            runtime.validate_compose_config(calculator, project_root=PROJECT_ROOT)
+
+        memory = compose_config()
+        memory_env = memory["services"]["hermes"]["environment"]  # type: ignore[index]
+        memory_env[runtime.TEST_MEMORY_PROFILE_ENV] = runtime.TEST_MEMORY_PROFILE
+        runtime.validate_compose_config(
+            memory,
+            project_root=PROJECT_ROOT,
+            test_memory_profile=runtime.TEST_MEMORY_PROFILE,
+        )
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "fixed policy"):
+            runtime.validate_compose_config(memory, project_root=PROJECT_ROOT)
+
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "mutually exclusive"):
+            runtime._expected_compose_environment(
+                runtime.TEST_TOOL_PROFILE, runtime.TEST_MEMORY_PROFILE
+            )
+        calculator_env[runtime.TEST_MEMORY_PROFILE_ENV] = runtime.TEST_MEMORY_PROFILE
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "mutually exclusive"):
+            runtime.validate_compose_config(
+                calculator,
+                project_root=PROJECT_ROOT,
+                test_tool_profile=runtime.TEST_TOOL_PROFILE,
+                test_memory_profile=runtime.TEST_MEMORY_PROFILE,
+            )
+
+    def test_supervisor_does_not_inherit_test_profiles_from_host_environment(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(
+                os.environ,
+                {
+                    runtime.TEST_TOOL_PROFILE_ENV: runtime.TEST_TOOL_PROFILE,
+                    runtime.TEST_MEMORY_PROFILE_ENV: runtime.TEST_MEMORY_PROFILE,
+                },
+                clear=False,
+            ):
+                ordinary = runtime.RuntimeSupervisor(
+                    project_root=PROJECT_ROOT,
+                    docker_context="desktop-linux",
+                    state_dir=Path(tmp) / "ordinary-state",
+                    docker_binary="/bin/echo",
+                )
+                self.assertEqual(ordinary.env[runtime.TEST_TOOL_PROFILE_ENV], "")
+                self.assertEqual(ordinary.env[runtime.TEST_MEMORY_PROFILE_ENV], "")
+
+            calculator = runtime.RuntimeSupervisor(
+                project_root=PROJECT_ROOT,
+                docker_context="desktop-linux",
+                state_dir=Path(tmp) / "calculator-state",
+                docker_binary="/bin/echo",
+                test_tool_profile=runtime.TEST_TOOL_PROFILE,
+            )
+            self.assertEqual(
+                calculator.env[runtime.TEST_TOOL_PROFILE_ENV],
+                runtime.TEST_TOOL_PROFILE,
+            )
+            self.assertEqual(calculator.env[runtime.TEST_MEMORY_PROFILE_ENV], "")
+            calculator_config = compose_config()
+            calculator_config["services"]["hermes"]["environment"][  # type: ignore[index]
+                runtime.TEST_TOOL_PROFILE_ENV
+            ] = calculator.env[runtime.TEST_TOOL_PROFILE_ENV]
+            runtime.validate_compose_config(
+                calculator_config,
+                project_root=PROJECT_ROOT,
+                test_tool_profile=runtime.TEST_TOOL_PROFILE,
+            )
+
+            memory = runtime.RuntimeSupervisor(
+                project_root=PROJECT_ROOT,
+                docker_context="desktop-linux",
+                state_dir=Path(tmp) / "memory-state",
+                docker_binary="/bin/echo",
+                test_memory_profile=runtime.TEST_MEMORY_PROFILE,
+            )
+            self.assertEqual(memory.env[runtime.TEST_TOOL_PROFILE_ENV], "")
+            self.assertEqual(
+                memory.env[runtime.TEST_MEMORY_PROFILE_ENV],
+                runtime.TEST_MEMORY_PROFILE,
+            )
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "mutually exclusive"
+            ):
+                runtime.RuntimeSupervisor(
+                    project_root=PROJECT_ROOT,
+                    docker_context="desktop-linux",
+                    state_dir=Path(tmp) / "conflict-state",
+                    docker_binary="/bin/echo",
+                    test_tool_profile=runtime.TEST_TOOL_PROFILE,
+                    test_memory_profile=runtime.TEST_MEMORY_PROFILE,
+                )
+
+    def test_test_profiles_are_only_cli_lifecycle_options(self) -> None:
+        with self.assertRaises(SystemExit) as error:
+            runtime.main(
+                [
+                    "chat",
+                    "--docker-context",
+                    "desktop-linux",
+                    "--test-tool-profile",
+                    "calculator",
+                    "--prompt",
+                    "synthetic",
+                ]
+            )
+        self.assertEqual(error.exception.code, 2)
+
+        with self.assertRaises(SystemExit) as error:
+            runtime.main(
+                [
+                    "start",
+                    "--docker-context",
+                    "desktop-linux",
+                    "--test-tool-profile",
+                    "calculator",
+                    "--test-memory-profile",
+                    "sqlite-readonly",
+                ]
+            )
+        self.assertEqual(error.exception.code, 2)
 
     def test_compose_policy_rejects_host_mounts_and_unexpected_service(self) -> None:
         config = compose_config()
@@ -357,6 +501,42 @@ class RuntimePolicyTests(unittest.TestCase):
             runtime.RuntimeControlError, "duplicate or empty key"
         ):
             runtime.validate_container_inspect(value)
+
+    def test_effective_inspect_binds_container_test_profile(self) -> None:
+        value = inspect_container()
+        value["Config"]["Env"] = [  # type: ignore[index]
+            f"{runtime.TEST_TOOL_PROFILE_ENV}={runtime.TEST_TOOL_PROFILE}"
+            if item.startswith(f"{runtime.TEST_TOOL_PROFILE_ENV}=")
+            else item
+            for item in value["Config"]["Env"]  # type: ignore[index]
+        ]
+        runtime.validate_container_inspect(
+            value, test_tool_profile=runtime.TEST_TOOL_PROFILE
+        )
+        with self.assertRaisesRegex(runtime.RuntimeControlError, "fixed policy"):
+            runtime.validate_container_inspect(value)
+
+        value = inspect_container()
+        value["Config"]["Env"] = [  # type: ignore[index]
+            f"{runtime.TEST_MEMORY_PROFILE_ENV}={runtime.TEST_MEMORY_PROFILE}"
+            if item.startswith(f"{runtime.TEST_MEMORY_PROFILE_ENV}=")
+            else item
+            for item in value["Config"]["Env"]  # type: ignore[index]
+        ]
+        runtime.validate_container_inspect(
+            value, test_memory_profile=runtime.TEST_MEMORY_PROFILE
+        )
+
+        value["Config"]["Env"] = [  # type: ignore[index]
+            f"{runtime.TEST_TOOL_PROFILE_ENV}={runtime.TEST_TOOL_PROFILE}"
+            if item.startswith(f"{runtime.TEST_TOOL_PROFILE_ENV}=")
+            else item
+            for item in value["Config"]["Env"]  # type: ignore[index]
+        ]
+        with self.assertRaisesRegex(
+            runtime.RuntimeControlError, "conflicting test profiles"
+        ):
+            runtime._container_test_profiles(value)
 
     def test_effective_inspect_rejects_wrong_model_or_running_state(self) -> None:
         value = inspect_container()
@@ -534,6 +714,29 @@ class RuntimeManagerTests(unittest.TestCase):
                 manager._terminate_verified_process(9876, ("broker",), "old start")
             )
 
+    def test_process_identity_rejects_foreign_uid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._run = mock.Mock(  # type: ignore[method-assign]
+                return_value=mock.Mock(
+                    returncode=0,
+                    stdout="501 Mon Dec  8 10:11:12 2026 python3 broker\n",
+                )
+            )
+            with mock.patch.object(runtime.os, "getuid", return_value=502):
+                self.assertIsNone(manager._ps_identity(9876))
+
+    def test_signal_permission_error_is_reported_as_unverified(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._ps_identity = mock.Mock(  # type: ignore[method-assign]
+                return_value=("same start", ("broker",))
+            )
+            with mock.patch.object(runtime.os, "kill", side_effect=PermissionError):
+                self.assertFalse(
+                    manager._terminate_verified_process(9876, ("broker",), "same start")
+                )
+
     def test_stop_uses_project_service_then_verifies_stopped_container(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manager = self.manager(tmp)
@@ -581,7 +784,9 @@ class RuntimeManagerTests(unittest.TestCase):
             manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
             manager._require_installed_image = mock.Mock(return_value=IMAGE_ID)  # type: ignore[method-assign]
             manager._inspect = mock.Mock(return_value=inspect_container())  # type: ignore[method-assign]
-            self.assertEqual(manager.status(), "orphaned-container-running")
+            self.assertEqual(
+                manager.status(), "orphaned-container-running (test-profiles=disabled)"
+            )
 
     def test_missing_container_does_not_hide_orphan_broker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -757,6 +962,107 @@ class RuntimeManagerTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(runtime.RuntimeControlError, "identity record"):
                 manager._record()
+
+    def test_identity_record_persists_exactly_one_test_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._ensure_state_dir()
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "time",
+                manager._broker_command(CONTAINER_ID),
+                runtime.TEST_TOOL_PROFILE,
+                None,
+            )
+            manager._write_record(record)
+            self.assertEqual(manager._record(), record)
+
+            invalid = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "time",
+                manager._broker_command(CONTAINER_ID),
+                runtime.TEST_TOOL_PROFILE,
+                runtime.TEST_MEMORY_PROFILE,
+            )
+            manager._write_record(invalid)
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "identity record"):
+                manager._record()
+
+    def test_restart_preserves_profile_unless_operator_explicitly_changes_it(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "time",
+                manager._broker_command(CONTAINER_ID),
+                runtime.TEST_TOOL_PROFILE,
+                None,
+            )
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._validate_compose = mock.Mock()  # type: ignore[method-assign]
+            manager._stop_locked = mock.Mock(return_value="stopped")  # type: ignore[method-assign]
+            manager._start_locked = mock.Mock(
+                side_effect=lambda: manager._profile_label()
+            )  # type: ignore[method-assign]
+
+            self.assertEqual(manager.restart(), "test-tool=calculator")
+            self.assertEqual(manager.test_tool_profile, runtime.TEST_TOOL_PROFILE)
+            self.assertIsNone(manager.test_memory_profile)
+            manager._stop_locked.assert_called_once_with(record)
+            self.assertEqual(manager._validate_compose.call_count, 2)
+
+            manager._stop_locked.reset_mock()
+            manager._start_locked.reset_mock(side_effect=True)
+            manager._start_locked.side_effect = lambda: manager._profile_label()
+            self.assertEqual(
+                manager.restart(
+                    test_tool_profile=None,
+                    test_memory_profile=None,
+                    profiles_explicit=True,
+                ),
+                "test-profiles=disabled",
+            )
+            self.assertIsNone(manager.test_tool_profile)
+            manager._stop_locked.assert_called_once_with(record)
+
+    def test_status_and_health_report_the_effective_test_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "time",
+                manager._broker_command(CONTAINER_ID),
+                None,
+                runtime.TEST_MEMORY_PROFILE,
+            )
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._gateway_attachable = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            self.assertEqual(manager.status(), "running (test-memory=sqlite-readonly)")
+            self.assertEqual(
+                manager.health(),
+                "ZAUR isolated runtime and local Ollama are healthy: running (test-memory=sqlite-readonly)",
+            )
 
     def test_orphan_broker_scan_accepts_only_exact_argv_and_current_uid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
