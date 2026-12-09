@@ -247,7 +247,7 @@ def _finite_positive_resource(value: Any, *, key: str) -> float:
             match = re.fullmatch(
                 r"\s*([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?i?b|[kmgt])?\s*",
                 value,
-                re.I,
+                re.IGNORECASE,
             )
             if not match:
                 raise ValueError
@@ -2225,6 +2225,17 @@ class RuntimeSupervisor:
             python,
             LIVE_CHAT_SCRIPT,
         ]
+        # The gateway inherits only supervisor-approved operator profiles. The host-side
+        # chat client needs the same effective profile to validate session.info and tools.show;
+        # derive it from the verified runtime record, never from chat/RPC input.
+        if record.test_tool_profile is not None:
+            command.extend(
+                ("--env", f"{TEST_TOOL_PROFILE_ENV}={record.test_tool_profile}")
+            )
+        if record.test_memory_profile is not None:
+            command.extend(
+                ("--env", f"{TEST_MEMORY_PROFILE_ENV}={record.test_memory_profile}")
+            )
         if interactive:
             command.insert(4, "--tty")
         command.append("--interactive" if interactive else "--prompt-stdin")

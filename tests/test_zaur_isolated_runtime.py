@@ -1182,6 +1182,37 @@ class RuntimeManagerTests(unittest.TestCase):
             runtime.CHAT_TIMEOUT_SECONDS,
         )
 
+    def test_chat_propagates_only_verified_operator_test_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_tool_profile=runtime.TEST_TOOL_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._gateway_attachable = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fake/python")  # type: ignore[method-assign]
+            child = mock.Mock()
+            child.wait.return_value = 0
+            with mock.patch.object(
+                runtime.subprocess, "Popen", return_value=child
+            ) as launch:
+                self.assertEqual(manager.chat("synthetic"), 0)
+        argv = launch.call_args.args[0]
+        profile_index = argv.index("ZAUR_TEST_TOOL_PROFILE=calculator")
+        self.assertEqual(argv[profile_index - 1], "--env")
+        self.assertNotIn("ZAUR_TEST_MEMORY_PROFILE=sqlite-readonly", argv)
+
     def test_chat_rejects_malformed_resume_session_before_docker_exec(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manager = self.manager(tmp)
