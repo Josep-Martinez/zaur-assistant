@@ -10,6 +10,7 @@ Symbols that tests patch on ``run_agent.*`` (``OpenAI``, ``get_tool_definitions`
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import threading
 import time
@@ -1169,11 +1170,43 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
         # A caller rebuilding the agent per turn (gateway api_server) hands back the session's initialized
         # manager: providers keep prefetch/retain state across turns, no initialize_all (#120116).
         agent._memory_manager = memory_manager
+    elif (
+        not skip_memory
+        and os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-readonly"
+    ):
+        # This process-start profile is for synthetic integration tests only. It bypasses generic plugin
+        # discovery by instantiating the bundled read-only provider; ordinary locked chat remains empty.
+        from hermes_cli.zaur_policy import is_locked_mode
+
+        if not is_locked_mode():
+            agent._memory_manager = None
+            return
+        try:
+            from agent.agent_init_memory_provider import _memory_provider_init_kwargs
+            from agent.memory_manager import MemoryManager
+            from plugins.memory.zaur_sqlite import ZaurSQLiteMemoryProvider
+
+            manager = MemoryManager()
+            manager.add_provider(ZaurSQLiteMemoryProvider())
+            provider_kwargs = _memory_provider_init_kwargs(agent, platform)
+            provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
+            if manager.initialize_for_agent(
+                say=agent._emit_startup_warning, **provider_kwargs
+            ):
+                agent._memory_manager = manager
+            else:
+                agent._memory_manager = None
+        except Exception as error:
+            _ra().logger.warning(
+                "ZAUR SQLite test memory is unavailable (%s)", type(error).__name__
+            )
+            agent._memory_manager = None
     elif not skip_memory:
         try:
             _mem_provider_name = mem_config.get("provider", "") if mem_config else ""
             if not is_core_memory_provider(_mem_provider_name):
                 from agent.memory_manager import MemoryManager as _MemoryManager
+
                 agent._memory_manager = _MemoryManager()
                 _mp = resolve_memory_provider(_mem_provider_name, say=agent._emit_startup_warning, agent=agent)
                 if _mp is not None:

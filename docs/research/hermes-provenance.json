@@ -179,9 +179,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "5c8eb3ae034a0d7b2fd752133e801788598bfa082ef645b26c113ceef04798cc",
+      "local_sha256": "8ed54ed200ac2f5c49899ef3c86be7a06425afad8ba55b269cc9409ae0df1f3d",
       "mode": "100644",
-      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -210,6 +210,13 @@
       "local_sha256": "cbf0c3bda5b86f0df43b2b95531fada40e8cd0570b21f418e63f799f09585824",
       "mode": "100644",
       "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "agent/memory_context.py",
+      "upstream_git_blob_sha1": "a04466778d4319a295fa494fa4c00a18ffcf4ec7",
+      "local_sha256": "b86cee978bf4de46769841c8e4ac7f1f5634c3daead174e38d9e34fefa261535",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "agent/outbound_webhooks.py",
@@ -259,6 +266,13 @@
       "local_sha256": "256b7e4871b21b403692373af74514dfebf68c343ec16cb984db0559ab90f85b",
       "mode": "100644",
       "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/zaur_memory_store.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "88abdda5a7643841f974defddf55d2507ad13cd631a755d47e488dd78415dddd",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "approval/context.py",
@@ -940,6 +954,13 @@
       "reason": "Restringe el plugin de memoria al perfil local y autorizado de ZAUR."
     },
     {
+      "path": "plugins/memory/zaur_sqlite/__init__.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "15ad149e35f79975667bd43606c45089d6c44df45b2e7c8bb2dab6847fb2eeb7",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
       "path": "plugins/platforms/slack/adapter.py",
       "upstream_git_blob_sha1": "18bcad95dda38f7f327a4feb9f2189f42bd4cc0b",
       "local_sha256": "e664da5fbf319e9ec2b6de2c7e6c02e2ba9c089e757f6ae8877cffe589366910",
@@ -987,6 +1008,13 @@
       "local_sha256": "892d7a55924f4f1e1349e3e092cbdcb10da22e69b149ee9010c8e453d165e9b0",
       "mode": "100644",
       "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "session_rules/turns.py",
+      "upstream_git_blob_sha1": "4fed925203a0c62e6e6e091330728397f78b24c5",
+      "local_sha256": "37efa81901dc26099fc76b03586ea45ca602abb83d81f5d8d4eb2e944f68fdc2",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "skills/autonomous-ai-agents/hermes-agent/references/cli-reference.md",
@@ -1052,6 +1080,13 @@
       "reason": "Regresión para rutas symlink equivalentes y expectativas portables de rutas canónicas en snapshots de workspace."
     },
     {
+      "path": "tests/agent/test_memory_context_dedupe.py",
+      "upstream_git_blob_sha1": "e642c0392451ffe85e417d7c53d45d64d879c40d",
+      "local_sha256": "9bf3878d1298becf0a5c3260a2a2e4547ee8460399b50ab126b6583e128e9c1c",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
       "path": "tests/agent/test_ollama_num_ctx.py",
       "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
       "local_sha256": "915666ced147f8ba5e424bbf60319830cde526d56ea13ef637c1ab4175a1eebf",
@@ -1078,6 +1113,20 @@
       "local_sha256": "056f668340c0fc59a0bd6ae6a9c2d36bafd6f138083736fd3e35b4075b91a4b6",
       "mode": "100644",
       "reason": "ZAUR regression tests for locked local inference, context/output limits, and Relay enforcement."
+    },
+    {
+      "path": "tests/agent/test_zaur_memory_provider_init.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "b7de90147d00d641833490685c14e6710e4c38a548cce7a0da6a1a09d5360a31",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
+      "path": "tests/agent/test_zaur_memory_store.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "0f9e1bd19b30517b060ce64a6eff0d3c735e5b29b9aa3e4b2112db697a8abbb7",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "tests/approval/test_approval.py",
@@ -1729,6 +1778,13 @@
       "local_sha256": "e1b9937ca7cbbd9556b19c1544855ba51056646d26aa38ab160ad9d6644fbc6e",
       "mode": "100644",
       "reason": "Assert the documented Darwin FULL synchronous floor and preserve Linux behavior."
+    },
+    {
+      "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "181165a0e0d2dfdfe9593f46f6bdceff8903a8330b0e0929c72d2d77c289301d",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
