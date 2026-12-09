@@ -1900,6 +1900,13 @@
       "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
+      "path": "tui_gateway/agent_factory.py",
+      "upstream_git_blob_sha1": "1e75215c3977e2deedaf9642f5bf69f8c379ca8f",
+      "local_sha256": "615da77e9084bb76e83b50732d68d957447d0dc98e97b6554dbeda23f3941e18",
+      "mode": "100644",
+      "reason": "Apply the server-stamped ZAUR calculator toolset after onboarding fold-in only when the locked operator test profile is enabled; ordinary profiles retain configured toolsets."
+    },
+    {
       "path": "tui_gateway/methods_complete.py",
       "upstream_git_blob_sha1": "25786933d696a0406bfe7a882b9de487c953f73f",
       "local_sha256": "955b7b01cc0723df2d0c15e1ea1eec13fb6ae9efc957a7a62012e09f88125a19",
