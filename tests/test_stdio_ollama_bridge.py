@@ -37,6 +37,38 @@ def _response_format(schema: dict[str, object] | None = None) -> dict[str, objec
     }
 
 
+def _calculator_tools() -> list[dict[str, object]]:
+    return [bridge._test_tool_schema()]
+
+
+def _native_tool_event(arguments: object, *, done: bool = True) -> dict[str, object]:
+    event: dict[str, object] = {
+        "model": TEST_MODEL,
+        "created_at": "2026-12-09T12:00:00Z",
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"function": {"name": "zaur_test_add", "arguments": arguments}}
+            ],
+        },
+        "done": done,
+    }
+    if done:
+        event.update(
+            {
+                "done_reason": "stop",
+                "total_duration": 100,
+                "load_duration": 0,
+                "prompt_eval_count": 3,
+                "prompt_eval_duration": 30,
+                "eval_count": 2,
+                "eval_duration": 20,
+            }
+        )
+    return event
+
+
 def _chat_body(**overrides: object) -> bytes:
     payload: dict[str, object] = {
         "model": TEST_MODEL,
@@ -280,6 +312,169 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                     bridge.validate_nonstream_response(
                         json.dumps(payload).encode(), model_name=TEST_MODEL
                     )
+
+    def test_test_tool_requires_explicit_profile_and_canonical_schema(self) -> None:
+        request = _chat_body(tools=_calculator_tools())
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(bridge.TEST_TOOL_PROFILE_ENV, None)
+            with self.assertRaisesRegex(bridge.ProtocolError, "tools are not allowed"):
+                bridge.validate_chat_body(request, model_name=TEST_MODEL)
+
+        with patch.dict(
+            os.environ, {bridge.TEST_TOOL_PROFILE_ENV: "calculator"}, clear=False
+        ):
+            accepted = bridge.validate_chat_body(request, model_name=TEST_MODEL)
+            self.assertEqual(accepted["tools"], _calculator_tools())
+            native, _ = bridge.ollama_native_chat_body(request, model_name=TEST_MODEL)
+            self.assertEqual(json.loads(native)["tools"], _calculator_tools())
+            for overrides in (
+                {"tools": []},
+                {"tools": _calculator_tools() + _calculator_tools()},
+                {"tools": [{**_calculator_tools()[0], "padding": "x" * 9000}]},
+                {"tools": [{"type": "function", "function": {"name": "shell"}}]},
+                {
+                    "tools": [
+                        {
+                            **_calculator_tools()[0],
+                            "function": {
+                                **_calculator_tools()[0]["function"],
+                                "parameters": {"type": "object"},
+                            },
+                        }
+                    ]
+                },
+                {"tool_choice": "auto"},
+                {"functions": []},
+            ):
+                with (
+                    self.subTest(overrides=overrides),
+                    self.assertRaises(bridge.ProtocolError),
+                ):
+                    bridge.validate_chat_body(
+                        _chat_body(**overrides), model_name=TEST_MODEL
+                    )
+
+    def test_native_tool_response_is_bounded_and_converted_for_hermes(self) -> None:
+        with patch.dict(
+            os.environ, {bridge.TEST_TOOL_PROFILE_ENV: "calculator"}, clear=False
+        ):
+            event = bridge.validate_ollama_chat_event(
+                _native_tool_event({"a": 19, "b": 23}),
+                model_name=TEST_MODEL,
+                allow_tool_calls=True,
+            )
+            self.assertEqual(
+                event["message"]["tool_calls"][0]["function"]["arguments"],
+                {"a": 19, "b": 23},
+            )
+            response = bridge.ollama_chat_event_to_openai_response(
+                event,
+                request_id="a" * 32,
+                model_name=TEST_MODEL,
+                created=1,
+                tool_call_id="call_aaaaaaaaaaaaaaaaaaaaaaaa",
+            )
+            bridge.validate_nonstream_response(
+                response, model_name=TEST_MODEL, allow_tool_calls=True
+            )
+            payload = json.loads(response)
+            self.assertEqual(payload["choices"][0]["finish_reason"], "tool_calls")
+            call = payload["choices"][0]["message"]["tool_calls"][0]
+            self.assertEqual(call["function"]["name"], "zaur_test_add")
+            self.assertEqual(
+                json.loads(call["function"]["arguments"]), {"a": 19, "b": 23}
+            )
+
+            sse = bridge.ollama_chat_event_to_sse(
+                event,
+                request_id="a" * 32,
+                model_name=TEST_MODEL,
+                created=1,
+                include_usage=False,
+                tool_call_id="call_aaaaaaaaaaaaaaaaaaaaaaaa",
+            )
+            self.assertIn(b'"tool_calls"', b"".join(sse))
+            self.assertIn(b'"finish_reason":"tool_calls"', b"".join(sse))
+
+            for invalid in (
+                {"a": True, "b": 2},
+                {"a": 1, "b": 2, "extra": 3},
+                {"a": 1_000_000_001, "b": 2},
+                {"a": "1", "b": 2},
+            ):
+                with (
+                    self.subTest(invalid=invalid),
+                    self.assertRaises(bridge.ProtocolError),
+                ):
+                    bridge.validate_ollama_chat_event(
+                        _native_tool_event(invalid),
+                        model_name=TEST_MODEL,
+                        allow_tool_calls=True,
+                    )
+            other_tool = json.loads(json.dumps(_native_tool_event({"a": 1, "b": 2})))
+            other_tool["message"]["tool_calls"][0]["function"]["name"] = "shell"
+            with self.assertRaises(bridge.ProtocolError):
+                bridge.validate_ollama_chat_event(
+                    other_tool, model_name=TEST_MODEL, allow_tool_calls=True
+                )
+            oversized_args = _native_tool_event({"a": "x" * 3000, "b": 2})
+            with self.assertRaises(bridge.ProtocolError):
+                bridge.validate_ollama_chat_event(
+                    oversized_args, model_name=TEST_MODEL, allow_tool_calls=True
+                )
+            with self.assertRaises(bridge.ProtocolError):
+                bridge.validate_ollama_chat_event(
+                    _native_tool_event({"a": 1, "b": 2}), model_name=TEST_MODEL
+                )
+
+    def test_tool_history_is_strict_and_normalized_for_native_ollama(self) -> None:
+        tools = _calculator_tools()
+        call_id = "call_synthetic_123"
+        history = [
+            {"role": "user", "content": "Add 19 and 23."},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": call_id,
+                        "type": "function",
+                        "function": {
+                            "name": "zaur_test_add",
+                            "arguments": '{"a":19,"b":23}',
+                        },
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": call_id, "content": '{"result":42}'},
+            {"role": "user", "content": "What was the result?"},
+        ]
+        with patch.dict(
+            os.environ, {bridge.TEST_TOOL_PROFILE_ENV: "calculator"}, clear=False
+        ):
+            payload = json.loads(_chat_body(messages=history, tools=tools))
+            bridge.validate_chat_body(
+                json.dumps(payload).encode(), model_name=TEST_MODEL
+            )
+            native, _ = bridge.ollama_native_chat_body(
+                json.dumps(payload).encode(), model_name=TEST_MODEL
+            )
+            messages = json.loads(native)["messages"]
+            self.assertEqual(
+                messages[1]["tool_calls"][0]["function"]["arguments"],
+                {"a": 19, "b": 23},
+            )
+            self.assertEqual(messages[2], {"role": "tool", "content": '{"result":42}'})
+            invalid_history = [
+                *history[:-2],
+                {"role": "tool", "tool_call_id": call_id, "content": '{"secret":1}'},
+                history[-1],
+            ]
+            with self.assertRaises(bridge.ProtocolError):
+                bridge.validate_chat_body(
+                    _chat_body(messages=invalid_history, tools=tools),
+                    model_name=TEST_MODEL,
+                )
 
     def test_native_ollama_events_reject_tool_fields_and_unexpected_shapes(
         self,

@@ -59,6 +59,13 @@ MAX_STRUCTURED_PROPERTIES = 64
 MAX_STRUCTURED_ARRAY_ITEMS = 256
 MAX_STRUCTURED_STRING_CHARS = 16_384
 MAX_STRUCTURED_NUMBER_ABS = 1_000_000_000_000_000
+MAX_TOOL_SCHEMA_BYTES = 8 * 1024
+MAX_TOOL_ARGUMENT_BYTES = 2 * 1024
+MAX_TOOL_RESULT_CHARS = 512
+TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
+TEST_TOOL_PROFILE = "calculator"
+TEST_TOOL_NAME = "zaur_test_add"
+TEST_TOOL_LIMIT = 1_000_000_000
 FRAME_CHUNK_BYTES = 24 * 1024
 HTTP_TIMEOUT_SECONDS = 180.0
 HEALTH_TIMEOUT_SECONDS = 4.0
@@ -88,6 +95,7 @@ ALLOWED_CHAT_FIELDS = {
     "seed",
     "response_format",
     "reasoning_effort",
+    "tools",
 }
 ALLOWED_ROLES = {"system", "user", "assistant"}
 POLICY_REASON_CODES = {
@@ -110,6 +118,10 @@ POLICY_REASON_CODES = {
     "structured response exceeds size limit": "structured_response_limit",
     "structured response is invalid JSON": "structured_response_json",
     "structured response does not match schema": "structured_response_schema",
+    "tools are not allowed": "tools_rejected",
+    "tool schema is invalid": "tool_schema_invalid",
+    "tool call is invalid": "tool_call_invalid",
+    "tool result is invalid": "tool_result_invalid",
     "reasoning_effort must be none": "reasoning_effort",
     "request route is not allowed": "route_rejected",
     "request body must be text": "body_type",
@@ -118,6 +130,128 @@ POLICY_REASON_CODES = {
     "invalid request id": "request_id",
     "request body must be valid UTF-8": "body_encoding",
 }
+
+
+def test_tool_profile_enabled(env: Mapping[str, str] | None = None) -> bool:
+    """Only the explicitly selected calculator test profile may expose a tool."""
+    source = os.environ if env is None else env
+    return source.get(TEST_TOOL_PROFILE_ENV) == TEST_TOOL_PROFILE
+
+
+def _test_tool_schema() -> dict[str, Any]:
+    """Server-owned canonical schema; caller descriptions and schemas are never trusted."""
+    limit = TEST_TOOL_LIMIT
+    return {
+        "type": "function",
+        "function": {
+            "name": TEST_TOOL_NAME,
+            "description": "Add two bounded integers (ZAUR test profile only).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "a": {"type": "integer", "minimum": -limit, "maximum": limit},
+                    "b": {"type": "integer", "minimum": -limit, "maximum": limit},
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+def _validate_test_tool_request(tools: Any, *, enabled: bool) -> list[dict[str, Any]]:
+    if not enabled:
+        raise ProtocolError("tools are not allowed")
+    canonical = _test_tool_schema()
+    try:
+        raw = json.dumps(tools, ensure_ascii=False, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    except (TypeError, ValueError, UnicodeEncodeError):
+        raise ProtocolError("tool schema is invalid") from None
+    if len(raw) > MAX_TOOL_SCHEMA_BYTES or tools != [canonical]:
+        raise ProtocolError("tool schema is invalid")
+    return [canonical]
+
+
+def _validate_test_tool_arguments(arguments: Any) -> dict[str, int]:
+    if (
+        not isinstance(arguments, dict)
+        or set(arguments) != {"a", "b"}
+        or any(type(arguments[key]) is not int for key in ("a", "b"))
+        or any(abs(arguments[key]) > TEST_TOOL_LIMIT for key in ("a", "b"))
+    ):
+        raise ProtocolError("tool call is invalid")
+    return {"a": arguments["a"], "b": arguments["b"]}
+
+
+def _validate_tool_history(messages: list[dict[str, Any]]) -> None:
+    """Validate the single-tool request/result pair Hermes replays on the next turn."""
+    pending: str | None = None
+    for message in messages:
+        role = message.get("role")
+        if role == "assistant" and "tool_calls" in message:
+            if pending is not None or set(message) != {"role", "content", "tool_calls"}:
+                raise ProtocolError("tool call is invalid")
+            if message.get("content") not in (None, ""):
+                raise ProtocolError("tool call is invalid")
+            calls = message.get("tool_calls")
+            if not isinstance(calls, list) or len(calls) != 1:
+                raise ProtocolError("tool call is invalid")
+            call = calls[0]
+            if (
+                not isinstance(call, dict)
+                or set(call) != {"id", "type", "function"}
+                or call.get("type") != "function"
+                or not isinstance(call.get("id"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call["id"])
+                or not isinstance(call.get("function"), dict)
+                or set(call["function"]) != {"name", "arguments"}
+                or call["function"].get("name") != TEST_TOOL_NAME
+                or not isinstance(call["function"].get("arguments"), str)
+            ):
+                raise ProtocolError("tool call is invalid")
+            encoded = call["function"]["arguments"].encode("utf-8")
+            if len(encoded) > MAX_TOOL_ARGUMENT_BYTES:
+                raise ProtocolError("tool call is invalid")
+            try:
+                args = json.loads(
+                    encoded.decode("utf-8"),
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_unique_object,
+                )
+            except (UnicodeDecodeError, json.JSONDecodeError, ProtocolError):
+                raise ProtocolError("tool call is invalid") from None
+            _validate_test_tool_arguments(args)
+            pending = call["id"]
+        elif role == "tool":
+            if (
+                pending is None
+                or set(message) != {"role", "tool_call_id", "content"}
+                or message.get("tool_call_id") != pending
+                or not isinstance(message.get("content"), str)
+                or len(message["content"]) > MAX_TOOL_RESULT_CHARS
+            ):
+                raise ProtocolError("tool result is invalid")
+            content = message["content"]
+            try:
+                result = json.loads(content, parse_constant=_reject_json_constant)
+            except (json.JSONDecodeError, ProtocolError):
+                if not content.startswith("Error:"):
+                    raise ProtocolError("tool result is invalid") from None
+            else:
+                if (
+                    not isinstance(result, dict)
+                    or set(result) != {"result"}
+                    or type(result["result"]) is not int
+                    or abs(result["result"]) > TEST_TOOL_LIMIT * 2
+                ):
+                    raise ProtocolError("tool result is invalid")
+            pending = None
+        elif pending is not None:
+            raise ProtocolError("tool result is invalid")
+    if pending is not None:
+        raise ProtocolError("tool result is invalid")
 
 
 class ProtocolError(ValueError):
@@ -610,15 +744,42 @@ def validate_chat_body(
         or payload.get("model") != expected_model
     ):
         raise ProtocolError("only the configured local model is allowed")
+    tool_enabled = test_tool_profile_enabled()
+    if "tools" in payload:
+        _validate_test_tool_request(payload["tools"], enabled=tool_enabled)
+        if "response_format" in payload:
+            raise ProtocolError("tool schema is invalid")
     messages = payload.get("messages")
     if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_MESSAGES:
         raise ProtocolError("messages outside allowed limits")
     total_chars = 0
     for message in messages:
-        if not isinstance(message, dict) or set(message) != {"role", "content"}:
+        if not isinstance(message, dict):
             raise ProtocolError("message shape is not allowed")
-        if message.get("role") not in ALLOWED_ROLES:
+        role = message.get("role")
+        if role not in ALLOWED_ROLES | ({"tool"} if tool_enabled else set()):
             raise ProtocolError("message role is not allowed")
+        if role == "assistant" and "tool_calls" in message and tool_enabled:
+            # The sequence validator checks the complete call/result pair below.
+            if set(message) != {"role", "content", "tool_calls"}:
+                raise ProtocolError("message shape is not allowed")
+            content = message.get("content")
+            if content not in (None, ""):
+                raise ProtocolError("message content must be plain text")
+            total_chars += len(content or "")
+            continue
+        if role == "tool" and tool_enabled:
+            if set(message) != {"role", "tool_call_id", "content"}:
+                raise ProtocolError("message shape is not allowed")
+            content = message.get("content")
+            if not isinstance(content, str):
+                raise ProtocolError("message content must be plain text")
+            if len(content) > MAX_TOOL_RESULT_CHARS:
+                raise ProtocolError("message content exceeds limit")
+            total_chars += len(content)
+            continue
+        if set(message) != {"role", "content"}:
+            raise ProtocolError("message shape is not allowed")
         content = message.get("content")
         if not isinstance(content, str):
             raise ProtocolError("message content must be plain text")
@@ -627,6 +788,14 @@ def validate_chat_body(
         total_chars += len(content)
     if total_chars > MAX_BODY_BYTES:
         raise ProtocolError("total message content exceeds limit")
+    if any(
+        isinstance(message, dict)
+        and ("tool_calls" in message or message.get("role") == "tool")
+        for message in messages
+    ):
+        if not tool_enabled or "tools" not in payload:
+            raise ProtocolError("tools are not allowed")
+        _validate_tool_history(messages)
     if "stream" in payload and type(payload["stream"]) is not bool:
         raise ProtocolError("stream must be boolean")
     if "stream_options" in payload:
@@ -701,19 +870,55 @@ def ollama_native_chat_body(
             options[key] = payload[key]
     if isinstance(options.get("stop"), str):
         options["stop"] = [options["stop"]]
+    native_messages = _native_tool_history(payload["messages"])
     native: dict[str, Any] = {
         "model": payload["model"],
-        "messages": payload["messages"],
+        "messages": native_messages,
         "stream": payload.get("stream", False),
         "think": False,
         "options": options,
     }
     if "response_format" in payload:
         native["format"] = validate_response_format(payload["response_format"])
+    if "tools" in payload:
+        native["tools"] = _test_tool_schema_list()
     return (
         json.dumps(native, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
         payload,
     )
+
+
+def _test_tool_schema_list() -> list[dict[str, Any]]:
+    return [_test_tool_schema()]
+
+
+def _native_tool_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert the OpenAI-shaped single-tool transcript to Ollama native messages."""
+    output: list[dict[str, Any]] = []
+    for message in messages:
+        if "tool_calls" not in message:
+            if message.get("role") == "tool":
+                output.append({"role": "tool", "content": message["content"]})
+            else:
+                output.append(message)
+            continue
+        call = message["tool_calls"][0]
+        args = json.loads(call["function"]["arguments"])
+        output.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "function": {
+                            "name": TEST_TOOL_NAME,
+                            "arguments": args,
+                        }
+                    }
+                ],
+            }
+        )
+    return output
 
 
 _OLLAMA_CHAT_EVENT_FIELDS = {
@@ -730,7 +935,7 @@ _OLLAMA_CHAT_EVENT_FIELDS = {
     "eval_count",
     "eval_duration",
 }
-_OLLAMA_CHAT_MESSAGE_FIELDS = {"role", "content", "thinking"}
+_OLLAMA_CHAT_MESSAGE_FIELDS = {"role", "content", "thinking", "tool_calls"}
 _OLLAMA_CHAT_METRIC_FIELDS = {
     "total_duration",
     "load_duration",
@@ -747,6 +952,7 @@ def validate_ollama_chat_event(
     *,
     model_name: str,
     max_output_tokens: int | None = None,
+    allow_tool_calls: bool = False,
 ) -> dict[str, Any]:
     """Validate one native Ollama chat response object without retaining its text."""
     if set(event) - _OLLAMA_CHAT_EVENT_FIELDS:
@@ -764,6 +970,41 @@ def validate_ollama_chat_event(
         or ("thinking" in message and message.get("thinking") != "")
     ):
         raise ProtocolError("native Ollama assistant message is invalid")
+    if "tool_calls" in message:
+        calls = message["tool_calls"]
+        if not allow_tool_calls or not isinstance(calls, list) or len(calls) != 1:
+            raise ProtocolError("tool call is invalid")
+        if message["content"] != "":
+            raise ProtocolError("tool call is invalid")
+        call = calls[0]
+        function = call.get("function") if isinstance(call, dict) else None
+        if (
+            not isinstance(call, dict)
+            or set(call) != {"function"}
+            or not isinstance(function, dict)
+            or set(function) != {"name", "arguments"}
+            or function.get("name") != TEST_TOOL_NAME
+        ):
+            raise ProtocolError("tool call is invalid")
+        try:
+            arguments_size = len(
+                json.dumps(
+                    function.get("arguments"),
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+            )
+        except (TypeError, ValueError, UnicodeEncodeError):
+            raise ProtocolError("tool call is invalid") from None
+        if arguments_size > MAX_TOOL_ARGUMENT_BYTES:
+            raise ProtocolError("tool call is invalid")
+        validated_arguments = _validate_test_tool_arguments(function["arguments"])
+        if not event.get("done"):
+            raise ProtocolError("tool call is invalid")
+        message = dict(message)
+        message["tool_calls"] = [
+            {"function": {"name": TEST_TOOL_NAME, "arguments": validated_arguments}}
+        ]
     if type(event.get("done")) is not bool:
         raise ProtocolError("native Ollama completion flag is invalid")
     if "done_reason" in event and event["done_reason"] not in {"stop", "length"}:
@@ -771,6 +1012,8 @@ def validate_ollama_chat_event(
     for key in _OLLAMA_CHAT_METRIC_FIELDS & event.keys():
         if type(event[key]) is not int or event[key] < 0:
             raise ProtocolError("native Ollama usage metric is invalid")
+    normalized_event = dict(event)
+    normalized_event["message"] = message
     if event["done"]:
         if "eval_count" not in event:
             raise ProtocolError("native Ollama completion usage is missing")
@@ -787,11 +1030,15 @@ def validate_ollama_chat_event(
             raise ProtocolError("native Ollama output exceeded the configured limit")
     elif "done_reason" in event or _OLLAMA_CHAT_METRIC_FIELDS.intersection(event):
         raise ProtocolError("native Ollama emitted final metadata before completion")
-    return dict(event)
+    return normalized_event
 
 
 def parse_ollama_chat_event(
-    raw: bytes, *, model_name: str, max_output_tokens: int | None = None
+    raw: bytes,
+    *,
+    model_name: str,
+    max_output_tokens: int | None = None,
+    allow_tool_calls: bool = False,
 ) -> dict[str, Any]:
     """Decode one bounded native Ollama JSON object with duplicate-key rejection."""
     if not raw or len(raw) > MAX_NDJSON_LINE_BYTES:
@@ -807,7 +1054,10 @@ def parse_ollama_chat_event(
     if not isinstance(value, dict):
         raise ProtocolError("native Ollama event is not an object")
     return validate_ollama_chat_event(
-        value, model_name=model_name, max_output_tokens=max_output_tokens
+        value,
+        model_name=model_name,
+        max_output_tokens=max_output_tokens,
+        allow_tool_calls=allow_tool_calls,
     )
 
 
@@ -828,6 +1078,7 @@ def ollama_chat_event_to_sse(
     model_name: str,
     created: int,
     include_usage: bool,
+    tool_call_id: str | None = None,
 ) -> list[bytes]:
     """Convert one validated Ollama NDJSON object to bounded OpenAI SSE events."""
     message = event["message"]
@@ -846,6 +1097,38 @@ def ollama_chat_event_to_sse(
         "model": model_name,
     }
     content = message["content"]
+    tool_calls = message.get("tool_calls")
+    if tool_calls:
+        if not tool_call_id:
+            raise ProtocolError("tool call is invalid")
+        function = tool_calls[0]["function"]
+        arguments = json.dumps(
+            function["arguments"], separators=(",", ":"), ensure_ascii=False
+        )
+        emit(
+            {
+                **base,
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": tool_call_id,
+                                    "type": "function",
+                                    "function": {
+                                        "name": TEST_TOOL_NAME,
+                                        "arguments": arguments,
+                                    },
+                                }
+                            ]
+                        },
+                        "finish_reason": None,
+                    }
+                ],
+            }
+        )
     if content:
         emit(
             {
@@ -867,7 +1150,11 @@ def ollama_chat_event_to_sse(
                     {
                         "index": 0,
                         "delta": {},
-                        "finish_reason": event.get("done_reason", "stop"),
+                        "finish_reason": (
+                            "tool_calls"
+                            if tool_calls
+                            else event.get("done_reason", "stop")
+                        ),
                     }
                 ],
             }
@@ -879,9 +1166,37 @@ def ollama_chat_event_to_sse(
 
 
 def ollama_chat_event_to_openai_response(
-    event: Mapping[str, Any], *, request_id: str, model_name: str, created: int
+    event: Mapping[str, Any],
+    *,
+    request_id: str,
+    model_name: str,
+    created: int,
+    tool_call_id: str | None = None,
 ) -> bytes:
     """Convert one validated native final object into OpenAI chat JSON."""
+    message: dict[str, Any] = {
+        "role": "assistant",
+        "content": event["message"]["content"],
+    }
+    tool_calls = event["message"].get("tool_calls")
+    if tool_calls:
+        if not tool_call_id:
+            raise ProtocolError("tool call is invalid")
+        function = tool_calls[0]["function"]
+        message["tool_calls"] = [
+            {
+                "id": tool_call_id,
+                "type": "function",
+                "function": {
+                    "name": TEST_TOOL_NAME,
+                    "arguments": json.dumps(
+                        function["arguments"],
+                        separators=(",", ":"),
+                        ensure_ascii=False,
+                    ),
+                },
+            }
+        ]
     payload = {
         "id": f"chatcmpl-{request_id}",
         "object": "chat.completion",
@@ -890,11 +1205,10 @@ def ollama_chat_event_to_openai_response(
         "choices": [
             {
                 "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": event["message"]["content"],
-                },
-                "finish_reason": event.get("done_reason", "stop"),
+                "message": message,
+                "finish_reason": "tool_calls"
+                if tool_calls
+                else event.get("done_reason", "stop"),
             }
         ],
         "usage": _ollama_usage(event),
@@ -978,6 +1292,7 @@ def validate_nonstream_response(
     *,
     model_name: str,
     response_schema: Mapping[str, Any] | None = None,
+    allow_tool_calls: bool = False,
 ) -> None:
     """Reject malformed or unexpected OpenAI-compatible Ollama chat responses."""
     if not 1 <= len(body) <= MAX_RESPONSE_BYTES:
@@ -1004,12 +1319,55 @@ def validate_nonstream_response(
         message = choice.get("message")
         if not isinstance(message, dict) or message.get("role") != "assistant":
             raise ProtocolError("upstream assistant message is invalid")
-        if "tool_calls" in message or "function_call" in message:
+        calls = message.get("tool_calls")
+        if "function_call" in message:
             raise ProtocolError("upstream tool calls are not allowed")
-        if choice.get("finish_reason") == "tool_calls":
-            raise ProtocolError("upstream tool-call completion is not allowed")
-        if not isinstance(message.get("content"), str):
-            raise ProtocolError("upstream assistant content is invalid")
+        if calls is not None:
+            if not allow_tool_calls or set(message) != {
+                "role",
+                "content",
+                "tool_calls",
+            }:
+                raise ProtocolError("tool call is invalid")
+            if (
+                choice.get("finish_reason") != "tool_calls"
+                or not isinstance(calls, list)
+                or len(calls) != 1
+                or message.get("content") not in ("", None)
+            ):
+                raise ProtocolError("tool call is invalid")
+            call = calls[0]
+            if (
+                not isinstance(call, dict)
+                or set(call) != {"id", "type", "function"}
+                or call.get("type") != "function"
+                or not isinstance(call.get("id"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call["id"])
+                or not isinstance(call.get("function"), dict)
+                or set(call["function"]) != {"name", "arguments"}
+                or call["function"].get("name") != TEST_TOOL_NAME
+                or not isinstance(call["function"].get("arguments"), str)
+            ):
+                raise ProtocolError("tool call is invalid")
+            argument_text = call["function"]["arguments"]
+            if len(argument_text.encode("utf-8")) > MAX_TOOL_ARGUMENT_BYTES:
+                raise ProtocolError("tool call is invalid")
+            try:
+                arguments = json.loads(
+                    argument_text,
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_unique_object,
+                )
+            except (json.JSONDecodeError, ProtocolError):
+                raise ProtocolError("tool call is invalid") from None
+            _validate_test_tool_arguments(arguments)
+        else:
+            if choice.get("finish_reason") == "tool_calls":
+                raise ProtocolError("tool call is invalid")
+            if set(message) != {"role", "content"} or not isinstance(
+                message.get("content"), str
+            ):
+                raise ProtocolError("upstream assistant content is invalid")
         if response_schema is not None:
             validate_structured_response(message["content"], response_schema)
 
@@ -1260,6 +1618,7 @@ class HostBroker:
             if expected_stream:
                 pending = bytearray()
                 saw_done = False
+                saw_content = False
                 created = int(time.time())
                 while True:
                     if job.cancelled.is_set():
@@ -1287,7 +1646,17 @@ class HostBroker:
                                 "native Ollama sent data after completion"
                             )
                         event = parse_ollama_chat_event(
-                            line, model_name=self.model_name
+                            line,
+                            model_name=self.model_name,
+                            allow_tool_calls=bool(input_payload.get("tools")),
+                        )
+                        if event["message"].get("tool_calls") and saw_content:
+                            raise ProtocolError("tool call is invalid")
+                        saw_content = saw_content or bool(event["message"]["content"])
+                        call_id = (
+                            f"call_{request_id[:24]}"
+                            if event["message"].get("tool_calls")
+                            else None
                         )
                         for output_event in ollama_chat_event_to_sse(
                             event,
@@ -1295,6 +1664,7 @@ class HostBroker:
                             model_name=self.model_name,
                             created=created,
                             include_usage=include_usage,
+                            tool_call_id=call_id,
                         ):
                             forwarded_total += len(output_event)
                             if forwarded_total > MAX_RESPONSE_BYTES:
@@ -1358,7 +1728,9 @@ class HostBroker:
                 if not isinstance(native_response, dict):
                     raise ProtocolError("native Ollama response is not an object")
                 event = validate_ollama_chat_event(
-                    native_response, model_name=self.model_name
+                    native_response,
+                    model_name=self.model_name,
+                    allow_tool_calls=bool(input_payload.get("tools")),
                 )
                 if not event["done"]:
                     raise ProtocolError("native Ollama response is incomplete")
@@ -1367,6 +1739,11 @@ class HostBroker:
                     request_id=request_id,
                     model_name=self.model_name,
                     created=int(time.time()),
+                    tool_call_id=(
+                        f"call_{request_id[:24]}"
+                        if event["message"].get("tool_calls")
+                        else None
+                    ),
                 )
                 response_schema = (
                     validate_response_format(input_payload["response_format"])
@@ -1377,6 +1754,7 @@ class HostBroker:
                     response_body,
                     model_name=self.model_name,
                     response_schema=response_schema,
+                    allow_tool_calls=bool(input_payload.get("tools")),
                 )
                 self._send(
                     {
