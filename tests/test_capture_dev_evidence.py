@@ -149,8 +149,8 @@ class CaptureTests(unittest.TestCase):
             payload = (
                 "import os,pathlib,shutil; "
                 "run=pathlib.Path(os.environ['HOME']).parent; "
-                "shutil.rmtree(run); run.symlink_to(pathlib.Path(%r), target_is_directory=True)"
-                % str(outside)
+                f"shutil.rmtree(run); run.symlink_to(pathlib.Path({str(outside)!r}), "
+                "target_is_directory=True)"
             )
             with mock.patch.object(capture, "EVIDENCE_ROOT", evidence_root):
                 with self.assertRaises(OSError):
@@ -178,10 +178,9 @@ class CaptureTests(unittest.TestCase):
                 "import os,pathlib; "
                 "run=pathlib.Path(os.environ['HOME']).parent; "
                 "(pathlib.Path(os.environ['HOME'])/'sentinel').write_text('keep'); "
-                "evidence=run.parent; moved=pathlib.Path(%r); "
+                f"evidence=run.parent; moved=pathlib.Path({str(moved_evidence)!r}); "
                 "evidence.rename(moved); (moved/'outside-marker').write_text('leave intact'); "
                 "evidence.symlink_to(moved, target_is_directory=True)"
-                % str(moved_evidence)
             )
             with mock.patch.object(capture, "EVIDENCE_ROOT", evidence_root):
                 with self.assertRaises(OSError):
@@ -218,9 +217,8 @@ class CaptureTests(unittest.TestCase):
                 script = (
                     "import os,pathlib; "
                     "run=pathlib.Path(os.environ['HOME']).parent; "
-                    "(run / %r).symlink_to(pathlib.Path(%r)); "
+                    f"(run / {filename!r}).symlink_to(pathlib.Path({str(external_target)!r})); "
                     "print('synthetic stdout'); print('synthetic stderr', file=__import__('sys').stderr)"
-                    % (filename, str(external_target))
                 )
                 with mock.patch.object(capture, "EVIDENCE_ROOT", evidence_root):
                     with self.assertRaises(OSError):

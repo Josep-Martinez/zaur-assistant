@@ -21,7 +21,7 @@ import stat
 import subprocess
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO, Sequence
 
@@ -496,7 +496,7 @@ def capture(
         raise ValueError("evidence path must not contain a symlink")
     verified_state_root = state_root.resolve(strict=True)
 
-    timestamp = datetime.now(timezone.utc)
+    timestamp = datetime.now(UTC)
     run_id = f"{timestamp.strftime('%Y%m%dT%H%M%S.%fZ')}-{_slug(name)}"
     run_dir = EVIDENCE_ROOT / run_id
     run_dir.mkdir(mode=0o700)
@@ -605,7 +605,7 @@ def capture(
         "run_id": run_id,
         "name": name,
         "started_at_utc": timestamp.isoformat(),
-        "finished_at_utc": datetime.now(timezone.utc).isoformat(),
+        "finished_at_utc": datetime.now(UTC).isoformat(),
         "repository_root": ".",
         "branch": run_git("branch", "--show-current"),
         "head": run_git("rev-parse", "HEAD"),

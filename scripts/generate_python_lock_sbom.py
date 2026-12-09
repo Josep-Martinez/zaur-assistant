@@ -8,7 +8,7 @@ import json
 import re
 import tomllib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
@@ -66,12 +66,8 @@ def _checksums(package: dict[str, Any]) -> list[dict[str, str]]:
 def build_sbom(lock_path: Path, title: str) -> dict[str, Any]:
     lock_bytes = lock_path.read_bytes()
     lock = tomllib.loads(lock_bytes.decode("utf-8"))
-    created = (
-        datetime.now(timezone.utc)
-        .replace(microsecond=0)
-        .isoformat()
-        .replace("+00:00", "Z")
-    )
+    created = datetime.now(UTC).replace(microsecond=0).isoformat()
+    created = created.replace("+00:00", "Z")
     lock_sha256 = hashlib.sha256(lock_bytes).hexdigest()
     namespace_uuid = uuid.uuid5(uuid.NAMESPACE_URL, f"zaur:{lock_path}:{lock_sha256}")
     root_package_id = "SPDXRef-RootPackage"

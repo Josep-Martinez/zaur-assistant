@@ -22,9 +22,12 @@ EXPECTED_ACTIONS = {
 }
 USES_RE = re.compile(r"^\s*uses:\s*(\S+?)(?:\s+#\s*(\S+))?\s*$")
 JOB_RE = re.compile(
-    r"^  ([a-z0-9_-]+):\s*\n(.*?)(?=^  [a-z0-9_-]+:\s*$|\Z)", re.M | re.S
+    r"^  ([a-z0-9_-]+):\s*\n(.*?)(?=^  [a-z0-9_-]+:\s*$|\Z)",
+    re.MULTILINE | re.DOTALL,
 )
-WRITE_PERMISSION_RE = re.compile(r"(?m)^\s+[a-z][a-z0-9_-]*:\s*write\s*$", re.I)
+WRITE_PERMISSION_RE = re.compile(
+    r"(?m)^\s+[a-z][a-z0-9_-]*:\s*write\s*$", re.IGNORECASE
+)
 FORBIDDEN_WORKFLOW_PATTERNS = (
     "pull_request_target:",
     "workflow_run:",
