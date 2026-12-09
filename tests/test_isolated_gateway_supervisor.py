@@ -123,6 +123,44 @@ class GatewaySupervisorPolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(gateway.SupervisorError, "environment"):
                 gateway._trusted_child_environment()
 
+    def test_child_environment_propagates_only_one_exact_operator_test_profile(
+        self,
+    ) -> None:
+        fixed = {
+            "HOME": "/home/zaur",
+            "HERMES_HOME": gateway.HERMES_HOME,
+            "XDG_STATE_HOME": gateway.HERMES_HOME + "/state",
+            "ZAUR_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
+            "ZAUR_DEFAULT_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
+            "ZAUR_LLM_BASE_URL": "http://127.0.0.1:11435/v1",
+            "ZAUR_MODEL_NAME": "qwen3.5:4b",
+            "ZAUR_MODEL_CONTEXT": "4096",
+            "ZAUR_MODEL_MAX_OUTPUT_TOKENS": "768",
+            "ZAUR_INFERENCE_PROFILE": "macos-isolated-docker",
+            "OLLAMA_NO_CLOUD": "1",
+            "PATH": "/home/zaur/.local/bin:/usr/local/bin:/usr/bin:/bin",
+        }
+        for key, value in (
+            (gateway.TEST_TOOL_PROFILE_ENV, "calculator"),
+            (gateway.TEST_MEMORY_PROFILE_ENV, "sqlite-readonly"),
+        ):
+            with mock.patch.dict(os.environ, {**fixed, key: value}, clear=True):
+                self.assertEqual(
+                    gateway._trusted_child_environment(), {**fixed, key: value}
+                )
+
+        for test_env in (
+            {gateway.TEST_TOOL_PROFILE_ENV: "arbitrary"},
+            {gateway.TEST_MEMORY_PROFILE_ENV: "writable"},
+            {
+                gateway.TEST_TOOL_PROFILE_ENV: "calculator",
+                gateway.TEST_MEMORY_PROFILE_ENV: "sqlite-readonly",
+            },
+        ):
+            with mock.patch.dict(os.environ, {**fixed, **test_env}, clear=True):
+                with self.assertRaisesRegex(gateway.SupervisorError, "test"):
+                    gateway._trusted_child_environment()
+
     def test_stop_refuses_stale_identity_without_signalling_any_pid(self) -> None:
         stale = {
             "supervisor_pid": 101,

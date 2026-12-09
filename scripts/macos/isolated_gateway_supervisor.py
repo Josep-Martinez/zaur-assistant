@@ -19,6 +19,8 @@ from typing import Any, Sequence
 
 HERMES_COMMAND = "/home/zaur/.local/bin/hermes"
 HERMES_HOME = "/var/lib/zaur/hermes"
+TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
+TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
 SUPERVISOR_PATH = "/opt/zaur/scripts/macos/isolated_gateway_supervisor.py"
 STATE_PATH = Path("/tmp/zaur-isolated-gateway.json")
 LOCK_PATH = Path("/tmp/zaur-isolated-gateway.lock")
@@ -172,6 +174,20 @@ def _trusted_child_environment() -> dict[str, str]:
     for key, value in expected.items():
         if os.environ.get(key) != value:
             raise SupervisorError("isolated Hermes environment does not match policy")
+    # These are process-start-only operator test grants. They are never inferred from
+    # session/RPC/model input, and the two privileged test surfaces cannot be combined.
+    tool_profile = os.environ.get(TEST_TOOL_PROFILE_ENV, "")
+    memory_profile = os.environ.get(TEST_MEMORY_PROFILE_ENV, "")
+    if tool_profile not in {"", "calculator"}:
+        raise SupervisorError("isolated Hermes test tool profile is invalid")
+    if memory_profile not in {"", "sqlite-readonly"}:
+        raise SupervisorError("isolated Hermes test memory profile is invalid")
+    if tool_profile and memory_profile:
+        raise SupervisorError("isolated Hermes test profiles cannot be combined")
+    if tool_profile:
+        expected[TEST_TOOL_PROFILE_ENV] = tool_profile
+    if memory_profile:
+        expected[TEST_MEMORY_PROFILE_ENV] = memory_profile
     return expected
 
 
