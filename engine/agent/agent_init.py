@@ -1907,6 +1907,47 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
     agent.compression_idle_compact_after_seconds = cs.idle_compact_after_seconds
 
 
+def _zaur_test_calculator_context_surface_matches(
+    agent, raw_tools, expected_surface, expected_selection
+) -> bool:
+    """Match only the sole synthetic calculator, either direct or Tool Search wrapped."""
+    expected_raw = {
+        "type": "function",
+        "function": {
+            "name": "zaur_test_add",
+            "description": "Add two bounded integers (ZAUR test profile only).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "a": {
+                        "type": "integer",
+                        "minimum": -1_000_000_000,
+                        "maximum": 1_000_000_000,
+                    },
+                    "b": {
+                        "type": "integer",
+                        "minimum": -1_000_000_000,
+                        "maximum": 1_000_000_000,
+                    },
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+        },
+    }
+    if raw_tools != [expected_raw]:
+        return False
+    direct = agent.tools == raw_tools and agent.valid_tool_names == {"zaur_test_add"}
+    deferred = (
+        agent.tools == expected_surface
+        and agent.valid_tool_names == {"tool_search", "tool_describe", "tool_call"}
+        and len(expected_surface) == 3
+    )
+    return (
+        agent._tool_snapshot_selection == expected_selection and (direct or deferred)
+    )
+
+
 def _enforce_minimum_context(agent, config=None):
     # Reject windows below the 64K floor needed for reliable tool-calling; an explicit
     # positive model.context_length on LM Studio is allowed below the floor.
@@ -1956,43 +1997,27 @@ def _enforce_minimum_context(agent, config=None):
                     getattr(agent, "disabled_toolsets", None),
                 )
                 and getattr(agent, "enabled_toolsets", None) == [TEST_TOOLSET]
-                and getattr(agent, "valid_tool_names", None) == {"zaur_test_add"}
                 and isinstance(getattr(agent, "tools", None), list)
-                and len(agent.tools) == 1
             ):
-                _tool = agent.tools[0]
-                _function = _tool.get("function")
-                _parameters = (
-                    _function.get("parameters")
-                    if isinstance(_function, dict)
-                    else None
+                from tools.schemas import get_tool_definitions
+                from tools.toolsets import agent_tool_surface, tool_selection_key
+
+                _disabled = getattr(agent, "disabled_toolsets", None)
+                _expected_selection = tool_selection_key([TEST_TOOLSET], _disabled)
+                _raw_tools = get_tool_definitions(
+                    enabled_toolsets=[TEST_TOOLSET],
+                    disabled_toolsets=_disabled,
+                    quiet_mode=True,
+                    skip_tool_search_assembly=True,
                 )
-                _calculator_schema_only = (
-                    _tool.get("type") == "function"
-                    and set(_tool) == {"type", "function"}
-                    and isinstance(_function, dict)
-                    and set(_function) == {"name", "description", "parameters"}
-                    and _function.get("name") == "zaur_test_add"
-                    and _function.get("description")
-                    == "Add two bounded integers (ZAUR test profile only)."
-                    and _parameters
-                    == {
-                        "type": "object",
-                        "properties": {
-                            "a": {
-                                "type": "integer",
-                                "minimum": -1_000_000_000,
-                                "maximum": 1_000_000_000,
-                            },
-                            "b": {
-                                "type": "integer",
-                                "minimum": -1_000_000_000,
-                                "maximum": 1_000_000_000,
-                            },
-                        },
-                        "required": ["a", "b"],
-                        "additionalProperties": False,
-                    }
+                _surface = get_tool_definitions(
+                    enabled_toolsets=[TEST_TOOLSET],
+                    disabled_toolsets=_disabled,
+                    quiet_mode=True,
+                )
+                _expected_surface = agent_tool_surface(agent, _surface)
+                _calculator_schema_only = _zaur_test_calculator_context_surface_matches(
+                    agent, _raw_tools, _expected_surface, _expected_selection
                 )
             _allow_locked_local_chat_below_floor = bool(
                 _locked_local_route
@@ -2001,7 +2026,12 @@ def _enforce_minimum_context(agent, config=None):
                     or _calculator_schema_only
                 )
             )
-        except Exception:
+        except Exception as exc:
+            if os.environ.get("ZAUR_TEST_TOOL_PROFILE") == "calculator":
+                logger.warning(
+                    "ZAUR calculator context gate failed closed (%s)",
+                    type(exc).__name__,
+                )
             _allow_locked_local_chat_below_floor = False
     if (
         _ctx

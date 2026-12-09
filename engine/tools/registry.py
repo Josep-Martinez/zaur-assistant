@@ -9,6 +9,7 @@ import importlib
 import inspect
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -1017,12 +1018,35 @@ class ToolRegistry:
         self, name: str, args: dict, *, scope: Optional[str] = None, **kwargs) -> str | dict:
         """Execute a tool handler by name: async handlers bridged via ``run_async()``,
         results normalized, every exception returned as ``{"error": ...}``."""
-        if name == "zaur_test_add":
-            from hermes_cli.zaur_policy import locked_test_tool_call_allowed
+        if (
+            name == "zaur_test_add"
+            or os.environ.get("ZAUR_TEST_TOOL_PROFILE") == "calculator"
+        ):
+            from hermes_cli.zaur_policy import (
+                locked_test_tool_call_allowed,
+                locked_test_tool_profile_enabled,
+            )
+
+            test_profile_enabled = locked_test_tool_profile_enabled()
             enabled = kwargs.pop("enabled_toolsets", None)
             disabled = kwargs.pop("disabled_toolsets", None)
-            if not locked_test_tool_call_allowed(enabled, disabled):
-                return tool_error("The ZAUR calculator test tool is not authorized for this session.")
+            allowed_test_names = {
+                "zaur_test_add",
+                "tool_search",
+                "tool_describe",
+                "tool_call",
+            }
+            if (
+                name not in allowed_test_names
+                or (name != "zaur_test_add" and not test_profile_enabled)
+                or not locked_test_tool_call_allowed(enabled, disabled)
+            ):
+                return tool_error(
+                    "Only the explicitly granted ZAUR calculator test surface is authorized."
+                )
+            if name == "zaur_test_add":
+                kwargs["enabled_toolsets"] = enabled
+                kwargs["disabled_toolsets"] = disabled
         if refusal := hosted_tool_refusal(name):  # deny-by-default in a hosted scope, before any handler
             return tool_error(refusal)
         entry = self.get_entry(name, scope=scope)

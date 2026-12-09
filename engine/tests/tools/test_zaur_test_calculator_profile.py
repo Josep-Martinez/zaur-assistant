@@ -46,6 +46,19 @@ out_of_range = registry.dispatch("zaur_test_add", {"a": 1_000_000_001, "b": 23},
                                  enabled_toolsets=[TEST_TOOLSET])
 external = locked_session_create_problem({"source": "cli", "toolsets": [TEST_TOOLSET]})
 internal = locked_session_create_problem({"source": "cli", "toolsets": [TEST_TOOLSET]}, internal=True)
+registry.register(
+    name="zaur_test_extra",
+    toolset=TEST_TOOLSET,
+    schema={"name": "zaur_test_extra", "description": "synthetic extra", "parameters": {"type": "object"}},
+    handler=lambda _args: "must not execute",
+)
+extra_tool = registry.dispatch(
+    "zaur_test_extra", {}, enabled_toolsets=[TEST_TOOLSET]
+)
+bridge_authorized = registry.dispatch(
+    "tool_call", {}, enabled_toolsets=[TEST_TOOLSET]
+)
+bridge_denied = registry.dispatch("tool_call", {}, enabled_toolsets=[])
 locked_config = {
     "zaur": {"security_profile": "locked-v1"},
     "model": {"provider": "custom", "default": "qwen3.5:4b", "base_url": "http://127.0.0.1:11434/v1"},
@@ -88,6 +101,9 @@ print(json.dumps({
     "external_create_rejected": external is not None,
     "internal_create_accepted": internal is None,
     "policy_toolsets": list(policy.toolsets),
+    "extra_tool": extra_tool,
+    "bridge_authorized": bridge_authorized,
+    "bridge_denied": bridge_denied,
     "forged_session_rejected": forged_session_rejected,
 }))
 """
@@ -124,7 +140,7 @@ def _probe(tmp_path: Path, *, test_profile: bool) -> dict:
 def test_ordinary_locked_profile_has_no_tool_schema_and_denies_dispatch(tmp_path):
     result = _probe(tmp_path, test_profile=False)
     assert result["schema_names"] == []
-    assert "not authorized" in result["denied"]
+    assert "explicitly granted" in result["denied"]
     assert result["external_create_rejected"] is True
 
 
@@ -137,13 +153,16 @@ def test_explicit_calculator_profile_exposes_only_exact_tool_and_validates_args(
     assert json.loads(result["result"]) == {"result": 42}
     assert json.loads(result["loop_result"]) == {"result": 42}
     assert "not authorized" in result["loop_denied"]
-    assert "not authorized" in result["denied"]
-    assert "not authorized" in result["disabled"]
-    assert "not authorized" in result["extra_grant"]
+    assert "explicitly granted" in result["denied"]
+    assert "explicitly granted" in result["disabled"]
+    assert "explicitly granted" in result["extra_grant"]
+    assert "Only the explicitly granted" not in result["bridge_authorized"]
+    assert "Only the explicitly granted" in result["bridge_denied"]
     assert "exactly integer" in result["unknown_arg"]
     assert "integers" in result["bool_arg"]
     assert "between" in result["out_of_range"]
     assert result["external_create_rejected"] is True
     assert result["internal_create_accepted"] is True
     assert result["policy_toolsets"] == ["zaur-test-calculator"]
+    assert "Only the explicitly granted" in result["extra_tool"]
     assert result["forged_session_rejected"] is True

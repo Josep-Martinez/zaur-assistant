@@ -372,67 +372,101 @@ def _calculator_tool_schema():
 class TestZaurLockedCalculatorContext:
     """Only the exact operator-only bounded test schema shares the 4K local chat floor."""
 
-    def _build_calculator(
-        self,
-        monkeypatch,
-        *,
-        context=4096,
-        endpoint="http://127.0.0.1:11434/v1",
-        schemas=None,
-    ):
+    def _agent(self, *, tools, names, selection):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            tools=tools,
+            valid_tool_names=names,
+            _tool_snapshot_selection=selection,
+        )
+
+    def test_exact_operator_calculator_schema_accepts_4k(self):
+        from agent.agent_init import _zaur_test_calculator_context_surface_matches
         from hermes_cli.zaur_policy import TEST_TOOLSET
+        from tools import toolsets
 
-        monkeypatch.setenv("ZAUR_TEST_TOOL_PROFILE", "calculator")
-        monkeypatch.setattr("hermes_cli.zaur_policy.is_locked_mode", lambda *_: True)
-        monkeypatch.setattr(
-            "tools.toolsets.agent_tool_surface",
-            lambda _agent, _schemas: list(
-                schemas if schemas is not None else [_calculator_tool_schema()]
+        bridge_schemas = [
+            {
+                "type": "function",
+                "function": {"name": name, "description": "fixed bridge schema"},
+            }
+            for name in ("tool_search", "tool_describe", "tool_call")
+        ]
+        expected_selection = toolsets.tool_selection_key([TEST_TOOLSET], None)
+        cases = [
+            (
+                self._agent(
+                    tools=[_calculator_tool_schema()],
+                    names={"zaur_test_add"},
+                    selection=expected_selection,
+                ),
+                [_calculator_tool_schema()],
+                [_calculator_tool_schema()],
             ),
-        )
-        config = _locked_config(context, base_url=endpoint, toolsets=[TEST_TOOLSET])
-        return _build_agent(
-            config,
-            probed_ctx=context,
-            base_url=endpoint,
-            enabled_toolsets=[TEST_TOOLSET],
-        )
-
-    def test_exact_operator_calculator_schema_accepts_4k(self, monkeypatch):
-        agent = self._build_calculator(monkeypatch)
-        assert agent.valid_tool_names == {"zaur_test_add"}
-        assert agent.context_compressor.context_length == 4096
-
-    def test_calculator_profile_rejects_context_below_4k(self, monkeypatch):
-        with pytest.raises(ValueError, match="below the minimum"):
-            self._build_calculator(monkeypatch, context=2048)
-
-    def test_calculator_profile_rejects_an_extra_tool(self, monkeypatch):
-        extra = {
-            "type": "function",
-            "function": {"name": "terminal_run", "parameters": {"type": "object"}},
-        }
-        with pytest.raises(ValueError, match="below the minimum"):
-            self._build_calculator(
-                monkeypatch, schemas=[_calculator_tool_schema(), extra]
+            (
+                self._agent(
+                    tools=bridge_schemas,
+                    names={"tool_search", "tool_describe", "tool_call"},
+                    selection=expected_selection,
+                ),
+                [_calculator_tool_schema()],
+                bridge_schemas,
+            ),
+        ]
+        for agent, raw, surface in cases:
+            assert _zaur_test_calculator_context_surface_matches(
+                agent, raw, surface, expected_selection
             )
 
-    def test_calculator_profile_rejects_a_broader_calculator_schema(self, monkeypatch):
-        schema = _calculator_tool_schema()
-        schema["function"]["parameters"]["additionalProperties"] = True
-        with pytest.raises(ValueError, match="below the minimum"):
-            self._build_calculator(monkeypatch, schemas=[schema])
+    def test_calculator_context_gate_rejects_changed_or_expanded_surfaces(self):
+        from agent.agent_init import _zaur_test_calculator_context_surface_matches
+        from hermes_cli.zaur_policy import TEST_TOOLSET
+        from tools import toolsets
 
-    def test_calculator_profile_rejects_noncanonical_schema_metadata(self, monkeypatch):
-        schema = _calculator_tool_schema()
-        schema["function"]["description"] = "Different tool"
-        with pytest.raises(ValueError, match="below the minimum"):
-            self._build_calculator(monkeypatch, schemas=[schema])
-
-    def test_calculator_profile_rejects_noncanonical_endpoint(self, monkeypatch):
-        endpoint = "http://192.168.1.20:11434/v1"
-        with pytest.raises(ValueError, match="below the minimum"):
-            self._build_calculator(monkeypatch, endpoint=endpoint)
+        expected_selection = toolsets.tool_selection_key([TEST_TOOLSET], None)
+        raw = [_calculator_tool_schema()]
+        bridge = [
+            {
+                "type": "function",
+                "function": {"name": name, "description": "fixed bridge schema"},
+            }
+            for name in ("tool_search", "tool_describe", "tool_call")
+        ]
+        extra = {"type": "function", "function": {"name": "terminal_run"}}
+        altered = _calculator_tool_schema()
+        altered["function"]["parameters"]["additionalProperties"] = True
+        cases = [
+            (
+                raw + [extra],
+                bridge,
+                {"tool_search", "tool_describe", "tool_call"},
+                expected_selection,
+            ),
+            (
+                [altered],
+                [_calculator_tool_schema()],
+                {"zaur_test_add"},
+                expected_selection,
+            ),
+            (
+                raw,
+                bridge,
+                {"tool_search", "tool_describe", "tool_call", "terminal_run"},
+                expected_selection,
+            ),
+            (
+                raw,
+                bridge,
+                {"tool_search", "tool_describe", "tool_call"},
+                (frozenset(), frozenset()),
+            ),
+        ]
+        for invalid_raw, surface, names, selection in cases:
+            agent = self._agent(tools=surface, names=names, selection=selection)
+            assert not _zaur_test_calculator_context_surface_matches(
+                agent, invalid_raw, surface, expected_selection
+            )
 
 
 class TestFloorRefusalNamesTheLocalServerHonestly:

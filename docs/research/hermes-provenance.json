@@ -180,9 +180,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "b7a197280d4eaf72d3e4651f29cd01e19c9befff2c6d78f048b6f5fe14301a80",
+      "local_sha256": "2efd8827d71df9fb306ff410c5878f21bc066b75a34f7f43d3328fe4a71b5654",
       "mode": "100644",
-      "reason": "Includes the ZAUR test-only calculator context-floor gate and regression coverage."
+      "reason": "Adds the ZAUR test-only 4K context exception only for the exact locked calculator schema or its exact deferred bridge surface."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -1090,9 +1090,9 @@
     {
       "path": "tests/agent/test_ollama_num_ctx.py",
       "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
-      "local_sha256": "ab33ef73bd11fdac55c04373fd76ff1c9183c8dd5da9398642fc96301fd1df93",
+      "local_sha256": "cad408d8c7f42c33dabab25729c8cda41a6a24aecfe88d26a7c328d25ed2592e",
       "mode": "100644",
-      "reason": "Includes test-only exact calculator context-floor rejection and a hermetic Ollama probe cache regression."
+      "reason": "ZAUR regression coverage for exact calculator context surfaces and rejection of expanded or stale schemas."
     },
     {
       "path": "tests/agent/test_private_credential_writers.py",
@@ -1839,9 +1839,9 @@
     {
       "path": "tests/tools/test_zaur_test_calculator_profile.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "3b6ff217136f4221d4a09742402716d7e7b8b1b9c0df9cb19f40de5fb03e599d",
+      "local_sha256": "72925cd1d518c944c539948945c78078ea8894623a44f1ea4cc5a6ae0e60ccc6",
       "mode": "100644",
-      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+      "reason": "ZAUR tests for exact calculator test grants, bridge authorization, argument validation, and rejection of dynamically registered extra tools."
     },
     {
       "path": "tests/tui_gateway/test_telegram_botmode_surfacing.py",
@@ -1874,9 +1874,9 @@
     {
       "path": "tools/calls.py",
       "upstream_git_blob_sha1": "07a074875784d772c0415057605d33241a5596c8",
-      "local_sha256": "0ecec6c8c16c277ed51ca23ea16f0cccd55f44c1921825f5aa11946dfd2d290f",
+      "local_sha256": "11dba7c4a11f0d67c38c91843322ca753884f66e0d2c3a1ed0df02480e5df12c",
       "mode": "100644",
-      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+      "reason": "Propagates the verified exact calculator tool grant through the three fixed Tool Search bridge dispatches."
     },
     {
       "path": "tools/mcp/discovery.py",
@@ -1895,9 +1895,9 @@
     {
       "path": "tools/registry.py",
       "upstream_git_blob_sha1": "08da17c560915a1ed5a620c4988c2dd0c1427748",
-      "local_sha256": "00d0601b4c9cb6477cd76813d04371d8c9667a56e52cf8e91364efe36f671539",
+      "local_sha256": "7c8dc1ea322527a50aafd97d350de6ba64bc81878c48820fef4435db7ae45825",
       "mode": "100644",
-      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+      "reason": "Locks operator calculator test profile dispatch to the calculator and three fixed Tool Search bridges; denies late registered tools."
     },
     {
       "path": "tools/toolsets.py",

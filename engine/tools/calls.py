@@ -243,7 +243,12 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
     with the approval observability context bound for the duration."""
     dispatch_kwargs: dict[str, Any] = {
         "task_id": ids.task_id, "session_id": ids.session_id, "conversation_id": ids.conversation_id}
-    if function_name == "zaur_test_add":
+    if function_name in {
+        "zaur_test_add",
+        "tool_search",
+        "tool_describe",
+        "tool_call",
+    }:
         dispatch_kwargs["enabled_toolsets"] = enabled_toolsets
         dispatch_kwargs["disabled_toolsets"] = disabled_toolsets
     if function_name == "execute_code":
