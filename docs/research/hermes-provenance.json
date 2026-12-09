@@ -1930,9 +1930,9 @@
     {
       "path": "tui_gateway/methods_tools.py",
       "upstream_git_blob_sha1": "82b9fb2d2d0602f9eeacc0ebd0288a578c1906d4",
-      "local_sha256": "8a6ca5e1d087657ad1da0669ddac9dc18a8308b97d5bde09de77e1586bd3b16c",
+      "local_sha256": "7641cff54be4790845ce0c1c99e4804ae18c0f925c0e92f73049aa8b6b21c598",
       "mode": "100644",
-      "reason": "Restringe enumeración y ejecución de herramientas por RPC."
+      "reason": "Restricts RPC tool enumeration and execution; lazy session readback reapplies the explicit locked test calculator grant."
     },
     {
       "path": "tui_gateway/rpc_dispatch.py",
