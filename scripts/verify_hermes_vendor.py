@@ -59,8 +59,7 @@ def _checkout_eol_attributes(paths: list[str]) -> dict[str, str]:
             ["git", "check-attr", "-z", "--stdin", "eol"],
             cwd=ROOT,
             input=path_input,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=True,
             timeout=30,
         )
@@ -329,7 +328,7 @@ def _pinned_version() -> str:
     return match.group(1)
 
 
-def verify() -> dict[str, int | str]:
+def verify(engine_root: Path | None = None) -> dict[str, int | str]:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     commit_sha = manifest["commit"]
     if _pinned_commit() != commit_sha:
@@ -386,7 +385,7 @@ def verify() -> dict[str, int | str]:
     exclusions = manifest["intentional_exclusions"]
     inventory = _compare_local_inventory(
         upstream,
-        ROOT / "engine",
+        (engine_root or ROOT / "engine").resolve(),
         exclusions,
         manifest.get("local_deltas", []),
     )
@@ -408,8 +407,18 @@ def verify() -> dict[str, int | str]:
 
 
 def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--engine-root",
+        type=Path,
+        default=ROOT / "engine",
+        help="Hermes source snapshot to verify (defaults to the repository engine/ tree)",
+    )
+    args = parser.parse_args()
     try:
-        print(json.dumps(verify(), indent=2, sort_keys=True))
+        print(json.dumps(verify(args.engine_root), indent=2, sort_keys=True))
     except (KeyError, OSError, json.JSONDecodeError, VerificationError) as exc:
         print(f"Hermes provenance verification failed: {exc}", file=sys.stderr)
         return 1
