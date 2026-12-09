@@ -13,7 +13,9 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "macos"))
 import zaur_live_chat as chat
+import stdio_ollama_bridge as bridge
 
 LOCAL_ENV = {
     "ZAUR_MODEL_NAME": "qwen3.5:4b",
@@ -438,6 +440,29 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(SystemExit):
             chat._parse_args(["--prompt-stdin", "--interactive"])
 
+    def test_cli_timeout_matches_fixed_relay_deadline(self) -> None:
+        self.assertEqual(chat.MAX_TURN_TIMEOUT_SECONDS, bridge.HTTP_TIMEOUT_SECONDS)
+        for value in ("1", "180"):
+            with self.subTest(value=value):
+                args = chat._parse_args(["--prompt", "synthetic", "--timeout", value])
+                self.assertEqual(args.timeout, float(value))
+
+        for value in ("0", "181", "1800", "nan", "inf", "invalid"):
+            with (
+                self.subTest(value=value),
+                mock.patch.object(sys, "stderr", StringIO()),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                chat._parse_args(["--prompt", "synthetic", "--timeout", value])
+            self.assertEqual(raised.exception.code, 2)
+
+    async def test_programmatic_timeout_cannot_exceed_relay_deadline(self) -> None:
+        args = chat._parse_args(["--prompt", "synthetic"])
+        args.timeout = chat.MAX_TURN_TIMEOUT_SECONDS + 1
+
+        with self.assertRaisesRegex(chat.ZaurChatError, "between 1 and 180 seconds"):
+            await chat._main_async(args)
+
     async def test_canonical_flow_uses_custom_qwen_session_then_streams_reply(
         self,
     ) -> None:
@@ -448,17 +473,27 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             yield websocket
 
         deltas: list[str] = []
+        delivery_order: list[str] = []
+
+        def record_delta(text: str) -> None:
+            deltas.append(text)
+            delivery_order.append("delta")
+
         async with chat.open_live_session(
             env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
             attach_fn=lambda _timeout: attach_info(),
             connect_fn=connect,
         ) as session:
             answer = await session.submit(
-                "¿Cuánto es 2 + 2?", deltas.append, turn_timeout=2
+                "¿Cuánto es 2 + 2?",
+                record_delta,
+                on_complete=lambda: delivery_order.append("complete"),
+                turn_timeout=2,
             )
 
         self.assertEqual(answer, "respuesta sintética")
         self.assertEqual(deltas, ["respuesta ", "sintética"])
+        self.assertEqual(delivery_order, ["delta", "delta", "complete"])
         self.assertEqual(
             [frame["method"] for frame in websocket.sent],
             [

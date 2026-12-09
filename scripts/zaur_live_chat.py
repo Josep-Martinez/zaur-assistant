@@ -43,7 +43,10 @@ MAX_EVENT_BACKLOG = 512
 MAX_FRAME_BYTES = 2 * 1024 * 1024
 START_TIMEOUT_SECONDS = 90
 RPC_TIMEOUT_SECONDS = 15
-TURN_TIMEOUT_SECONDS = 180
+# Must stay at or below stdio_ollama_bridge.HTTP_TIMEOUT_SECONDS. The relay's
+# total-request deadline is 180 seconds and does not accept a caller override.
+MAX_TURN_TIMEOUT_SECONDS = 180
+TURN_TIMEOUT_SECONDS = MAX_TURN_TIMEOUT_SECONDS
 ISOLATED_INFERENCE_PROFILE = "macos-isolated-docker"
 NORMAL_INFERENCE_PORT = 11434
 ISOLATED_INFERENCE_PORT = 11435
@@ -573,6 +576,7 @@ class LiveSession:
         self,
         text: str,
         on_delta: Callable[[str], None] | None = None,
+        on_complete: Callable[[], None] | None = None,
         turn_timeout: float = TURN_TIMEOUT_SECONDS,
     ) -> Any:
         if (
@@ -622,6 +626,8 @@ class LiveSession:
                             raise ZaurChatError(
                                 "ZAUR inference turn failed; see sanitized runtime logs"
                             )
+                        if on_complete is not None:
+                            on_complete()
                         final_text = payload.get("text")
                         await self._verify_local_route()
                         if final_text is not None:
@@ -844,9 +850,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--timeout",
-        type=float,
+        type=_parse_turn_timeout,
         default=TURN_TIMEOUT_SECONDS,
-        help="per-turn timeout in seconds (1..1800)",
+        help=f"per-turn timeout in seconds (1..{MAX_TURN_TIMEOUT_SECONDS})",
     )
     parser.add_argument(
         "--metrics-json",
@@ -856,9 +862,28 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _parse_turn_timeout(value: str) -> float:
+    """Parse the public timeout without advertising more than the relay can serve."""
+    try:
+        timeout = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("timeout must be a number") from None
+    if not 1 <= timeout <= MAX_TURN_TIMEOUT_SECONDS:
+        raise argparse.ArgumentTypeError(
+            f"timeout must be between 1 and {MAX_TURN_TIMEOUT_SECONDS} seconds"
+        )
+    return timeout
+
+
 async def _main_async(args: argparse.Namespace) -> int:
-    if not 1 <= args.timeout <= 1800:
-        raise ZaurChatError("timeout must be between 1 and 1800 seconds")
+    if (
+        isinstance(args.timeout, bool)
+        or not isinstance(args.timeout, (int, float))
+        or not 1 <= args.timeout <= MAX_TURN_TIMEOUT_SECONDS
+    ):
+        raise ZaurChatError(
+            f"timeout must be between 1 and {MAX_TURN_TIMEOUT_SECONDS} seconds"
+        )
     if not os.environ.get("ZAUR_LIVE_OLLAMA") == "1":
         raise ZaurChatError(
             "live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly"
@@ -876,23 +901,43 @@ async def _main_async(args: argparse.Namespace) -> int:
             before = await session.stats() if args.metrics_json else {}
             started = time.perf_counter()
             first_delta: float | None = None
+            last_delta: float | None = None
+            delta_count = 0
+            message_complete: float | None = None
             streamed: list[str] = []
 
             def show_delta(chunk: str) -> None:
-                nonlocal first_delta
+                nonlocal first_delta, last_delta, delta_count
+                now = time.perf_counter() - started
                 if first_delta is None:
-                    first_delta = time.perf_counter() - started
+                    first_delta = now
+                last_delta = now
+                delta_count += 1
                 streamed.append(chunk)
                 print(chunk, end="", flush=True)
 
+            def mark_message_complete() -> None:
+                nonlocal message_complete
+                message_complete = time.perf_counter() - started
+
             answer = await session.submit(
-                prompt, on_delta=show_delta, turn_timeout=args.timeout
+                prompt,
+                on_delta=show_delta,
+                on_complete=mark_message_complete,
+                turn_timeout=args.timeout,
             )
             if args.metrics_json:
                 after = await session.stats()
                 metrics: dict[str, Any] = {
+                    "stream_delta_count": delta_count,
                     "first_text_delta_seconds": round(first_delta, 4)
                     if first_delta is not None
+                    else None,
+                    "last_text_delta_seconds": round(last_delta, 4)
+                    if last_delta is not None
+                    else None,
+                    "message_complete_seconds": round(message_complete, 4)
+                    if message_complete is not None
                     else None,
                     "turn_with_stats_seconds": round(time.perf_counter() - started, 4),
                     "model": after.get("model"),
