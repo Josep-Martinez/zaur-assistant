@@ -585,9 +585,9 @@
     {
       "path": "gateway/session_controls.py",
       "upstream_git_blob_sha1": "a0bce1dd5ad0fac813c254dc180e7210a34fb08d",
-      "local_sha256": "c8f8c5b6453d31b2e9108f68da67ac90b17fba92841c7ea723b8e6e2968852b0",
+      "local_sha256": "cb5e0e193385f6a81ef09dbee854e9b3fe058db4b44415594997f5bedc06f41c",
       "mode": "100644",
-      "reason": "Aplica allowlists RPC y valida solicitudes JSON-RPC antes del despacho."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "gateway/session_envelope.py",
@@ -606,16 +606,16 @@
     {
       "path": "gateway/session_local.py",
       "upstream_git_blob_sha1": "f1dc2a61b96d296cbddae9e196a52166ad1a306c",
-      "local_sha256": "194fec6b7a7303b79cb6238e9ad823a899587db4990de3bdcb513d84b0579b7e",
+      "local_sha256": "d854b9779a4e63277408ec7fce38fb518070ce756d30e65309a5e74c931a1773",
       "mode": "100644",
-      "reason": "Restringe operaciones de sesión locales al perfil ZAUR."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "gateway/session_policy.py",
       "upstream_git_blob_sha1": "88244069cafd7e5410ca1de59b33a232233c70c8",
-      "local_sha256": "14a3c02fb47242569ca0764c3b2f7e2d4d270182c0aa3a59015d61124e9a5bd6",
+      "local_sha256": "49e82d62ca67d068a77dc765d51fc422a6f9020c56747fd6d9d7aeafefc41077",
       "mode": "100644",
-      "reason": "Cambios ZAUR de política de sesiones; además se sustituyen tres factories vacías equivalentes por dict para cumplir Ruff (sin cambio funcional)."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "gateway/session_shell.py",
@@ -858,9 +858,9 @@
     {
       "path": "hermes_cli/zaur_policy.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b6b5923fb20503bdba6dde91af99ea5514c571e13c44a2eb94a6e6d3222a17ea",
+      "local_sha256": "06427820bb5735897599e96371d4f8c193805216169afaa61a853a3e35d1b47d",
       "mode": "100644",
-      "reason": "ZAUR-only locked policy module for centrally configured, bounded model output."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "justfile",
@@ -1574,7 +1574,7 @@
       "upstream_git_blob_sha1": null,
       "local_sha256": "f8f0a60e29c2a78aab988e597b9665c1a8c63a024f2b46572b7178dcb68ca2be",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "tests/hermes_cli/test_breakaway_denied_spawn_windows_live.py",
@@ -1780,6 +1780,13 @@
       "reason": "Route the test through a synthetic sudo executable and limit signal-guard bypass to a test-owned child process."
     },
     {
+      "path": "tests/tools/test_zaur_test_calculator_profile.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "3b6ff217136f4221d4a09742402716d7e7b8b1b9c0df9cb19f40de5fb03e599d",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
       "path": "tests/tui_gateway/test_telegram_botmode_surfacing.py",
       "upstream_git_blob_sha1": "feef9f5e6fca093ac436dee9d09a91c2ec2bdf53",
       "local_sha256": "e22cbb1fd4a008979a95cc69e110fc65519712f0ed150c4994dcc86c09864e1e",
@@ -1794,6 +1801,13 @@
       "reason": "Regresiones ZAUR JSON-RPC/WebSocket; ajustes Ruff de factories vacías y retorno redundante (sin cambio funcional)."
     },
     {
+      "path": "tools/calls.py",
+      "upstream_git_blob_sha1": "07a074875784d772c0415057605d33241a5596c8",
+      "local_sha256": "0ecec6c8c16c277ed51ca23ea16f0cccd55f44c1921825f5aa11946dfd2d290f",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
       "path": "tools/mcp/discovery.py",
       "upstream_git_blob_sha1": "319ac66540aab701537ab87004a530f4649c6693",
       "local_sha256": "5d6d451bcc95466cc6004e71425446334d9ab0d0b5e75d3e777ab29050ac12ea",
@@ -1806,6 +1820,27 @@
       "local_sha256": "4fe0d10e61e9be163de2a05bc3e09cb26ee756c4377216ccff3e8711c3d38364",
       "mode": "100644",
       "reason": "Falla cerrada si el gate nativo de aprobación de memoria no se puede importar; añade una denegación y regresión de escritura sintética."
+    },
+    {
+      "path": "tools/registry.py",
+      "upstream_git_blob_sha1": "08da17c560915a1ed5a620c4988c2dd0c1427748",
+      "local_sha256": "00d0601b4c9cb6477cd76813d04371d8c9667a56e52cf8e91364efe36f671539",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "tools/toolsets.py",
+      "upstream_git_blob_sha1": "772bf04e96834f30c44117094e7e8e378564fb5a",
+      "local_sha256": "84a111b4588a97bdf81b920bd61d9fff87e7ed860bafdd5dfc52417dcd7b3209",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "tools/zaur_test_calculator.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "bbf5173a6b582ab24c7c263c8c453f215baea5c4350ed51b4773e8d84ee6d762",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "tui_gateway/methods_complete.py",

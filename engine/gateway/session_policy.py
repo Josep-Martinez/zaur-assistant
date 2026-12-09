@@ -452,7 +452,9 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
     if locked:
         if problem := locked_session_create_problem(params, internal=True):
             _refuse('zaur.security_profile', problem)
-        params = {**params, 'ignore_rules': True, 'toolsets': []}
+        # The gateway derives the sole optional test grant; callers cannot select it.
+        from hermes_cli.zaur_policy import locked_test_toolsets
+        params = {**params, 'ignore_rules': True, 'toolsets': locked_test_toolsets()}
     unknown = sorted(set(params) - CREATE_FIELDS)
     if unknown or not isinstance(source, str) or source not in SURFACES:
         _refuse(f'params.{unknown[0]}' if unknown else 'source',

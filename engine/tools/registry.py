@@ -123,6 +123,8 @@ _TOOL_MODULES: tuple[str, ...] = (
     "tools.video_generation_tool",
     "tools.vision_tools",
     "tools.web_tools",
+    # Registered with a fail-closed check_fn; never selected into ordinary profile schemas.
+    "tools.zaur_test_calculator",
 )
 
 
@@ -1015,6 +1017,12 @@ class ToolRegistry:
         self, name: str, args: dict, *, scope: Optional[str] = None, **kwargs) -> str | dict:
         """Execute a tool handler by name: async handlers bridged via ``run_async()``,
         results normalized, every exception returned as ``{"error": ...}``."""
+        if name == "zaur_test_add":
+            from hermes_cli.zaur_policy import locked_test_tool_call_allowed
+            enabled = kwargs.pop("enabled_toolsets", None)
+            disabled = kwargs.pop("disabled_toolsets", None)
+            if not locked_test_tool_call_allowed(enabled, disabled):
+                return tool_error("The ZAUR calculator test tool is not authorized for this session.")
         if refusal := hosted_tool_refusal(name):  # deny-by-default in a hosted scope, before any handler
             return tool_error(refusal)
         entry = self.get_entry(name, scope=scope)

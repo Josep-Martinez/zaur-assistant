@@ -16,6 +16,38 @@ from urllib.parse import urlsplit
 
 
 LOCKED_PROFILE = "locked-v1"
+TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
+TEST_TOOL_PROFILE_NAME = "calculator"
+TEST_TOOLSET = "zaur-test-calculator"
+
+
+def locked_test_tool_profile_enabled() -> bool:
+    """Whether this process was explicitly started with the calculator-only test profile.
+
+    This is an operator launch setting, not a session-create field. It is intentionally valid
+    only for an identified locked ZAUR runtime; setting it on a general Hermes process does not
+    expose the test tool.
+    """
+    return (
+        os.environ.get(TEST_TOOL_PROFILE_ENV) == TEST_TOOL_PROFILE_NAME
+        and is_locked_mode()
+    )
+
+
+def locked_test_toolsets() -> list[str]:
+    """The server-derived toolset selection for the explicitly enabled synthetic test profile."""
+    return [TEST_TOOLSET] if locked_test_tool_profile_enabled() else []
+
+
+def locked_test_tool_call_allowed(enabled_toolsets: Any, disabled_toolsets: Any = None) -> bool:
+    """Require both explicit process opt-in and the exact frozen session grant at dispatch."""
+    return (
+        locked_test_tool_profile_enabled()
+        and isinstance(enabled_toolsets, list)
+        and enabled_toolsets == [TEST_TOOLSET]
+        and (disabled_toolsets is None or
+             isinstance(disabled_toolsets, list) and TEST_TOOLSET not in disabled_toolsets)
+    )
 
 # These are informational or stop controls with no tool, connector, configuration, or host-write
 # effect. ZAUR surfaces use this exact allowlist in addition to hiding unsupported commands.
@@ -301,7 +333,9 @@ def locked_session_create_problem(params: Any, *, internal: bool = False) -> str
     """Explain why a session.create request is outside the locked-v1 chat contract.
 
     ``internal`` is only for the gateway's deterministic policy builder, which adds the safe
-    ``ignore_rules`` and empty ``toolsets`` values after validating the wire request.
+    ``ignore_rules`` and server-derived toolsets after validating the wire request. The only
+    non-empty locked selection is the single synthetic calculator toolset, and only when its
+    process-start test profile is explicitly enabled.
     """
     if not isinstance(params, Mapping):
         return "creation parameters must be an object"
@@ -322,8 +356,8 @@ def locked_session_create_problem(params: Any, *, internal: bool = False) -> str
     if internal:
         if "ignore_rules" in params and params["ignore_rules"] is not True:
             return "ignore_rules is fixed on for locked sessions"
-        if "toolsets" in params and params["toolsets"] != []:
-            return "locked sessions cannot enable toolsets"
+        if "toolsets" in params and params["toolsets"] != locked_test_toolsets():
+            return "locked sessions cannot enable caller-selected toolsets"
     return None
 
 
