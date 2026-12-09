@@ -29,6 +29,11 @@ import uuid
 
 
 EXPECTED_PROVIDER = "custom"
+TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
+TEST_TOOL_PROFILE = "calculator"
+TEST_TOOLSET = "zaur-test-calculator"
+TEST_TOOL_NAME = "zaur_test_add"
+TEST_TOOL_DESCRIPTION = "Add two bounded integers (ZAUR test profile only)."
 GATEWAY_PROTOCOL = "hermes-gateway-v1"
 TICKET_PROTOCOL_PREFIX = "hermes-gateway-ticket."
 MAX_PROMPT_CHARS = 20_000
@@ -160,6 +165,33 @@ def _validate_local_inference_config(env: Mapping[str, str]) -> str:
             f"ZAUR_LLM_BASE_URL must use the authorized loopback endpoint on 127.0.0.1:{expected_port}/v1"
         )
     return model
+
+
+def _expected_test_tool_policy(
+    env: Mapping[str, str],
+) -> tuple[dict[str, list[str]], dict[str, Any]]:
+    """Return the sole process-authorized test tool inventory, failing closed otherwise."""
+    profile = env.get(TEST_TOOL_PROFILE_ENV, "")
+    if profile == "":
+        return {}, {"total": 0, "sections": []}
+    if profile != TEST_TOOL_PROFILE:
+        raise ZaurChatError(
+            "ZAUR_TEST_TOOL_PROFILE is not an authorized operator profile"
+        )
+    return (
+        {TEST_TOOLSET: [TEST_TOOL_NAME]},
+        {
+            "total": 1,
+            "sections": [
+                {
+                    "name": TEST_TOOLSET,
+                    "tools": [
+                        {"name": TEST_TOOL_NAME, "description": TEST_TOOL_DESCRIPTION}
+                    ],
+                }
+            ],
+        },
+    )
 
 
 def _validate_attach_info(attach: AttachInfo) -> None:
@@ -652,6 +684,7 @@ async def open_live_session(
             "live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly"
         )
     configured_model = _validate_local_inference_config(selected_env)
+    expected_tools, expected_tool_schemas = _expected_test_tool_policy(selected_env)
     attach = attach_fn(timeout_seconds)
     _validate_attach_info(attach)
     stage = "connect"
@@ -723,7 +756,7 @@ async def open_live_session(
                 )
             if (
                 info.get("yolo") is not False
-                or info.get("tools") != {}
+                or info.get("tools") != expected_tools
                 or info.get("mcp_servers") != []
             ):
                 raise ZaurChatError(
@@ -748,13 +781,9 @@ async def open_live_session(
                 timeout_seconds=RPC_TIMEOUT_SECONDS,
             )
             rpc.raise_if_replay_gap()
-            if (
-                type(tool_schemas.get("total")) is not int
-                or tool_schemas["total"] != 0
-                or tool_schemas.get("sections") != []
-            ):
+            if tool_schemas != expected_tool_schemas:
                 raise ZaurChatError(
-                    "effective tool schemas are enabled under locked-v1 policy"
+                    "effective tool schemas do not match the operator profile"
                 )
             yielded = True
             yield LiveSession(rpc, runtime_session_id, session_key, configured_model)

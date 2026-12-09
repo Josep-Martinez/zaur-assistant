@@ -685,6 +685,215 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
 
+    async def test_operator_calculator_profile_requires_exact_session_and_schema(
+        self,
+    ) -> None:
+        websocket = FakeWebSocket(
+            tools={"zaur-test-calculator": ["zaur_test_add"]},
+            schema_total=1,
+            schema_sections=[
+                {
+                    "name": "zaur-test-calculator",
+                    "tools": [
+                        {
+                            "name": "zaur_test_add",
+                            "description": "Add two bounded integers (ZAUR test profile only).",
+                        }
+                    ],
+                }
+            ],
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={
+                **LOCAL_ENV,
+                "ZAUR_LIVE_OLLAMA": "1",
+                "ZAUR_TEST_TOOL_PROFILE": "calculator",
+            },
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            self.assertEqual(session.runtime_session_id, websocket.session_id)
+        self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
+
+    async def test_calculator_profile_rejects_mismatched_or_extra_tools(self) -> None:
+        valid = {
+            "total": 1,
+            "sections": [
+                {
+                    "name": "zaur-test-calculator",
+                    "tools": [
+                        {
+                            "name": "zaur_test_add",
+                            "description": "Add two bounded integers (ZAUR test profile only).",
+                        }
+                    ],
+                }
+            ],
+        }
+        invalid_schemas = [
+            {**valid, "total": 2},
+            {
+                "total": 1,
+                "sections": [{"name": "other", "tools": valid["sections"][0]["tools"]}],
+            },
+            {
+                "total": 1,
+                "sections": [
+                    {
+                        "name": "zaur-test-calculator",
+                        "tools": [
+                            {
+                                "name": "zaur_test_add",
+                                "description": "Altered description.",
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "total": 2,
+                "sections": [
+                    *valid["sections"],
+                    {"name": "terminal", "tools": [{"name": "run", "description": ""}]},
+                ],
+            },
+            {**valid, "unexpected": True},
+        ]
+        for schema in invalid_schemas:
+            websocket = FakeWebSocket(
+                tools={"zaur-test-calculator": ["zaur_test_add"]},
+                schema_total=schema["total"],
+                schema_sections=schema["sections"],
+            )
+            if "unexpected" in schema:
+                # The fake server cannot currently add top-level fields; exercise the
+                # same strict equality through its response mutation below.
+                original_send = websocket.send
+
+                async def send_with_extra(data: str, *, _send=original_send) -> None:
+                    request = json.loads(data)
+                    await _send(data)
+                    if request["method"] == "tools.show":
+                        reply = json.loads(websocket.incoming.pop())
+                        reply["result"]["unexpected"] = True
+                        websocket.incoming.appendleft(json.dumps(reply))
+
+                websocket.send = send_with_extra  # type: ignore[method-assign]
+
+            @asynccontextmanager
+            async def connect(_attach: chat.AttachInfo):
+                yield websocket
+
+            with (
+                self.subTest(schema=schema),
+                self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"),
+            ):
+                async with chat.open_live_session(
+                    env={
+                        **LOCAL_ENV,
+                        "ZAUR_LIVE_OLLAMA": "1",
+                        "ZAUR_TEST_TOOL_PROFILE": "calculator",
+                    },
+                    attach_fn=lambda _timeout: attach_info(),
+                    connect_fn=connect,
+                ):
+                    self.fail("non-exact calculator schemas must be refused")
+            self.assertNotIn(
+                "prompt.submit", [frame["method"] for frame in websocket.sent]
+            )
+
+    async def test_calculator_profile_rejects_non_exact_session_tool_mapping(
+        self,
+    ) -> None:
+        for inventory in (
+            {},
+            {"zaur-test-calculator": ["zaur_test_add", "zaur_test_other"]},
+            {
+                "zaur-test-calculator": ["zaur_test_add"],
+                "terminal": ["run"],
+            },
+        ):
+            websocket = FakeWebSocket(tools=inventory)
+
+            @asynccontextmanager
+            async def connect(_attach: chat.AttachInfo):
+                yield websocket
+
+            with (
+                self.subTest(inventory=inventory),
+                self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"),
+            ):
+                async with chat.open_live_session(
+                    env={
+                        **LOCAL_ENV,
+                        "ZAUR_LIVE_OLLAMA": "1",
+                        "ZAUR_TEST_TOOL_PROFILE": "calculator",
+                    },
+                    attach_fn=lambda _timeout: attach_info(),
+                    connect_fn=connect,
+                ):
+                    self.fail("altered effective session tools must be refused")
+            self.assertNotIn(
+                "prompt.submit", [frame["method"] for frame in websocket.sent]
+            )
+
+    async def test_unknown_operator_tool_profile_is_rejected_before_attach(
+        self,
+    ) -> None:
+        attach_calls = 0
+
+        def attach(_timeout: float) -> chat.AttachInfo:
+            nonlocal attach_calls
+            attach_calls += 1
+            return attach_info()
+
+        with self.assertRaisesRegex(chat.ZaurChatError, "not an authorized"):
+            async with chat.open_live_session(
+                env={
+                    **LOCAL_ENV,
+                    "ZAUR_LIVE_OLLAMA": "1",
+                    "ZAUR_TEST_TOOL_PROFILE": "calculator-extra",
+                },
+                attach_fn=attach,
+            ):
+                self.fail("unknown operator profile must be refused before attach")
+        self.assertEqual(attach_calls, 0)
+
+    async def test_default_profile_rejects_calculator_inventory(self) -> None:
+        websocket = FakeWebSocket(
+            tools={"zaur-test-calculator": ["zaur_test_add"]},
+            schema_total=1,
+            schema_sections=[
+                {
+                    "name": "zaur-test-calculator",
+                    "tools": [
+                        {
+                            "name": "zaur_test_add",
+                            "description": "Add two bounded integers (ZAUR test profile only).",
+                        }
+                    ],
+                }
+            ],
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        with self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ):
+                self.fail("ordinary profile must reject test tool inventory")
+        self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
+
     async def test_resume_and_read_use_only_session_authority_methods(self) -> None:
         websocket = FakeWebSocket()
 
