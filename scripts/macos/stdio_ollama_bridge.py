@@ -999,7 +999,7 @@ def validate_ollama_chat_event(
         if arguments_size > MAX_TOOL_ARGUMENT_BYTES:
             raise ProtocolError("tool call is invalid")
         validated_arguments = _validate_test_tool_arguments(function["arguments"])
-        if not event.get("done"):
+        if not event.get("done") or event.get("done_reason") not in (None, "stop"):
             raise ProtocolError("tool call is invalid")
         message = dict(message)
         message["tool_calls"] = [

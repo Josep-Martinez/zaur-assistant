@@ -417,6 +417,12 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                 bridge.validate_ollama_chat_event(
                     other_tool, model_name=TEST_MODEL, allow_tool_calls=True
                 )
+            truncated_tool = _native_tool_event({"a": 1, "b": 2})
+            truncated_tool["done_reason"] = "length"
+            with self.assertRaises(bridge.ProtocolError):
+                bridge.validate_ollama_chat_event(
+                    truncated_tool, model_name=TEST_MODEL, allow_tool_calls=True
+                )
             oversized_args = _native_tool_event({"a": "x" * 3000, "b": 2})
             with self.assertRaises(bridge.ProtocolError):
                 bridge.validate_ollama_chat_event(
