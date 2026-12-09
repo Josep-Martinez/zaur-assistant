@@ -180,9 +180,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "8ed54ed200ac2f5c49899ef3c86be7a06425afad8ba55b269cc9409ae0df1f3d",
+      "local_sha256": "c3f5771f732de99ba5e443f4be2f4b9fd395ead5a065fe09c9343e7fb6ed6edb",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Adds operator-opt-in locked-v1 ZAUR SQLite read-only recall without loading Hermes file memory/tools, alongside existing ZAUR memory initialization changes."
     },
     {
       "path": "agent/auxiliary_client.py",

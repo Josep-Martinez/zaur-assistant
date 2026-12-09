@@ -1129,6 +1129,18 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
     if safe_worker_enabled() or not host_feature_enabled("builtin_memory"):  # hosted: not the agent's memory
         agent._memory_manager = None
         return
+    # This process-start opt-in is the sole exception to skip_memory: it can attach only
+    # ZAUR's bundled read-only SQLite retriever, and only while the locked policy is active.
+    # Fail closed if policy cannot be read. It never loads Hermes' files or model-facing tools.
+    zaur_sqlite_test_requested = os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-readonly"
+    zaur_sqlite_test_enabled = False
+    if zaur_sqlite_test_requested:
+        try:
+            from hermes_cli.zaur_policy import is_locked_mode
+
+            zaur_sqlite_test_enabled = bool(is_locked_mode())
+        except Exception:
+            zaur_sqlite_test_enabled = False
     # skip_memory skips the external *provider*; enabled_toolsets=["memory"] still gets the
     # built-in store so the memory tool never sees store=None.
     # Flush/background agents can still pass enabled_toolsets=["memory"] so the built-in file store exists
@@ -1140,7 +1152,7 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
         "memory" in (agent.enabled_toolsets or [])
         and "memory" not in (agent.disabled_toolsets or [])
     )
-    if not skip_memory or _memory_toolset_requested:
+    if not zaur_sqlite_test_enabled and (not skip_memory or _memory_toolset_requested):
         # Memory is optional — don't break agent init
         with suppress(Exception):
             from tools.memory_tool import (
@@ -1166,21 +1178,13 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
                 agent._memory_store.load_from_disk()
 
     agent._memory_manager = None  # external memory provider plugin (one at a time, alongside built-in)
-    if memory_manager is not None and not skip_memory:
-        # A caller rebuilding the agent per turn (gateway api_server) hands back the session's initialized
-        # manager: providers keep prefetch/retain state across turns, no initialize_all (#120116).
-        agent._memory_manager = memory_manager
-    elif (
-        not skip_memory
-        and os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-readonly"
-    ):
-        # This process-start profile is for synthetic integration tests only. It bypasses generic plugin
-        # discovery by instantiating the bundled read-only provider; ordinary locked chat remains empty.
-        from hermes_cli.zaur_policy import is_locked_mode
-
-        if not is_locked_mode():
-            agent._memory_manager = None
-            return
+    if zaur_sqlite_test_requested and not zaur_sqlite_test_enabled:
+        # An explicit test-profile request outside locked-v1 must not fall through to generic
+        # provider discovery. Existing built-in-store behavior above remains unchanged.
+        return
+    if zaur_sqlite_test_enabled:
+        # Operator-only test profile: override skip_memory and any supplied provider manager,
+        # but instantiate precisely the bundled, read-only ZAUR provider.
         try:
             from agent.agent_init_memory_provider import _memory_provider_init_kwargs
             from agent.memory_manager import MemoryManager
@@ -1194,15 +1198,19 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
                 say=agent._emit_startup_warning, **provider_kwargs
             ):
                 agent._memory_manager = manager
-            else:
-                agent._memory_manager = None
         except Exception as error:
             _ra().logger.warning(
                 "ZAUR SQLite test memory is unavailable (%s)", type(error).__name__
             )
             agent._memory_manager = None
+    elif memory_manager is not None and not skip_memory:
+        # A caller rebuilding the agent per turn (gateway api_server) hands back the session's initialized
+        # manager: providers keep prefetch/retain state across turns, no initialize_all (#120116).
+        agent._memory_manager = memory_manager
     elif not skip_memory:
         try:
+            from agent.agent_init_memory_provider import _memory_provider_init_kwargs
+
             _mem_provider_name = mem_config.get("provider", "") if mem_config else ""
             if not is_core_memory_provider(_mem_provider_name):
                 from agent.memory_manager import MemoryManager as _MemoryManager
