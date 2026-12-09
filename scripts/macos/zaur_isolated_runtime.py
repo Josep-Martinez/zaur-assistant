@@ -52,6 +52,7 @@ GATEWAY_SUPERVISOR_SCRIPT = "/opt/zaur/scripts/macos/isolated_gateway_supervisor
 CONTAINER_ENTRYPOINT = "/opt/zaur/scripts/container-entrypoint.sh"
 HEALTH_SCRIPT = "/opt/zaur/scripts/container-health.py"
 LIVE_CHAT_SCRIPT = "/opt/zaur/scripts/zaur_live_chat.py"
+MEMORY_ADMIN_SCRIPT = "/opt/zaur/scripts/zaur_memory_admin.py"
 HERMES_COMMAND = "/home/zaur/.local/bin/hermes"
 HERMES_HOME = "/var/lib/zaur/hermes"
 CONTAINER_UID = "10001:10001"
@@ -67,6 +68,7 @@ START_TIMEOUT_SECONDS = 60.0
 STOP_TIMEOUT_SECONDS = 10.0
 POLL_INTERVAL_SECONDS = 0.2
 CHAT_TIMEOUT_SECONDS = 1800.0
+MEMORY_ADMIN_TIMEOUT_SECONDS = 15.0
 TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
 TEST_TOOL_PROFILE = "calculator"
 TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
@@ -1735,10 +1737,10 @@ class RuntimeSupervisor:
                     return self._running_message(already=True)
             except RuntimeControlError:
                 pass
-            self._stop_locked(record)
+            self._stop_locked(record, allow_stale_image=True)
             self._configure_test_profiles(*target_profiles)
         elif record:
-            self._stop_locked(record)
+            self._stop_locked(record, allow_stale_image=True)
             self._configure_test_profiles(*target_profiles)
         elif self._container_id() is not None:
             # Recover a container left behind before a PID record was written.
@@ -1969,20 +1971,29 @@ class RuntimeSupervisor:
             else _container_test_profiles(inspected)
         )
         self._configure_test_profiles(*profiles)
+        trusted_image_id: str | None = None
+        try:
+            trusted_image_id = (
+                record.image_id if record is not None else self._read_image_record()
+            )
+        except RuntimeControlError:
+            # Missing/corrupt build metadata must not prevent stopping a container
+            # whose Compose identity and effective security configuration validate.
+            # It disables the in-container graceful stop below.
+            pass
+        if not allow_stale_image and trusted_image_id is None:
+            raise RuntimeControlError("runtime has no trusted immutable image ID")
+        image_is_trusted = inspected.get("Image") == trusted_image_id
         validate_container_inspect(
             inspected,
             expected_id=container_id,
-            expected_image_id=(
-                record.image_id
-                if record is not None
-                else (None if allow_stale_image else self._read_image_record())
-            ),
+            expected_image_id=(None if allow_stale_image else trusted_image_id),
             require_running=False,
             allow_legacy_config_for_stop=True,
             test_tool_profile=self.test_tool_profile,
             test_memory_profile=self.test_memory_profile,
         )
-        if inspected.get("State", {}).get("Running") is True:
+        if inspected.get("State", {}).get("Running") is True and image_is_trusted:
             try:
                 stop_code = self._gateway_control(container_id, "stop")
                 if (
@@ -2036,7 +2047,10 @@ class RuntimeSupervisor:
         with self._locked():
             self._validate_context()
             record = self._record()
-            return self._stop_locked(record)
+            # Stopping is allowed when a rebuilt image made the recorded immutable
+            # ID stale, but guest code runs only if the inspected image still matches
+            # the locally recorded build. Compose stop remains the cleanup boundary.
+            return self._stop_locked(record, allow_stale_image=True)
 
     def restart(
         self,
@@ -2074,7 +2088,7 @@ class RuntimeSupervisor:
             )
             self._configure_test_profiles(*current)
             self._validate_compose()
-            self._stop_locked(record)
+            self._stop_locked(record, allow_stale_image=True)
             self._configure_test_profiles(*target)
             self._validate_compose()
             return self._start_locked()
@@ -2169,6 +2183,154 @@ class RuntimeSupervisor:
             raise RuntimeControlError(
                 "could not read the fixed Hermes log path"
             ) from None
+
+    def memory_review(
+        self,
+        action: str,
+        pending_id: str | None = None,
+        expected_digest: str | None = None,
+    ) -> int:
+        """Review exactly one staged memory write from the isolated operator profile."""
+        if action not in {"pending", "preview", "approve", "reject"}:
+            raise RuntimeControlError("unsupported ZAUR memory review action")
+        if action == "pending":
+            if pending_id is not None or expected_digest is not None:
+                raise RuntimeControlError(
+                    "pending does not accept a memory ID or digest"
+                )
+        elif not isinstance(pending_id, str) or not re.fullmatch(
+            r"[a-f0-9]{8}", pending_id
+        ):
+            raise RuntimeControlError("memory review requires one valid pending ID")
+        if action == "approve":
+            if not isinstance(expected_digest, str) or not re.fullmatch(
+                r"[a-f0-9]{64}", expected_digest
+            ):
+                raise RuntimeControlError("memory approval requires a preview digest")
+        elif expected_digest is not None:
+            raise RuntimeControlError(
+                "this memory review action does not accept a digest"
+            )
+
+        with self._locked():
+            self._validate_context()
+            record = self._record()
+            if (
+                record is None
+                or record.test_memory_profile != TEST_MEMORY_APPROVED_PROFILE
+                or not self._broker_matches(record)
+            ):
+                raise RuntimeControlError(
+                    "memory review requires a running sqlite-approved test profile"
+                )
+            self._configure_test_profiles(
+                record.test_tool_profile, record.test_memory_profile
+            )
+            container_id = self._validated_container(
+                record.container_id, expected_image_id=record.image_id
+            )
+            if not self._probe(container_id, "hermes-isolated"):
+                raise RuntimeControlError("ZAUR Engine is not healthy")
+            python = self._resolve_chat_python(container_id)
+
+        command = [
+            self.docker,
+            "--context",
+            self.context,
+            "exec",
+            "--user",
+            CONTAINER_UID,
+            container_id,
+            python,
+            MEMORY_ADMIN_SCRIPT,
+            action,
+        ]
+        if pending_id is not None:
+            command.append(pending_id)
+        if expected_digest is not None:
+            command.append(expected_digest)
+        result = self._run(command, timeout=MEMORY_ADMIN_TIMEOUT_SECONDS, check=False)
+        if len(result.stdout.encode("utf-8", errors="replace")) > 8_192:
+            raise RuntimeControlError("memory review result exceeded its output limit")
+        if result.returncode != 0:
+            raise RuntimeControlError("ZAUR memory review was refused or failed")
+        output = result.stdout.strip()
+        if not output or "\n" in output or "\r" in output:
+            raise RuntimeControlError("ZAUR memory review returned an invalid result")
+        try:
+            response = json.loads(output)
+        except json.JSONDecodeError:
+            raise RuntimeControlError(
+                "ZAUR memory review returned an invalid result"
+            ) from None
+        if not isinstance(response, dict):
+            raise RuntimeControlError("ZAUR memory review returned an invalid result")
+        if action == "pending":
+            ids = response.get("ids")
+            count = response.get("count")
+            if (
+                set(response) != {"action", "count", "ids"}
+                or response.get("action") != "pending"
+                or type(count) is not int
+                or not isinstance(ids, list)
+                or count != len(ids)
+                or count > 100
+                or not all(
+                    isinstance(item, str) and re.fullmatch(r"[a-f0-9]{8}", item)
+                    for item in ids
+                )
+                or len(set(ids)) != len(ids)
+            ):
+                raise RuntimeControlError(
+                    "ZAUR memory review returned an invalid result"
+                )
+            ids_text = ",".join(ids)
+            print(
+                f"Pending memory approvals: {count}"
+                + (f" ({ids_text})" if ids_text else "")
+            )
+            return 0
+        if action == "preview":
+            contents = response.get("contents")
+            if (
+                set(response)
+                != {
+                    "action",
+                    "id",
+                    "digest",
+                    "summary",
+                    "operation",
+                    "target",
+                    "contents",
+                }
+                or response.get("action") != "preview"
+                or response.get("id") != pending_id
+                or not isinstance(response.get("digest"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", response["digest"])
+                or not isinstance(response.get("summary"), str)
+                or len(response["summary"]) > 512
+                or response.get("operation") not in {"add", "batch"}
+                or response.get("target") not in {"memory", "user"}
+                or not isinstance(contents, list)
+                or not 1 <= len(contents) <= 64
+                or not all(isinstance(item, str) and item.strip() for item in contents)
+                or sum(len(item.encode("utf-8")) for item in contents) > 5_000
+            ):
+                raise RuntimeControlError(
+                    "ZAUR memory review returned an invalid preview"
+                )
+            print(json.dumps(response, ensure_ascii=True, indent=2))
+            return 0
+        expected_status = "approved" if action == "approve" else "rejected"
+        if (
+            set(response) != {"action", "id", "status"}
+            or response.get("action") != action
+            or response.get("id") != pending_id
+            or response.get("status") != expected_status
+        ):
+            raise RuntimeControlError("ZAUR memory review returned an invalid result")
+        print(f"Memory {expected_status}: {pending_id}")
+        return 0
 
     def chat(
         self,
@@ -2341,6 +2503,9 @@ def execute(
     test_tool_profile: str | None = None,
     test_memory_profile: str | None = None,
     profiles_explicit: bool = False,
+    memory_action: str | None = None,
+    memory_id: str | None = None,
+    memory_digest: str | None = None,
 ) -> str | int:
     """Stable entrypoint for ``scripts/macos/zaur``; accepts actions, never commands."""
     if profiles_explicit and action not in {"start", "restart"}:
@@ -2355,6 +2520,24 @@ def execute(
         raise RuntimeControlError(
             "ZAUR test tool and memory profiles are mutually exclusive"
         )
+    if action == "memory":
+        if memory_action not in {"pending", "preview", "approve", "reject"}:
+            raise RuntimeControlError("unsupported ZAUR memory review action")
+        if (memory_action == "pending") != (memory_id is None):
+            raise RuntimeControlError("ZAUR memory review arguments are invalid")
+        if memory_id is not None and not re.fullmatch(r"[a-f0-9]{8}", memory_id):
+            raise RuntimeControlError("ZAUR memory review ID is invalid")
+        if memory_action == "approve":
+            if memory_digest is None or not re.fullmatch(
+                r"[a-f0-9]{64}", memory_digest
+            ):
+                raise RuntimeControlError("memory approval requires a preview digest")
+        elif memory_digest is not None:
+            raise RuntimeControlError("memory digest is only valid for approval")
+    elif (
+        memory_action is not None or memory_id is not None or memory_digest is not None
+    ):
+        raise RuntimeControlError("memory review arguments are only valid for memory")
     expected_root = Path(__file__).resolve().parents[2]
     selected_root = (project_root or expected_root).resolve()
     if selected_root != expected_root:
@@ -2382,6 +2565,9 @@ def execute(
         "status": runtime.status,
         "health": runtime.health,
         "logs": lambda: runtime.logs(follow=follow),
+        "memory": lambda: runtime.memory_review(
+            memory_action or "", memory_id, memory_digest
+        ),
         "chat": lambda: runtime.chat(
             prompt,
             interactive=interactive,
@@ -2408,6 +2594,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "status",
             "health",
             "logs",
+            "memory",
             "chat",
         ),
     )
@@ -2417,6 +2604,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--docker-context", required=True)
     parser.add_argument("--state-dir", type=Path, default=default_state_dir())
     parser.add_argument("--follow", action="store_true")
+    parser.add_argument(
+        "--memory-action", choices=("pending", "preview", "approve", "reject")
+    )
+    parser.add_argument("--memory-id")
+    parser.add_argument("--memory-digest")
     parser.add_argument(
         "--test-tool-profile",
         choices=("none", TEST_TOOL_PROFILE),
@@ -2464,6 +2656,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             test_tool_profile=test_tool_profile,
             test_memory_profile=test_memory_profile,
             profiles_explicit=profiles_explicit,
+            memory_action=args.memory_action,
+            memory_id=args.memory_id,
+            memory_digest=args.memory_digest,
         )
         if isinstance(result, int):
             return result

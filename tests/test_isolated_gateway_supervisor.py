@@ -109,15 +109,23 @@ class GatewaySupervisorPolicyTests(unittest.TestCase):
             "OLLAMA_NO_CLOUD": "1",
             "PATH": "/home/zaur/.local/bin:/usr/local/bin:/usr/bin:/bin",
         }
-        with mock.patch.dict(os.environ, fixed, clear=True):
+        process_env = {
+            **fixed,
+            gateway.TEST_TOOL_PROFILE_ENV: "",
+            gateway.TEST_MEMORY_PROFILE_ENV: "",
+            gateway.MEMORY_APPROVAL_SYNC_ENV: "",
+        }
+        with mock.patch.dict(os.environ, process_env, clear=True):
             self.assertEqual(gateway._trusted_child_environment(), fixed)
         with mock.patch.dict(
-            os.environ, {**fixed, "HTTP_PROXY": "http://bad.invalid"}, clear=True
+            os.environ,
+            {**process_env, "HTTP_PROXY": "http://bad.invalid"},
+            clear=True,
         ):
             self.assertNotIn("HTTP_PROXY", gateway._trusted_child_environment())
         with mock.patch.dict(
             os.environ,
-            {**fixed, "ZAUR_LLM_BASE_URL": "http://example.invalid"},
+            {**process_env, "ZAUR_LLM_BASE_URL": "http://example.invalid"},
             clear=True,
         ):
             with self.assertRaisesRegex(gateway.SupervisorError, "environment"):
@@ -144,14 +152,43 @@ class GatewaySupervisorPolicyTests(unittest.TestCase):
             (gateway.TEST_TOOL_PROFILE_ENV, "calculator"),
             (gateway.TEST_MEMORY_PROFILE_ENV, "sqlite-readonly"),
         ):
-            with mock.patch.dict(os.environ, {**fixed, key: value}, clear=True):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    **fixed,
+                    gateway.TEST_TOOL_PROFILE_ENV: "",
+                    gateway.TEST_MEMORY_PROFILE_ENV: "",
+                    gateway.MEMORY_APPROVAL_SYNC_ENV: "",
+                    key: value,
+                },
+                clear=True,
+            ):
                 self.assertEqual(
                     gateway._trusted_child_environment(), {**fixed, key: value}
                 )
+        approved_memory = {
+            **fixed,
+            gateway.TEST_MEMORY_PROFILE_ENV: "sqlite-approved",
+            gateway.MEMORY_APPROVAL_SYNC_ENV: "1",
+        }
+        with mock.patch.dict(
+            os.environ,
+            {**approved_memory, gateway.TEST_TOOL_PROFILE_ENV: ""},
+            clear=True,
+        ):
+            self.assertEqual(gateway._trusted_child_environment(), approved_memory)
 
         for test_env in (
             {gateway.TEST_TOOL_PROFILE_ENV: "arbitrary"},
             {gateway.TEST_MEMORY_PROFILE_ENV: "writable"},
+            {
+                gateway.TEST_MEMORY_PROFILE_ENV: "sqlite-approved",
+                gateway.MEMORY_APPROVAL_SYNC_ENV: "",
+            },
+            {
+                gateway.TEST_MEMORY_PROFILE_ENV: "sqlite-readonly",
+                gateway.MEMORY_APPROVAL_SYNC_ENV: "1",
+            },
             {
                 gateway.TEST_TOOL_PROFILE_ENV: "calculator",
                 gateway.TEST_MEMORY_PROFILE_ENV: "sqlite-readonly",

@@ -7,10 +7,25 @@ if [[ "$(id -u)" -eq 0 ]]; then
 fi
 
 : "${HERMES_HOME:=/var/lib/zaur/hermes}"
+: "${XDG_STATE_HOME:=${HERMES_HOME}/state}"
 : "${ZAUR_CONFIG_FILE:=/var/lib/zaur/config/config.yaml}"
 readonly DEFAULT_CONFIG="${ZAUR_DEFAULT_CONFIG_FILE:-/opt/zaur/config/hermes.yaml}"
 
-mkdir -p "$HERMES_HOME" "$(dirname "$ZAUR_CONFIG_FILE")"
+if [[ "$HERMES_HOME" != "/var/lib/zaur/hermes" || "$XDG_STATE_HOME" != "$HERMES_HOME/state" ]]; then
+    printf 'Refusing non-project Hermes or ZAUR state paths.\n' >&2
+    exit 75
+fi
+
+mkdir -p "$HERMES_HOME" "$XDG_STATE_HOME" "$HERMES_HOME/pending/memory" \
+    "$(dirname "$ZAUR_CONFIG_FILE")"
+for private_dir in "$HERMES_HOME" "$XDG_STATE_HOME" "$HERMES_HOME/pending" "$HERMES_HOME/pending/memory"; do
+    if [[ -L "$private_dir" ]]; then
+        printf 'Refusing symlinked private state directory %s.\n' "$private_dir" >&2
+        exit 76
+    fi
+    chmod 0700 "$private_dir"
+done
+find "$HERMES_HOME/pending" -type f -name '*.json' -exec chmod 0600 -- {} +
 
 preserve_or_create_file() {
     local legacy_path="$1"

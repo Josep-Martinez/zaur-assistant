@@ -45,6 +45,9 @@ def test_scope_is_stable_across_sessions_and_separates_trusted_users(tmp_path):
     assert _identity(profile, platform="telegram", user_id="auth-user-a") != _identity(
         profile, platform="telegram", user_id="auth-user-b"
     )
+    assert _identity(profile, platform="telegram", user_id="shared-id") != _identity(
+        profile, platform="discord", user_id="shared-id"
+    )
     assert (
         derive_memory_scope(
             hermes_home=str(profile), agent_identity=None, platform="cli"
@@ -163,3 +166,31 @@ def test_provider_does_not_store_completed_turns(tmp_path):
     assert provider.prefetch("fictional") == ""
     assert provider._store is None
     assert not (state_home / "memory").exists()
+
+
+def test_approved_bridge_requires_explicit_absolute_state_home(tmp_path):
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+
+    hermes_home = tmp_path / "hermes"
+    hermes_home.mkdir()
+    state_home = tmp_path / "state"
+    state_home.mkdir()
+    with pytest.raises(ValueError, match="absolute"):
+        build_approved_add_mirror(
+            state_home="relative/state",
+            hermes_home=str(hermes_home),
+            agent_identity="synthetic-profile",
+            platform="cli",
+            user_id=None,
+        )
+
+    symlink = tmp_path / "state-link"
+    symlink.symlink_to(state_home, target_is_directory=True)
+    with pytest.raises(ValueError, match="absolute"):
+        build_approved_add_mirror(
+            state_home=str(symlink),
+            hermes_home=str(hermes_home),
+            agent_identity="synthetic-profile",
+            platform="cli",
+            user_id=None,
+        )

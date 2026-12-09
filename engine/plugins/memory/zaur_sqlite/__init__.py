@@ -52,7 +52,11 @@ def derive_memory_scope(
         return None
     if not normalized_platform:
         return None
-    identity = "\0".join((home_key, agent_identity.strip(), normalized_user))
+    # Platform is part of the authenticated principal: a reused numeric user ID on
+    # two independent channels must not share a persistent memory scope.
+    identity = "\0".join(
+        (home_key, agent_identity.strip(), normalized_platform, normalized_user)
+    )
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     # Store labels are capped at 64 chars; 55 hex chars retain ample collision
     # resistance while keeping the opaque scope within that validated limit.
@@ -173,7 +177,10 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
         self._last_recall_count = len(records)
         # The operator-only development profile emits counts, never contents, so an
         # end-to-end live test can distinguish an empty retrieval from model misuse.
-        if os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-readonly":
+        if os.environ.get("ZAUR_TEST_MEMORY_PROFILE") in {
+            "sqlite-readonly",
+            "sqlite-approved",
+        }:
             logger.info(
                 "ZAUR SQLite test memory recall matches=%d", self._last_recall_count
             )

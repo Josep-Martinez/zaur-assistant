@@ -11,8 +11,10 @@ import json
 import os
 import tempfile
 import shutil
+import stat
 
 import pytest
+
 
 @pytest.fixture
 def hermes_home(monkeypatch):
@@ -23,29 +25,166 @@ def hermes_home(monkeypatch):
     yield home
     shutil.rmtree(d, ignore_errors=True)
 
+
 def _set_approval(subsystem, enabled):
     import hermes_cli.config as cfg
+
     c = cfg.load_config()
     c.setdefault(subsystem, {})["write_approval"] = enabled
     cfg.save_config(c)
+
 
 # ---------------------------------------------------------------------------
 # Config resolution
 # ---------------------------------------------------------------------------
 
+
 def test_list_pending_skips_non_dict_record(hermes_home):
     """A parseable-but-non-object pending file must be skipped, not crash the sort."""
     from approval import write_approval as wa
-    wa.stage_write("memory", {"action": "add", "target": "user", "content": "ok"},
-                   summary="ok", origin="foreground")
+
+    staged = wa.stage_write(
+        "memory",
+        {"action": "add", "target": "user", "content": "ok"},
+        summary="ok",
+        origin="foreground",
+    )
     pending_dir = wa._pending_path("memory", "").parent
+    pending_path = pending_dir / f"{staged['id']}.json"
+    assert stat.S_IMODE(pending_path.stat().st_mode) == 0o600
     (pending_dir / "bad.json").write_text('"not a record"', encoding="utf-8")
     records = wa.list_pending("memory")
     assert len(records) == 1 and records[0]["payload"]["content"] == "ok"
     assert wa.get_pending("memory", "bad") is None
 
+
+@pytest.mark.parametrize("reader", ["get", "list"])
+def test_pending_reads_reject_symlink_swapped_at_open_time(
+    hermes_home, monkeypatch, reader
+):
+    """A replacement between enumeration/check and open must not redirect approval reads."""
+    from approval import write_approval as wa
+
+    staged = wa.stage_write(
+        "memory",
+        {"action": "add", "target": "user", "content": "original synthetic fact"},
+        summary="synthetic fact",
+        origin="foreground",
+    )
+    filename = f"{staged['id']}.json"
+    pending_path = wa._pending_path("memory", staged["id"])
+    outside_path = os.path.join(hermes_home, "outside.json")
+    outside_record = {
+        **staged,
+        "payload": {
+            "action": "add",
+            "target": "user",
+            "content": "must not be read through a symlink",
+        },
+    }
+    with open(outside_path, "w", encoding="utf-8") as outside:
+        json.dump(outside_record, outside)
+
+    real_open = os.open
+    swapped = False
+
+    def replace_before_open(path, flags, mode=0o777, *, dir_fd=None):
+        nonlocal swapped
+        if dir_fd is not None and path == filename and not swapped:
+            pending_path.unlink()
+            pending_path.symlink_to(outside_path)
+            swapped = True
+            assert flags & os.O_NOFOLLOW
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(wa.os, "open", replace_before_open)
+    if reader == "get":
+        result = wa.get_pending("memory", staged["id"])
+        assert result is None
+    else:
+        result = wa.list_pending("memory")
+        assert result == []
+    assert swapped is True
+
+
+def test_pending_reads_reject_oversized_records(hermes_home):
+    """A regular pending file is still bounded before JSON parsing."""
+    from approval import write_approval as wa
+
+    pending_dir = wa._pending_path("memory", "").parent
+    pending_dir.mkdir(parents=True, exist_ok=True)
+    pending_id = "deadbeef"
+    (pending_dir / f"{pending_id}.json").write_bytes(
+        b" " * (wa.MAX_PENDING_RECORD_BYTES + 1)
+    )
+
+    assert wa.get_pending("memory", pending_id) is None
+    assert wa.list_pending("memory") == []
+
+
+def test_list_pending_fails_closed_when_entry_limit_is_exceeded(hermes_home):
+    """An oversized queue returns no partial list and enumerates only to the cap."""
+    from approval import write_approval as wa
+
+    staged = wa.stage_write(
+        "memory",
+        {"action": "add", "target": "user", "content": "synthetic"},
+        summary="synthetic",
+        origin="foreground",
+    )
+    pending_dir = wa._pending_path("memory", staged["id"]).parent
+    for index in range(wa.MAX_PENDING_ENTRIES):
+        (pending_dir / f"ignored-{index}.tmp").touch()
+
+    assert wa.list_pending("memory") == []
+    # The valid record remains available individually despite the queue cap.
+    assert wa.get_pending("memory", staged["id"]) is not None
+
+
+def test_discard_pending_uses_pinned_directory_when_path_is_replaced(
+    hermes_home, monkeypatch
+):
+    """A parent-directory swap cannot redirect discard to a symlink target."""
+    from approval import write_approval as wa
+
+    staged = wa.stage_write(
+        "memory",
+        {"action": "add", "target": "user", "content": "synthetic"},
+        summary="synthetic",
+        origin="foreground",
+    )
+    filename = f"{staged['id']}.json"
+    pending_dir = wa._pending_path("memory", staged["id"]).parent
+    pinned_dir = pending_dir.with_name("memory-pinned")
+    outside_dir = os.path.join(hermes_home, "outside")
+    os.mkdir(outside_dir)
+    outside_record = os.path.join(outside_dir, filename)
+    with open(outside_record, "w", encoding="utf-8") as stream:
+        json.dump({"synthetic": "must remain"}, stream)
+
+    open_directory = wa._open_pending_directory
+    replaced = False
+
+    def replace_after_open(subsystem):
+        nonlocal replaced
+        directory_fd = open_directory(subsystem)
+        if directory_fd is not None and not replaced:
+            pending_dir.rename(pinned_dir)
+            pending_dir.symlink_to(outside_dir, target_is_directory=True)
+            replaced = True
+        return directory_fd
+
+    monkeypatch.setattr(wa, "_open_pending_directory", replace_after_open)
+    assert wa.discard_pending("memory", staged["id"]) is True
+    assert replaced is True
+    assert not (pinned_dir / filename).exists()
+    with open(outside_record, encoding="utf-8") as stream:
+        assert json.load(stream) == {"synthetic": "must remain"}
+
+
 def test_normalize_enabled_coerces_values():
     from approval import write_approval as wa
+
     # Real bools pass through.
     assert wa._normalize_enabled(True) is True
     assert wa._normalize_enabled(False) is False
@@ -58,19 +197,24 @@ def test_normalize_enabled_coerces_values():
     assert wa._normalize_enabled("garbage") is False
     assert wa._normalize_enabled(None) is False
 
+
 # ---------------------------------------------------------------------------
 # Memory gate
 # ---------------------------------------------------------------------------
+
 
 def test_memory_gate_off_allows_write(hermes_home):
     # Default (gate off) → write straight through, no staging.
     from tools.memory_tool import memory_tool, MemoryStore
     from approval import write_approval as wa
-    store = MemoryStore(); store.load_from_disk()
+
+    store = MemoryStore()
+    store.load_from_disk()
     r = json.loads(memory_tool("add", "user", "save me", store=store))
     assert r["success"] is True
     assert r["entry_count"] == 1
     assert wa.pending_count("memory") == 0
+
 
 def test_cli_memory_approve_without_live_agent_uses_fresh_store(hermes_home, capsys):
     """#46783: ``/memory approve`` from a context with no live agent (e.g. the
@@ -83,8 +227,11 @@ def test_cli_memory_approve_without_live_agent_uses_fresh_store(hermes_home, cap
     from hermes_cli.cli_commands_mixin import CLICommandsMixin
 
     _set_approval("memory", True)
-    staging = MemoryStore(); staging.load_from_disk()
-    r = json.loads(memory_tool("add", "memory", "remember the launch date", store=staging))
+    staging = MemoryStore()
+    staging.load_from_disk()
+    r = json.loads(
+        memory_tool("add", "memory", "remember the launch date", store=staging)
+    )
     assert r.get("pending_id"), r
     assert wa.pending_count("memory") == 1
 
@@ -98,10 +245,14 @@ def test_cli_memory_approve_without_live_agent_uses_fresh_store(hermes_home, cap
     assert "Approved 1" in out, out
     assert wa.pending_count("memory") == 0
     # The approved write landed in a freshly loaded on-disk store (MEMORY.md).
-    reloaded = MemoryStore(); reloaded.load_from_disk()
+    reloaded = MemoryStore()
+    reloaded.load_from_disk()
     assert any("remember the launch date" in e for e in reloaded.memory_entries)
 
-def test_load_on_disk_store_honors_configured_limits_and_permissions(hermes_home, monkeypatch):
+
+def test_load_on_disk_store_honors_configured_limits_and_permissions(
+    hermes_home, monkeypatch
+):
     """Fresh approval stores must match the live agent's limits and target gates."""
     from tools.memory_tool import MemoryStore, load_on_disk_store
 
@@ -135,23 +286,435 @@ def test_load_on_disk_store_honors_configured_limits_and_permissions(hermes_home
     assert fallback.memory_enabled is True
     assert fallback.user_profile_enabled is True
 
+
 # ---------------------------------------------------------------------------
 # Shared command handler
 # ---------------------------------------------------------------------------
+
 
 def test_handle_approve_all(hermes_home):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from tools.memory_tool import MemoryStore
     from approval import write_approval as wa
-    store = MemoryStore(); store.load_from_disk()
-    wa.stage_write("memory", {"action": "add", "target": "user", "content": "a"},
-                   summary="a", origin="foreground")
-    wa.stage_write("memory", {"action": "add", "target": "user", "content": "b"},
-                   summary="b", origin="foreground")
+
+    store = MemoryStore()
+    store.load_from_disk()
+    wa.stage_write(
+        "memory",
+        {"action": "add", "target": "user", "content": "a"},
+        summary="a",
+        origin="foreground",
+    )
+    wa.stage_write(
+        "memory",
+        {"action": "add", "target": "user", "content": "b"},
+        summary="b",
+        origin="foreground",
+    )
     out = handle_pending_subcommand(wa.MEMORY, ["approve", "all"], memory_store=store)
     assert "Approved 2" in out
     assert wa.pending_count("memory") == 0
     assert len(store.user_entries) == 2
+
+
+def test_reviewed_memory_approval_rejects_changed_pending_record(
+    hermes_home, monkeypatch
+):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from tools.memory_tool import MemoryStore
+
+    record = wa.stage_write(
+        wa.MEMORY,
+        {"action": "add", "target": "memory", "content": "synthetic original"},
+        summary="synthetic review",
+        origin="foreground",
+    )
+    expected = pending_record_digest(record)
+    original_get = wa.get_pending
+
+    def changed_get(subsystem, pending_id):
+        current = original_get(subsystem, pending_id)
+        if current is None:
+            return None
+        current["payload"]["content"] = "synthetic changed after preview"
+        return current
+
+    monkeypatch.setattr(wa, "get_pending", changed_get)
+    store = MemoryStore()
+    store.load_from_disk()
+    result = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=store,
+        expected_pending_digest=expected,
+    )
+    assert result == "Pending memory write changed after preview; review it again."
+    assert original_get(wa.MEMORY, record["id"]) is not None
+    assert store.memory_entries == []
+
+
+def test_reviewed_memory_approval_applies_only_the_record_matching_digest(hermes_home):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from tools.memory_tool import MemoryStore
+
+    record = wa.stage_write(
+        wa.MEMORY,
+        {"action": "add", "target": "memory", "content": "synthetic approved fact"},
+        summary="synthetic approval",
+        origin="foreground",
+    )
+    store = MemoryStore()
+    store.load_from_disk()
+    result = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=store,
+        expected_pending_digest=pending_record_digest(record),
+    )
+    assert "Approved 1 memory write" in result
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    reloaded = MemoryStore()
+    reloaded.load_from_disk()
+    assert any("synthetic approved fact" in item for item in reloaded.memory_entries)
+
+
+def test_sqlite_mirror_refuses_memory_approval_without_preview_digest(hermes_home):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import handle_pending_subcommand
+    from tools.memory_tool import MemoryStore
+
+    record = wa.stage_write(
+        wa.MEMORY,
+        {"action": "add", "target": "memory", "content": "synthetic gated fact"},
+        summary="synthetic gated review",
+        origin="foreground",
+    )
+    store = MemoryStore()
+    store.load_from_disk()
+    callback = lambda *_args: pytest.fail("SQLite mirror ran without a review digest")
+    result = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=store,
+        on_approved_memory_write=callback,
+    )
+    assert result == "ZAUR memory sync requires the digest from an operator preview."
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    assert store.memory_entries == []
+
+
+def test_explicit_hermes_approval_mirrors_add_to_trusted_sqlite_scope(
+    hermes_home, tmp_path, monkeypatch
+):
+    """Only the slash-approval callback writes; scope comes from authenticated runtime identity."""
+    from types import SimpleNamespace
+
+    from approval import write_approval as wa
+    from agent.agent_init_memory_provider import _memory_provider_init_kwargs
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from hermes_cli.profiles import get_active_profile_name
+    from plugins.memory.zaur_sqlite import ZaurSQLiteMemoryProvider, derive_memory_scope
+    from plugins.memory.zaur_sqlite import approval_bridge
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from tools.memory_tool import MemoryStore
+
+    state_home = tmp_path / "zaur-state"
+    state_home.mkdir()
+    monkeypatch.setenv("ZAUR_TEST_MEMORY_PROFILE", "sqlite-approved")
+    monkeypatch.setenv("ZAUR_MEMORY_APPROVAL_SYNC", "1")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+    monkeypatch.setattr(approval_bridge, "APPROVED_STATE_HOME", str(state_home))
+    native_store = MemoryStore()
+    native_store.load_from_disk()
+    # Match the runtime callers: both the approved-write bridge and provider kwargs
+    # derive the identity from Hermes' active profile for the current HERMES_HOME.
+    agent_identity = get_active_profile_name()
+    agent_kwargs = _memory_provider_init_kwargs(
+        SimpleNamespace(
+            session_id="synthetic-session",
+            _session_db=None,
+            _parent_session_id=None,
+            session_cwd=None,
+            _emit_warning=lambda _message: None,
+            _emit_status=lambda _message: None,
+            **{
+                f"_{name}": None
+                for name in (
+                    "user_id",
+                    "user_id_alt",
+                    "user_name",
+                    "chat_id",
+                    "chat_name",
+                    "chat_type",
+                    "thread_id",
+                    "gateway_session_key",
+                )
+            },
+        ),
+        "cli",
+    )
+    assert agent_kwargs["agent_identity"] == agent_identity
+    record = wa.stage_write(
+        wa.MEMORY,
+        {
+            "action": "add",
+            "target": "user",
+            "content": "Synthetic user likes cobalt tea",
+        },
+        summary="synthetic preference",
+        origin="foreground",
+    )
+    mirror = approval_bridge.build_runtime_approved_add_mirror(
+        platform=agent_kwargs["platform"], user_id=agent_kwargs.get("user_id")
+    )
+
+    out = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=native_store,
+        expected_pending_digest=pending_record_digest(record),
+        on_approved_memory_write=mirror,
+    )
+
+    assert "Approved 1" in out
+    scope = derive_memory_scope(
+        hermes_home=hermes_home,
+        agent_identity=agent_kwargs["agent_identity"],
+        platform=agent_kwargs["platform"],
+        user_id=agent_kwargs.get("user_id"),
+    )
+    assert scope and scope.startswith("identity:")
+    reopened = ZaurMemoryStore.open_read_only_for_state_home(state_home)
+    matches = reopened.search(scope=scope, query="cobalt tea")
+    assert len(matches) == 1
+    assert matches[0].content == "Synthetic user likes cobalt tea"
+    assert matches[0].category == "profile"
+    assert matches[0].metadata["approval_id"] == record["id"]
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        state_home=str(state_home),
+        **agent_kwargs,
+    )
+    recalled = provider.prefetch("prefers cobalt tea", session_id="second-session")
+    assert "Synthetic user likes cobalt tea" in recalled
+    provider.shutdown()
+
+
+def test_local_cli_memory_approve_mirrors_only_after_native_approval(
+    hermes_home, tmp_path, monkeypatch, capsys
+):
+    """The real local CLI command mirrors after Hermes approval in the explicit test profile."""
+    from approval import write_approval as wa
+    from hermes_cli.cli_commands_mixin import CLICommandsMixin
+    from hermes_cli.profiles import get_active_profile_name
+    from hermes_cli.write_approval_commands import pending_record_digest
+    from plugins.memory.zaur_sqlite import derive_memory_scope, approval_bridge
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from tools.memory_tool import MemoryStore, memory_tool
+
+    state_home = tmp_path / "zaur-cli-state"
+    state_home.mkdir()
+    monkeypatch.setenv("ZAUR_TEST_MEMORY_PROFILE", "sqlite-approved")
+    monkeypatch.setenv("ZAUR_MEMORY_APPROVAL_SYNC", "1")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+    monkeypatch.setattr(approval_bridge, "APPROVED_STATE_HOME", str(state_home))
+    _set_approval("memory", True)
+    staging = MemoryStore()
+    staging.load_from_disk()
+    staged = json.loads(
+        memory_tool(
+            "add", "user", "Synthetic CLI operator prefers mint tea", store=staging
+        )
+    )
+    assert staged.get("pending_id")
+
+    handler = CLICommandsMixin.__new__(CLICommandsMixin)
+    handler.agent = None
+    pending = wa.get_pending(wa.MEMORY, staged["pending_id"])
+    assert pending is not None
+    digest = pending_record_digest(pending)
+    handler._handle_memory_command(f"/memory approve {staged['pending_id']}")
+    assert "preview-sha256" in capsys.readouterr().out
+    assert wa.get_pending(wa.MEMORY, staged["pending_id"]) is not None
+    handler._handle_memory_command(f"/memory approve {staged['pending_id']} {digest}")
+
+    assert "Approved 1" in capsys.readouterr().out
+    assert wa.get_pending(wa.MEMORY, staged["pending_id"]) is None
+    scope = derive_memory_scope(
+        hermes_home=hermes_home,
+        agent_identity=get_active_profile_name(),
+        platform="cli",
+    )
+    assert scope
+    store = ZaurMemoryStore.open_read_only_for_state_home(state_home)
+    rows = store.search(scope=scope, query="mint tea")
+    assert [row.content for row in rows] == ["Synthetic CLI operator prefers mint tea"]
+
+
+def test_approved_sqlite_mirror_retry_is_idempotent_after_partial_failure(
+    hermes_home, tmp_path
+):
+    """A failed callback retains approval; retry replays Hermes add and deduplicates SQLite."""
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+    from plugins.memory.zaur_sqlite import derive_memory_scope
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from tools.memory_tool import MemoryStore
+
+    state_home = tmp_path / "zaur-state"
+    state_home.mkdir()
+    native_store = MemoryStore()
+    native_store.load_from_disk()
+    record = wa.stage_write(
+        wa.MEMORY,
+        {
+            "action": "add",
+            "target": "memory",
+            "content": "Synthetic meeting is on Tuesday",
+        },
+        summary="synthetic meeting",
+        origin="foreground",
+    )
+    mirror = build_approved_add_mirror(
+        state_home=str(state_home),
+        hermes_home=hermes_home,
+        agent_identity="zaur-primary:cli",
+        platform="cli",
+        user_id=None,
+    )
+    calls = 0
+
+    def fail_once_after_commit(approved_record, result):
+        nonlocal calls
+        calls += 1
+        mirror(approved_record, result)
+        if calls == 1:
+            raise OSError("synthetic failure after mirror commit")
+
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=native_store,
+        expected_pending_digest=pending_record_digest(record),
+        on_approved_memory_write=fail_once_after_commit,
+    )
+    assert "sync failed" in first
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    assert native_store.memory_entries == ["Synthetic meeting is on Tuesday"]
+
+    second = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=native_store,
+        expected_pending_digest=pending_record_digest(record),
+        on_approved_memory_write=fail_once_after_commit,
+    )
+    assert "Approved 1" in second
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    scope = derive_memory_scope(
+        hermes_home=hermes_home,
+        agent_identity="zaur-primary:cli",
+        platform="cli",
+    )
+    assert scope
+    reopened = ZaurMemoryStore.open_read_only_for_state_home(state_home)
+    with reopened._connect() as db:
+        rows = db.execute(
+            "SELECT scope, category, content FROM memories WHERE scope=?", (scope,)
+        ).fetchall()
+    assert len(rows) == 1
+    assert rows[0]["content"] == "Synthetic meeting is on Tuesday"
+
+
+def test_sqlite_bridge_rejects_non_add_and_model_scope_before_native_apply(hermes_home):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from tools.memory_tool import MemoryStore
+
+    store = MemoryStore()
+    store.load_from_disk()
+    unsupported = wa.stage_write(
+        wa.MEMORY,
+        {
+            "action": "add",
+            "target": "user",
+            "content": "bad scope",
+            "scope": "model-chosen",
+        },
+        summary="invalid scope",
+        origin="foreground",
+    )
+    edits = wa.stage_write(
+        wa.MEMORY,
+        {
+            "action": "batch",
+            "target": "user",
+            "operations": [
+                {"action": "add", "content": "first"},
+                {"action": "remove", "old_text": "prior"},
+            ],
+        },
+        summary="mixed operations",
+        origin="foreground",
+    )
+    callback = lambda *_: pytest.fail("unsupported write reached SQLite callback")
+
+    for record in (unsupported, edits):
+        out = handle_pending_subcommand(
+            wa.MEMORY,
+            ["approve", record["id"]],
+            memory_store=store,
+            expected_pending_digest=pending_record_digest(record),
+            on_approved_memory_write=callback,
+        )
+        assert "Approved 0" in out
+        assert "add operations only" in out
+        assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    assert store.user_entries == []
+
+
+def test_approval_without_operator_sqlite_profile_does_not_create_sqlite_store(
+    hermes_home, tmp_path
+):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import handle_pending_subcommand
+    from tools.memory_tool import MemoryStore
+
+    state_home = tmp_path / "zaur-state"
+    state_home.mkdir()
+    store = MemoryStore()
+    store.load_from_disk()
+    record = wa.stage_write(
+        wa.MEMORY,
+        {"action": "add", "target": "memory", "content": "Synthetic ordinary approval"},
+        summary="ordinary approved write",
+        origin="foreground",
+    )
+    out = handle_pending_subcommand(
+        wa.MEMORY, ["approve", record["id"]], memory_store=store
+    )
+    assert "Approved 1" in out
+    assert not (state_home / "memory" / "structured.sqlite3").exists()
+
 
 def test_handle_approve_surfaces_overwritten_entry(hermes_home):
     """#117952: on the /memory approve surface a partial-entry replace must show the
@@ -160,13 +723,28 @@ def test_handle_approve_surfaces_overwritten_entry(hermes_home):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from tools.memory_tool import MemoryStore
     from approval import write_approval as wa
-    store = MemoryStore(); store.load_from_disk()
+
+    store = MemoryStore()
+    store.load_from_disk()
     entry = "RULE A: gate merges. RULE B: ci per HEAD. RULE C: never squash."
     store.add("memory", entry)
-    wa.stage_write("memory", {"action": "batch", "target": "memory", "operations": [
-        {"action": "replace", "old_text": "RULE B: ci per HEAD.", "content": "RULE B: CI is per-head.",
-         "matched_entry": entry}]},
-        summary="batch", origin="background_review")
+    wa.stage_write(
+        "memory",
+        {
+            "action": "batch",
+            "target": "memory",
+            "operations": [
+                {
+                    "action": "replace",
+                    "old_text": "RULE B: ci per HEAD.",
+                    "content": "RULE B: CI is per-head.",
+                    "matched_entry": entry,
+                }
+            ],
+        },
+        summary="batch",
+        origin="background_review",
+    )
     out = handle_pending_subcommand(wa.MEMORY, ["approve", "all"], memory_store=store)
     assert "Approved 1" in out and entry in out
     assert store.memory_entries == ["RULE B: CI is per-head."]
@@ -178,16 +756,34 @@ def test_handle_approve_lists_a_patch_as_the_entry_before_the_edit(hermes_home):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from tools.memory_tool import MemoryStore
     from approval import write_approval as wa
-    store = MemoryStore(); store.load_from_disk()
+
+    store = MemoryStore()
+    store.load_from_disk()
     entry = "RULE A: gate merges. RULE B: ci per HEAD. RULE C: never squash."
     store.add("memory", entry)
-    wa.stage_write("memory", {"action": "batch", "target": "memory", "operations": [
-        {"action": "patch", "old_text": "ci per HEAD", "content": "CI is per-head", "matched_entry": entry}]},
-        summary="batch", origin="background_review")
+    wa.stage_write(
+        "memory",
+        {
+            "action": "batch",
+            "target": "memory",
+            "operations": [
+                {
+                    "action": "patch",
+                    "old_text": "ci per HEAD",
+                    "content": "CI is per-head",
+                    "matched_entry": entry,
+                }
+            ],
+        },
+        summary="batch",
+        origin="background_review",
+    )
     out = handle_pending_subcommand(wa.MEMORY, ["approve", "all"], memory_store=store)
     assert "Patched entry (as it was before the edit):" in out and entry in out
     assert "Overwrote" not in out
-    assert store.memory_entries == ["RULE A: gate merges. RULE B: CI is per-head. RULE C: never squash."]
+    assert store.memory_entries == [
+        "RULE A: gate merges. RULE B: CI is per-head. RULE C: never squash."
+    ]
 
 
 _KEPT = "Repo lives in ~/src/app; tests via make test"
@@ -197,14 +793,27 @@ _REVIEWED = "Staging DB: pg-staging-2 (old cluster, retiring)"
 def _review_stages_remove(shape):
     """Seed memory, then stage a remove the way the unattended background review does."""
     from tools.memory_tool import MemoryStore, memory_tool
-    from tools.skill_provenance import (reset_current_write_origin, reset_review_attended,
-                                        set_current_write_origin, set_review_attended)
-    store = MemoryStore(); store.load_from_disk()
+    from tools.skill_provenance import (
+        reset_current_write_origin,
+        reset_review_attended,
+        set_current_write_origin,
+        set_review_attended,
+    )
+
+    store = MemoryStore()
+    store.load_from_disk()
     for entry in (_KEPT, _REVIEWED):
         assert store.add("memory", entry)["success"]
     op = {"action": "remove", "old_text": "Staging DB"}
-    kwargs = op if shape == "single" else {"operations": [op, {"action": "add", "content": "Deploys via make ship"}]}
-    origin, attended = set_current_write_origin("background_review"), set_review_attended(False)
+    kwargs = (
+        op
+        if shape == "single"
+        else {"operations": [op, {"action": "add", "content": "Deploys via make ship"}]}
+    )
+    origin, attended = (
+        set_current_write_origin("background_review"),
+        set_review_attended(False),
+    )
     try:
         staged = json.loads(memory_tool(target="memory", store=store, **kwargs))
     finally:
@@ -221,11 +830,16 @@ def test_approve_refuses_staged_remove_whose_entry_changed(hermes_home, shape):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from tools.memory_tool import load_on_disk_store, memory_tool
     from approval import write_approval as wa
+
     store, pid = _review_stages_remove(shape)
     newer = "Staging DB: pg-staging-3 (migrated 2026-09-20, creds in vault 'stg')"
-    assert json.loads(memory_tool(action="patch", old_text=_REVIEWED, content=newer, store=store))["success"]
+    assert json.loads(
+        memory_tool(action="patch", old_text=_REVIEWED, content=newer, store=store)
+    )["success"]
 
-    out = handle_pending_subcommand(wa.MEMORY, ["approve", pid], memory_store=load_on_disk_store())
+    out = handle_pending_subcommand(
+        wa.MEMORY, ["approve", pid], memory_store=load_on_disk_store()
+    )
 
     assert load_on_disk_store().memory_entries == [_KEPT, newer], out
     assert "changed since it was staged" in out
@@ -240,8 +854,11 @@ def test_approve_names_the_entry_a_remove_deleted(hermes_home, shape):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from tools.memory_tool import load_on_disk_store
     from approval import write_approval as wa
+
     _store, pid = _review_stages_remove(shape)
-    out = handle_pending_subcommand(wa.MEMORY, ["approve", pid], memory_store=load_on_disk_store())
+    out = handle_pending_subcommand(
+        wa.MEMORY, ["approve", pid], memory_store=load_on_disk_store()
+    )
     assert _REVIEWED not in load_on_disk_store().memory_entries, out
     assert _REVIEWED in out
 
@@ -252,6 +869,7 @@ def test_approve_refuses_unpinned_legacy_remove(hermes_home):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from tools.memory_tool import load_on_disk_store
     from approval import write_approval as wa
+
     _store, pid = _review_stages_remove("single")
     path = wa._pending_path(wa.MEMORY, pid)
     record = json.loads(path.read_text(encoding="utf-8"))
@@ -259,33 +877,42 @@ def test_approve_refuses_unpinned_legacy_remove(hermes_home):
     path.write_text(json.dumps(record), encoding="utf-8")
     assert "unpinned legacy target" in handle_pending_subcommand(wa.MEMORY, ["pending"])
 
-    out = handle_pending_subcommand(wa.MEMORY, ["approve", pid], memory_store=load_on_disk_store())
+    out = handle_pending_subcommand(
+        wa.MEMORY, ["approve", pid], memory_store=load_on_disk_store()
+    )
 
     assert "Approved 0" in out and "predates entry pinning" in out, out
     assert _REVIEWED in load_on_disk_store().memory_entries
     assert wa.get_pending(wa.MEMORY, pid) is not None
 
+
 def test_handle_approval_on(hermes_home):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from approval import write_approval as wa
+
     captured = {}
     out = handle_pending_subcommand(
-        wa.MEMORY, ["approval", "on"],
+        wa.MEMORY,
+        ["approval", "on"],
         set_mode_fn=lambda enabled: captured.update(enabled=enabled),
     )
     assert captured["enabled"] is True
     assert "on" in out
 
+
 def test_handle_approval_off(hermes_home):
     from hermes_cli.write_approval_commands import handle_pending_subcommand
     from approval import write_approval as wa
+
     captured = {}
     out = handle_pending_subcommand(
-        wa.SKILLS, ["approval", "off"],
+        wa.SKILLS,
+        ["approval", "off"],
         set_mode_fn=lambda enabled: captured.update(enabled=enabled),
     )
     assert captured["enabled"] is False
     assert "off" in out
+
 
 # ---------------------------------------------------------------------------
 # Inline (interactive CLI) approval path — regression for the bug where the
@@ -293,25 +920,32 @@ def test_handle_approval_off(hermes_home):
 # so every gated foreground memory write was silently denied.
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def approval_callback_cleanup():
     yield
     from tools.terminal_tool import set_approval_callback
+
     set_approval_callback(None)
+
 
 def test_memory_inline_approve_writes(hermes_home, approval_callback_cleanup):
     from tools.memory_tool import memory_tool, MemoryStore
     from tools.terminal_tool import set_approval_callback
     from approval import write_approval as wa
+
     _set_approval("memory", True)
 
     calls = []
+
     def approve_cb(command, description, **kw):
         calls.append((command, description))
         return "once"
+
     set_approval_callback(approve_cb)
 
-    store = MemoryStore(); store.load_from_disk()
+    store = MemoryStore()
+    store.load_from_disk()
     r = json.loads(memory_tool("add", "memory", "approved fact", store=store))
     assert r["success"] is True
     assert r.get("staged") is None  # real write, not staged
@@ -321,14 +955,17 @@ def test_memory_inline_approve_writes(hermes_home, approval_callback_cleanup):
     assert len(calls) == 1
     assert "approved fact" in calls[0][0]
 
+
 def test_memory_inline_deny_blocks(hermes_home, approval_callback_cleanup):
     from tools.memory_tool import memory_tool, MemoryStore
     from tools.terminal_tool import set_approval_callback
     from approval import write_approval as wa
+
     _set_approval("memory", True)
     set_approval_callback(lambda command, description, **kw: "deny")
 
-    store = MemoryStore(); store.load_from_disk()
+    store = MemoryStore()
+    store.load_from_disk()
     r = json.loads(memory_tool("add", "memory", "denied fact", store=store))
     assert r["success"] is False
     assert "denied" in r["error"].lower()
@@ -347,8 +984,13 @@ def test_headless_memory_write_stages_without_inline_prompt(
     from approval import write_approval as wa
 
     _set_approval("memory", True)
-    monkeypatch.setenv(*{"single_query": ("HERMES_SINGLE_QUERY_SESSION", "1"), "cron": ("HERMES_CRON_SESSION", "1"),
-                         "webhook": ("HERMES_SESSION_PLATFORM", "webhook")}[context])
+    monkeypatch.setenv(
+        *{
+            "single_query": ("HERMES_SINGLE_QUERY_SESSION", "1"),
+            "cron": ("HERMES_CRON_SESSION", "1"),
+            "webhook": ("HERMES_SESSION_PLATFORM", "webhook"),
+        }[context]
+    )
 
     calls = []
 
@@ -374,8 +1016,10 @@ def test_memory_invalid_params_rejected_before_staging(hermes_home):
     # immediately instead of staged and failing at approve time.
     from tools.memory_tool import memory_tool, MemoryStore
     from approval import write_approval as wa
+
     _set_approval("memory", True)
-    store = MemoryStore(); store.load_from_disk()
+    store = MemoryStore()
+    store.load_from_disk()
     r = json.loads(memory_tool("add", "memory", None, store=store))
     assert r["success"] is False
     assert wa.pending_count("memory") == 0
@@ -385,9 +1029,12 @@ def test_memory_invalid_params_rejected_before_staging(hermes_home):
 # Staged-write review hint is surface-aware (#98330)
 # ---------------------------------------------------------------------------
 
+
 def _stage_one_memory_write():
     from tools.memory_tool import memory_tool, MemoryStore
-    store = MemoryStore(); store.load_from_disk()
+
+    store = MemoryStore()
+    store.load_from_disk()
     r = json.loads(memory_tool("add", "memory", "surface hint fact", store=store))
     assert r.get("staged") is True, r
     return r
@@ -395,6 +1042,7 @@ def _stage_one_memory_write():
 
 def test_staged_hint_names_the_review_command_on_slash_surfaces(hermes_home):
     from approval import write_approval as wa
+
     _set_approval("memory", True)
     r = _stage_one_memory_write()
     # No headless markers bound (plain foreground turn) → the slash hint stands.
@@ -402,8 +1050,11 @@ def test_staged_hint_names_the_review_command_on_slash_surfaces(hermes_home):
     assert wa.pending_count("memory") == 1
 
 
-def test_staged_hint_names_the_pending_dir_on_headless_surfaces(hermes_home, monkeypatch):
+def test_staged_hint_names_the_pending_dir_on_headless_surfaces(
+    hermes_home, monkeypatch
+):
     from approval import write_approval as wa
+
     _set_approval("memory", True)
     monkeypatch.setenv("HERMES_CRON_SESSION", "1")
     r = _stage_one_memory_write()

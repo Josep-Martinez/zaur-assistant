@@ -95,6 +95,7 @@ COPY --chown=10001:10001 scripts/check_hermes_runtime_artifacts.py /opt/zaur/scr
 COPY --chown=10001:10001 scripts/macos/stdio_ollama_bridge.py /opt/zaur/scripts/macos/stdio_ollama_bridge.py
 COPY --chown=10001:10001 scripts/macos/isolated_gateway_supervisor.py /opt/zaur/scripts/macos/isolated_gateway_supervisor.py
 COPY --chown=10001:10001 scripts/zaur_live_chat.py /opt/zaur/scripts/zaur_live_chat.py
+COPY --chown=10001:10001 scripts/macos/zaur_memory_admin.py /opt/zaur/scripts/zaur_memory_admin.py
 COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
 
 USER 10001:10001

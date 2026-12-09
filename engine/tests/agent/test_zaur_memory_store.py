@@ -269,3 +269,137 @@ def test_contradictory_facts_are_not_silently_resolved(tmp_path):
     assert {
         r.content for r in store.search(scope="user:synthetic", query="fictional")
     } == {"Prefers fictional tea", "Prefers fictional cocoa"}
+
+
+def test_create_and_deduplicate_normalized_record(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+
+    first_id = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="  Prefers fictional mint tea  ",
+        provenance="explicit-test-approval",
+    )
+    duplicate_id = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="prefers FICTIONAL mint tea",
+        provenance="explicit-test-approval",
+    )
+
+    assert duplicate_id == first_id
+    record = store.get(scope="user:synthetic", memory_id=first_id)
+    assert record is not None
+    # A normalized duplicate reuses the stable ID and refreshes the same row.
+    assert record.content == "prefers FICTIONAL mint tea"
+
+
+def test_update_by_memory_id_replaces_fts_terms(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    memory_id = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Prefers fictional plum tea",
+        provenance="explicit-test-approval",
+    )
+
+    updated_id = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Prefers fictional mint tea",
+        provenance="explicit-test-approval",
+        memory_id=memory_id,
+    )
+
+    assert updated_id == memory_id
+    assert store.search(scope="user:synthetic", query="plum tea") == []
+    matches = store.search(scope="user:synthetic", query="mint tea")
+    assert len(matches) == 1
+    assert matches[0].id == memory_id
+    assert matches[0].content == "Prefers fictional mint tea"
+
+
+def test_get_and_fts_search_never_cross_scopes(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    first_id = store.put(
+        scope="user:synthetic-a",
+        category="preference",
+        content="Synthetic user likes cobalt tea",
+        provenance="explicit-test-approval",
+    )
+    second_id = store.put(
+        scope="user:synthetic-b",
+        category="preference",
+        content="Synthetic user likes cobalt tea",
+        provenance="explicit-test-approval",
+    )
+
+    assert first_id != second_id
+    assert store.get(scope="user:synthetic-b", memory_id=first_id) is None
+    assert [
+        record.id
+        for record in store.search(scope="user:synthetic-a", query="cobalt tea")
+    ] == [first_id]
+    assert [
+        record.id
+        for record in store.search(scope="user:synthetic-b", query="cobalt tea")
+    ] == [second_id]
+
+
+def test_unauthorized_create_update_and_delete_leave_record_unchanged(tmp_path):
+    authorized = True
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: authorized
+    )
+    memory_id = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Synthetic user likes plum tea",
+        provenance="explicit-test-approval",
+    )
+    authorized = False
+
+    with pytest.raises(MemoryAuthorizationError):
+        store.put(
+            scope="user:synthetic",
+            category="fact",
+            content="Unapproved synthetic fact",
+            provenance="model",
+        )
+    with pytest.raises(MemoryAuthorizationError):
+        store.put(
+            scope="user:synthetic",
+            category="preference",
+            content="Synthetic user likes mint tea",
+            provenance="model",
+            memory_id=memory_id,
+        )
+    with pytest.raises(MemoryAuthorizationError):
+        store.delete(scope="user:synthetic", memory_id=memory_id)
+
+    record = store.get(scope="user:synthetic", memory_id=memory_id)
+    assert record is not None
+    assert record.content == "Synthetic user likes plum tea"
+    assert store.search(scope="user:synthetic", query="mint tea") == []
+
+
+def test_authorized_delete_removes_row_and_fts_entry(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    memory_id = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Synthetic user likes cobalt tea",
+        provenance="explicit-test-approval",
+    )
+
+    assert store.delete(scope="user:synthetic", memory_id=memory_id) is True
+    assert store.get(scope="user:synthetic", memory_id=memory_id) is None
+    assert store.search(scope="user:synthetic", query="cobalt tea") == []

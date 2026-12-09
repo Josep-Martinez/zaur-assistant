@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 296,
-    "authorized_local_additions": 21,
-    "local_modifications": 275,
-    "verified_files": 28224,
-    "verified_bytes": 275316730,
+    "verified_local_deltas": 303,
+    "authorized_local_additions": 22,
+    "local_modifications": 281,
+    "verified_files": 28225,
+    "verified_bytes": 275374124,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,10 +34,10 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261209T-session-memory-tools-streaming/hermes-vendor-snapshot.json",
-    "post_verification_delta": "Verified a clean temporary snapshot based on HEAD plus current staged/unstaged tracked engine edits; all declared local deltas matched content and mode, local additions were authorized, and generated ignored install/test artifacts in the active checkout were excluded.",
+    "artifacts": ".zaur/dev-evidence/20261209T-session-memory-tools-streaming/final-checks/hermes-provenance-final-snapshot.log",
+    "post_verification_delta": "Verified a clean temporary snapshot of all tracked and non-ignored untracked engine source at HEAD a556171 plus current local edits. The inventory includes 28,203 upstream files, 198 intentional exclusions and 303 exact deltas (22 additions), with 44 EOL normalizations and zero unexpected differences; ignored build/test artifacts were preserved outside the snapshot. See final-checks/hermes-source-inventory-final.jsonl; its SHA-256 is recorded under latest_tracked_worktree_verification.",
     "verified_upstream_files": 28203,
-    "snapshot_git_tree": "1e674278b627bb38208ba0683b4bd556b7a8cf9d"
+    "snapshot_git_tree": null
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -180,9 +180,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "dd0f1bd3faac4efdb5cc4ef9b2043d0e8ce8e514c725b13be0c1110ae5abcb6f",
+      "local_sha256": "0db8baf2f5baeac833843c92cfa574f1103e2431d3c922b98b1eb4b880e2a0b9",
       "mode": "100644",
-      "reason": "Adds the ZAUR test-only 4K context exception only for the exact locked calculator schema or its exact deferred bridge surface, and marks the validated capability for the matching preflight gate."
+      "reason": "Add an operator-only locked local context gate and read-only ZAUR SQLite memory provider initialization; covered by focused context/provider regressions."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -210,7 +210,7 @@
       "upstream_git_blob_sha1": "48d00e0ada5757850e8e1705c89f1b563650dfa0",
       "local_sha256": "4e50bf1ea32dbc1adab354ea93e87662e88deca8b12282625d67f9f2571825bd",
       "mode": "100644",
-      "reason": "Aligns the legacy turn preflight with the exact small-context capability established by agent initialization and preserves output-token plus safety-margin budgeting."
+      "reason": "Enforce a bounded output-token and safety-reserve budget for the exact locked local inference profile."
     },
     {
       "path": "agent/file_safety.py",
@@ -302,6 +302,13 @@
       "local_sha256": "1924460bf5280e59ac3a230c87e12bc916c9d8f4038933826e1ec9d338e58b94",
       "mode": "100644",
       "reason": "Aplica las decisiones de aprobación de ZAUR antes de ejecutar acciones."
+    },
+    {
+      "path": "approval/write_approval.py",
+      "upstream_git_blob_sha1": "76fb14d370c610664c522b2bdab23eafeff050a6",
+      "local_sha256": "022d0284ca322e9a456cd8b41bc8d433a98c8f347f5d98ac7a29d8e3227e9645",
+      "mode": "100644",
+      "reason": "Adds operator-reviewed write approvals; bounds pending reads/listing and uses pinned directory descriptors for no-follow reads and deletion."
     },
     {
       "path": "apps/desktop/electron/challenge-window.ts",
@@ -654,6 +661,13 @@
       "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
+      "path": "gateway/slash_commands.py",
+      "upstream_git_blob_sha1": "488df6fe32a5cf29c565276334b0c5292e2cea25",
+      "local_sha256": "aaab1257c77539cd0be89075db97e20e6e99262ef1cdce8e46e42be137a6489f",
+      "mode": "100644",
+      "reason": "Mirror only explicitly approved local memory adds into ZAUR SQLite; preserve native Hermes approval as the authorization point."
+    },
+    {
       "path": "gateway/whatsapp_identity.py",
       "upstream_git_blob_sha1": "91855be2327fc20d31270e6ef3b3c3efee9c15cd",
       "local_sha256": "7623a4d8949edf9aee75121493611a6c3a8524a472d8a401529bdfd7b238f893",
@@ -673,6 +687,13 @@
       "local_sha256": "fefe03bb32c066fef54eef28c99ef71094cbffe47f4cdff889b60ef066531214",
       "mode": "100644",
       "reason": "Clarify that the retained Photon token backup exclusion only protects legacy profiles."
+    },
+    {
+      "path": "hermes_cli/cli_commands_mixin.py",
+      "upstream_git_blob_sha1": "031b3788b267d271acda39fc868c7083331ffeac",
+      "local_sha256": "7dd926ae0424020a5065cecd8cb8284071d18a9bc0fbf9ce080a40b77c2b7803",
+      "mode": "100644",
+      "reason": "Require the reviewed pending-record digest before the sqlite-approved local CLI can mirror a native memory approval."
     },
     {
       "path": "hermes_cli/cli_info_lines.py",
@@ -878,6 +899,13 @@
       "reason": "Impide iniciar la Webapp upstream desde el perfil ZAUR."
     },
     {
+      "path": "hermes_cli/write_approval_commands.py",
+      "upstream_git_blob_sha1": "48c6c912fe51bfbc690ef5ea5e68f7eb5e60da07",
+      "local_sha256": "843fe46baa6309f6039dd3483a2c2d017b0f4a38057b8e24b52dbd2177e82b9b",
+      "mode": "100644",
+      "reason": "Add ZAUR SQLite approved-add mirroring and require SHA-256 binding to the operator-reviewed pending record before applying it."
+    },
+    {
       "path": "hermes_cli/zaur_policy.py",
       "upstream_git_blob_sha1": null,
       "local_sha256": "06427820bb5735897599e96371d4f8c193805216169afaa61a853a3e35d1b47d",
@@ -964,9 +992,16 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "85fd269d4a95865630b0843d45663e22edb911e6f2a12f9916b3f09ae4b3fdbd",
+      "local_sha256": "74c4153743791d1162e09cd5674e802b51c4c46cff07b8be330625ebe7b832c0",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, strict read-only DB access, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Include the authenticated platform in the opaque memory scope and log only recall counts in explicit test profiles."
+    },
+    {
+      "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "8fc6e51771ffab335e989ceeb059e0a01c83b1b8a8cc2fe576a50f01f38afd75",
+      "mode": "100644",
+      "reason": "Add a fixed-path, explicit-profile bridge for mirroring native-approved add-only Hermes memory writes into ZAUR SQLite."
     },
     {
       "path": "plugins/platforms/slack/adapter.py",
@@ -1099,7 +1134,7 @@
       "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
       "local_sha256": "332b65a3fa1e2b424beb1d165829a6d6460eaae07afdf00a18622b5a53b9f806",
       "mode": "100644",
-      "reason": "ZAUR regression coverage for exact calculator context surfaces, the second preflight gate, required output headroom, and rejection of expanded or stale schemas."
+      "reason": "Test the locked local inference context floor, bounded output budget, and no-compression profile behavior."
     },
     {
       "path": "tests/agent/test_private_credential_writers.py",
@@ -1125,16 +1160,16 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "a2ccc1dfc45868d9cdd638960671f3f6cb155036734ff51f044b4313f3d9e93c",
+      "local_sha256": "251f685f5bf6a3ea5b756c1e695661c6b443cb5152873426dc7dd32f2f2576b5",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing; updated for strict read-only provider initialization."
+      "reason": "Test approved/read-only SQLite provider injection, trusted profile identity, and channel-scope separation."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "52c9e8d7341924a21452b611366635e81a516bc680538b8d7684489f968378e1",
+      "local_sha256": "f6906301e663de8fe86bd6c8eb79454618cd5bf66bcc5f5691c5bb2bbb451179",
       "mode": "100644",
-      "reason": "Tests scoped synthetic ZAUR SQLite storage, lexical retrieval, authorization, persistence, limits, and transaction-safe deletion under concurrent access."
+      "reason": "Adds deterministic synthetic SQLite tests for normalized duplicate records, FTS updates, scope isolation, denied writes, and authorized deletion."
     },
     {
       "path": "tests/approval/test_approval.py",
@@ -1487,6 +1522,13 @@
       "reason": "Make environment tests assert client/daemon isolation while allowing the managed launcher PATH prefix; stub LaunchAgent side effects."
     },
     {
+      "path": "tests/gateway/test_session_memory_review.py",
+      "upstream_git_blob_sha1": "0c503856a10465e2a3ebe8684e5ac1e1d8de0656",
+      "local_sha256": "9cf80fc39ac42b7b7ba38ef0bf6f1945263ae74ff256b93327d7af29eededb08",
+      "mode": "100644",
+      "reason": "Tests that approved-memory synchronization is disabled outside the explicit local operator profile and rejects non-local channels."
+    },
+    {
       "path": "tests/gateway/test_shared_adapter_utils.py",
       "upstream_git_blob_sha1": "a51daa7324c94d3353eb0e3ccf57916fe3f7281a",
       "local_sha256": "2b2563b31960409cb42f21d3ef91209705c5c2fc9d49c33ca45fd3c74235bab4",
@@ -1790,9 +1832,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "ba5dab814bcc6efabf97a6fe3fc6a7f0ccdfa7d0397a660a2af9db74b66d3897",
+      "local_sha256": "5fe7f651a3753c4e9efa2fa78fbf14fc31cbc4b4f540975c58be9047a8e004bb",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Test the platform-bound scope and deny-by-default approved-write bridge behavior."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
@@ -1842,6 +1884,13 @@
       "local_sha256": "250223c87d5bd84c41326b560f69b64325378421db18b5c71a2383f4360bdf41",
       "mode": "100644",
       "reason": "Route the test through a synthetic sudo executable and limit signal-guard bypass to a test-owned child process."
+    },
+    {
+      "path": "tests/tools/test_write_approval.py",
+      "upstream_git_blob_sha1": "86c371924fc3b6bc569ea7265bdb541b97fdbbaf",
+      "local_sha256": "398050631d7b11ee82ad6a545ca3599a28cb8046bde5a55497905f3576b84807",
+      "mode": "100644",
+      "reason": "Covers reviewed digest and memory approval behavior, bounded pending reads/listing, and symlink-safe descriptor-relative deletion."
     },
     {
       "path": "tests/tools/test_zaur_test_calculator_profile.py",
@@ -2224,43 +2273,40 @@
   ],
   "verified_on": "2026-12-08",
   "verification_method": "On 2026-12-08 the current tracked engine worktree at HEAD 62a2bcd was copied into a clean snapshot, preserving all tracked modifications and excluding ignored/untracked build artifacts. The verifier compared the snapshot to the published pinned Git tree: 28,323 upstream files, 78 intentional exclusions, 92 exact local deltas (9 additions and 83 modifications), 44 EOL normalizations, zero unexpected path/content/mode differences. Snapshot and verifier evidence are in .zaur/dev-evidence/20261208T184929Z-vendor-verification-head-62a2/. This establishes correspondence to upstream Git objects, not authorship. The pinned tag/commit has no verifiable signature.",
-  "current_checkout_followup": "2026-12-09 local snapshot includes newly declared locked local-inference deltas and five deliberate WhatsApp plugin-catalog deletions. The full official-tree verifier has not yet been rerun on this current snapshot; do not treat latest_git_object_verification as current.",
+  "current_checkout_followup": "Tracked and non-ignored untracked engine files, including digest-bound operator review and its regression tests, passed provenance verification from a clean source snapshot on 2026-12-09. Ignored build/test artifacts were preserved and excluded. See latest_tracked_worktree_verification and the persistent verification artifact.",
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-09",
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "ea43393e9551ce46be1efe3c5bf52be78dde8df1",
-    "head_tree": "424d6a9b6ea8c24cf916c409783abffe35b7c3bb",
-    "working_tree_snapshot_sha256": "7f656be494e59db3a0e8ef7caa2d39054065e8d9e2c8b4524690786972f708d3",
-    "snapshot_method": "copied exact committed tracked engine paths; ignored and untracked build artifacts excluded",
-    "tracked_engine_files": 28216,
-    "authorized_local_additions": 13,
+    "head": "0140ec68e30d00a1de921f35f41a2888b139c1db",
+    "working_tree_snapshot_sha256": "c34233072a3c2024e25e9b2bf09a4ede786df550ca6d4b3c7176673f6fa77da9",
+    "snapshot_method": "copied every tracked and non-ignored untracked worktree path under engine/ into a clean TemporaryDirectory snapshot using git ls-files -c -o --exclude-standard; ignored build/cache/install/state artifacts were preserved outside the snapshot; SHA-256 covers sorted JSONL path/mode/size/content-hash inventory",
+    "tracked_engine_files": 28225,
+    "authorized_local_additions": 22,
     "checkout_eol_normalized_files": 44,
     "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "excluded_upstream_files": 198,
-    "verified_bytes": 275232867,
-    "verified_files": 28216,
-    "verified_local_deltas": 279,
+    "verified_bytes": 275374124,
+    "verified_files": 28225,
+    "verified_local_deltas": 303,
     "verified_upstream_files": 28203,
+    "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "note": "Tree and blob content match the pinned Git object database, including this exact tracked worktree snapshot; commit signature remains unverified.",
-    "index_tree": "6463cd7c89bc8b1e951022e49ff45a7020f5893a",
-    "tracked_worktree_diff_sha256": "bdf9b2f960826cf79b816cc0b79039a8cccbded7938e9f7809dfacaf6f867038",
-    "tracked_worktree_diff_bytes": 2666956
+    "note": "Exact current engine snapshot contents and modes match the pinned public Git tree plus the reviewed deltas. This verifies file correspondence, not authorship; the upstream commit signature is unavailable."
   },
-  "post_verification_delta": "Current worktree removes Baileys, Photon, and both WhatsApp implementations plus associated setup/docs/tests. The historical verifier result at HEAD 62a2bcd does not validate this tree. Rerun scripts/verify_hermes_vendor.py after concurrent edits and exclusions are reconciled; do not claim current provenance PASS before then.",
+  "post_verification_delta": "The current engine source snapshot is verified against the pinned Hermes Git tree plus exact path/hash/mode declarations. Future engine edits require updating local_deltas and rerunning verification against a clean source snapshot.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",
     "nix/node-gyp-11-4-0.nix": "Derivación de node-gyp usada únicamente por Desktop/Electron retirado; el NixOS/Home Manager service se conserva.",
     "nix/tests/desktop-backend.py": "Prueba exclusiva del backend Desktop/Electron retirado.",
-    "plugins/platforms/photon/**": "ZAUR deliberately removes the optional Photon integration because the exact pinned npm SDK tarballs lacked a verified root license; its adapter, sidecar, tests, and source-specific SBOM are pruned. Preserve unrelated renderer/Webapp components. The upstream verification for this changed snapshot remains pending.",
+    "plugins/platforms/photon/**": "ZAUR deliberately removes the optional Photon integration because the exact pinned npm SDK tarballs lacked a verified root license; its adapter, sidecar, tests, and source-specific SBOM are pruned. Preserve unrelated renderer/Webapp components. The current clean source snapshot confirms this exclusion.",
     "plugins/platforms/whatsapp/**": "ZAUR removes the Baileys implementation; WhatsApp is outside product scope. Generic gateway helpers and Telegram remain.",
     "scripts/whatsapp-bridge/**": "ZAUR removes the Baileys bridge, npm manifest/lock, passkey adaptation, and bridge-only tests because this unofficial integration is outside product scope.",
     "tests/gateway/test_whatsapp_*.py": "Baileys and WhatsApp Cloud implementation-specific tests are removed; generic gateway authorization and transport contracts remain covered separately.",
     "website/docs/user-guide/messaging/whatsapp.md": "Removed the Baileys setup guide together with the adapter; the official Cloud guide is retained and updated.",
-    "plugins/platforms/whatsapp_cloud/**": "ZAUR removes the official WhatsApp Cloud adapter because no WhatsApp integration is in product scope; Telegram is the planned channel. The generic renderer and gateway contracts remain. Current-snapshot verification is pending.",
+    "plugins/platforms/whatsapp_cloud/**": "ZAUR removes the official WhatsApp Cloud adapter because no WhatsApp integration is in product scope; Telegram is the planned channel. The generic renderer and gateway contracts remain. The current clean source snapshot confirms this exclusion.",
     "tests/gateway/test_whatsapp_cloud.py": "Deleted adapter-specific tests with the removed WhatsApp Cloud implementation; generic gateway contracts are covered separately by platform-neutral or synthetic transport tests.",
     "tests/gateway/test_whatsapp_cloud_allowed_users.py": "Deleted allowlist tests specific to the removed WhatsApp Cloud adapter; generic authorization coverage remains in gateway tests.",
     "tests/hermes_cli/test_whatsapp_cloud_setup.py": "Deleted onboarding tests together with the unsupported WhatsApp Cloud setup wizard.",

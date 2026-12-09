@@ -15,14 +15,21 @@ RUNTIME_CHECKS="$PROJECT_ROOT/scripts/macos/zaur_runtime_checks.py"
 
 usage() {
     cat <<'HELP'
-Usage: ./zaur macos install|start|stop|restart|status|logs|ollama-check|health|chat|webapp
+Usage: ./zaur macos install|start|stop|restart|status|logs|ollama-check|health|chat|memory|webapp
 
 For isolated development tests only, start may take one operator-owned opt-in:
   start --test-tool-profile calculator
   start --test-memory-profile sqlite-readonly
+  start --test-memory-profile sqlite-approved
+  # enables SQLite writes only after `zaur macos memory preview` and a digest-bound approval
 Restart preserves the active profile unless an explicit profile option is supplied;
 use `--test-tool-profile none` or `--test-memory-profile none` to disable one.
-The two test profiles cannot be enabled together. Ordinary start has both disabled.
+The tool and memory test profiles cannot be enabled together. Ordinary start has both disabled.
+`sqlite-approved` is an operator-only synthetic-data profile; model tool writes remain staged
+by Hermes and SQLite changes happen only after a native approval.
+Only while that profile is running, `memory pending|preview ID|approve ID SHA256|reject ID`
+reviews one staged add-only memory write. Approval requires the digest returned by preview.
+It is unavailable in the ordinary locked profile.
 
 start and restart use the experimental, network-disabled Docker runtime. Docker
 must be a local Docker Desktop context; the Engine has no host mounts or network.
@@ -140,6 +147,34 @@ case "${1:-}" in
                 ;;
             *)
                 printf 'Usage: ./zaur macos chat --prompt TEXT [OPTIONS] | --interactive [OPTIONS]\n' >&2
+                exit 2
+                ;;
+        esac
+        ;;
+    memory)
+        shift
+        action="${1:-}"
+        case "$action" in
+            pending)
+                [[ $# -eq 1 ]] || { printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2; exit 2; }
+                run_isolated_runtime memory --memory-action pending
+                ;;
+            preview|reject)
+                [[ $# -eq 2 && "$2" =~ ^[a-f0-9]{8}$ ]] || {
+                    printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2
+                    exit 2
+                }
+                run_isolated_runtime memory --memory-action "$action" --memory-id "$2"
+                ;;
+            approve)
+                [[ $# -eq 3 && "$2" =~ ^[a-f0-9]{8}$ && "$3" =~ ^[a-f0-9]{64}$ ]] || {
+                    printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2
+                    exit 2
+                }
+                run_isolated_runtime memory --memory-action approve --memory-id "$2" --memory-digest "$3"
+                ;;
+            *)
+                printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2
                 exit 2
                 ;;
         esac

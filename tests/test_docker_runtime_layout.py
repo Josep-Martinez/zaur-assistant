@@ -133,10 +133,28 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "COPY --chown=10001:10001 scripts/zaur_live_chat.py /opt/zaur/scripts/zaur_live_chat.py",
             runtime,
         )
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/macos/zaur_memory_admin.py /opt/zaur/scripts/zaur_memory_admin.py",
+            runtime,
+        )
         self.assertNotIn(
             "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/ /var/lib/zaur/hermes/",
             runtime,
         )
+
+    def test_container_entrypoint_tightens_private_runtime_state_permissions(
+        self,
+    ) -> None:
+        entrypoint = (ROOT / "scripts/container-entrypoint.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"$HERMES_HOME/pending/memory"', entrypoint)
+        self.assertIn("chmod 0700", entrypoint)
+        self.assertIn(
+            "find \"$HERMES_HOME/pending\" -type f -name '*.json'", entrypoint
+        )
+        self.assertIn("chmod 0600", entrypoint)
+        self.assertIn('"$XDG_STATE_HOME" != "$HERMES_HOME/state"', entrypoint)
 
     def test_locked_runtime_does_not_build_or_ship_the_hermes_webapp(self) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")

@@ -116,6 +116,54 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
     agent._memory_manager.shutdown_all()
 
 
+def test_locked_sqlite_approved_profile_keeps_native_pending_store(
+    tmp_path, monkeypatch
+):
+    import agent.agent_init as module
+    import agent.agent_init_memory_provider as provider_init
+    import agent.safe_worker_policy as safe_worker
+    from agent import memory_caller_scope
+    from hermes_cli import zaur_policy
+    from tools import context
+
+    hermes_home = tmp_path / "hermes-approved"
+    state_home = tmp_path / "state-approved"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("ZAUR_TEST_MEMORY_PROFILE", "sqlite-approved")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+    monkeypatch.setattr(safe_worker, "safe_worker_enabled", lambda: False)
+    monkeypatch.setattr(context, "host_feature_enabled", lambda _feature: True)
+    monkeypatch.setattr(zaur_policy, "is_locked_mode", lambda: True)
+    monkeypatch.setattr(
+        memory_caller_scope, "_explicit_caller_home", lambda: str(hermes_home)
+    )
+    monkeypatch.setattr(
+        provider_init,
+        "_memory_provider_init_kwargs",
+        lambda _agent, _platform: {
+            "session_id": "synthetic-approved-session",
+            "hermes_home": str(hermes_home),
+            "agent_identity": "synthetic-approved-profile",
+            "platform": "cli",
+        },
+    )
+
+    agent = _agent()
+    module._init_memory(agent, {}, True, "cli")
+
+    assert agent._memory_store is not None
+    assert agent._memory_enabled is True
+    assert agent._user_profile_enabled is True
+    assert agent._memory_manager is not None
+    assert [provider.name for provider in agent._memory_manager.providers] == [
+        "zaur_sqlite"
+    ]
+    assert agent._memory_manager.get_all_tool_schemas() == []
+    agent._memory_manager.shutdown_all()
+
+
 def test_locked_agent_turn_prefetch_reaches_sqlite_with_skip_memory(
     tmp_path, monkeypatch
 ):

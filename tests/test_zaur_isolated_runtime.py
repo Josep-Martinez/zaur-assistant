@@ -338,6 +338,36 @@ class RuntimePolicyTests(unittest.TestCase):
             )
         self.assertEqual(error.exception.code, 2)
 
+        with mock.patch.object(runtime, "execute", return_value=0) as execute:
+            self.assertEqual(
+                runtime.main(
+                    [
+                        "start",
+                        "--docker-context",
+                        "desktop-linux",
+                        "--test-memory-profile",
+                        "sqlite-approved",
+                    ]
+                ),
+                0,
+            )
+        self.assertEqual(
+            execute.call_args.kwargs["test_memory_profile"],
+            runtime.TEST_MEMORY_APPROVED_PROFILE,
+        )
+        approved_env = runtime._environment(
+            Path("/tmp/zaur-test"),
+            "desktop-linux",
+            test_memory_profile=runtime.TEST_MEMORY_APPROVED_PROFILE,
+        )
+        self.assertEqual(approved_env[runtime.MEMORY_APPROVAL_SYNC_ENV], "1")
+        readonly_env = runtime._environment(
+            Path("/tmp/zaur-test"),
+            "desktop-linux",
+            test_memory_profile=runtime.TEST_MEMORY_PROFILE,
+        )
+        self.assertEqual(readonly_env[runtime.MEMORY_APPROVAL_SYNC_ENV], "")
+
         with self.assertRaises(SystemExit) as error:
             runtime.main(
                 [
@@ -762,6 +792,47 @@ class RuntimeManagerTests(unittest.TestCase):
             self.assertEqual(manager._inspect.call_count, 2)
             manager._remove_record.assert_called_once_with()
 
+    def test_stop_stale_image_uses_compose_without_executing_guest_code(self) -> None:
+        stale = inspect_container()
+        stale["Image"] = "sha256:" + ("c" * 64)
+        stopped = {**stale, "State": {"Running": False}}
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID, "desktop-linux", IMAGE_ID, 2345, "time", ("broker",)
+            )
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._compose = mock.Mock(return_value=mock.Mock(returncode=0))  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(side_effect=[stale, stopped])  # type: ignore[method-assign]
+            manager._gateway_control = mock.Mock()  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=False)  # type: ignore[method-assign]
+            manager._find_exact_brokers = mock.Mock(return_value=[])  # type: ignore[method-assign]
+            manager._remove_record = mock.Mock()  # type: ignore[method-assign]
+
+            result = manager._stop_locked(record, allow_stale_image=True)
+
+        self.assertIn("stopped", result)
+        manager._gateway_control.assert_not_called()
+        manager._compose.assert_called_once_with("stop", "hermes", check=False)
+        manager._remove_record.assert_called_once_with()
+
+    def test_strict_stop_rejects_stale_image_without_stopping(self) -> None:
+        stale = inspect_container()
+        stale["Image"] = "sha256:" + ("c" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID, "desktop-linux", IMAGE_ID, 2345, "time", ("broker",)
+            )
+            manager._container_id = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._compose = mock.Mock()  # type: ignore[method-assign]
+            manager._inspect = mock.Mock(return_value=stale)  # type: ignore[method-assign]
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "immutable image ID changed"
+            ):
+                manager._stop_locked(record)
+        manager._compose.assert_not_called()
+
     def test_stop_does_not_signal_pid_when_container_stop_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manager = self.manager(tmp)
@@ -1023,7 +1094,7 @@ class RuntimeManagerTests(unittest.TestCase):
             self.assertEqual(manager.restart(), "test-tool=calculator")
             self.assertEqual(manager.test_tool_profile, runtime.TEST_TOOL_PROFILE)
             self.assertIsNone(manager.test_memory_profile)
-            manager._stop_locked.assert_called_once_with(record)
+            manager._stop_locked.assert_called_once_with(record, allow_stale_image=True)
             self.assertEqual(manager._validate_compose.call_count, 2)
 
             manager._stop_locked.reset_mock()
@@ -1038,7 +1109,7 @@ class RuntimeManagerTests(unittest.TestCase):
                 "test-profiles=disabled",
             )
             self.assertIsNone(manager.test_tool_profile)
-            manager._stop_locked.assert_called_once_with(record)
+            manager._stop_locked.assert_called_once_with(record, allow_stale_image=True)
 
     def test_status_and_health_report_the_effective_test_profile(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1257,6 +1328,160 @@ class RuntimeManagerTests(unittest.TestCase):
         output.assert_called_once_with(
             "ZAUR chat cancelled.", file=runtime.sys.stderr, flush=True
         )
+
+    def test_memory_review_requires_approved_profile_and_uses_fixed_script(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_memory_profile=runtime.TEST_MEMORY_APPROVED_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fixed/python")  # type: ignore[method-assign]
+            manager._run = mock.Mock(
+                return_value=mock.Mock(
+                    returncode=0,
+                    stdout='{"action":"approve","id":"a1b2c3d4","status":"approved"}',
+                    stderr="",
+                )
+            )  # type: ignore[method-assign]
+
+            with mock.patch("builtins.print") as output:
+                self.assertEqual(
+                    manager.memory_review("approve", "a1b2c3d4", "a" * 64), 0
+                )
+
+        argv = manager._run.call_args.args[0]
+        self.assertEqual(
+            argv[-5:],
+            [
+                "/fixed/python",
+                runtime.MEMORY_ADMIN_SCRIPT,
+                "approve",
+                "a1b2c3d4",
+                "a" * 64,
+            ],
+        )
+        self.assertIn(CONTAINER_ID, argv)
+        self.assertEqual(argv[argv.index("--user") + 1], runtime.CONTAINER_UID)
+        self.assertNotIn("--privileged", argv)
+        self.assertEqual(
+            manager._run.call_args.kwargs["timeout"],
+            runtime.MEMORY_ADMIN_TIMEOUT_SECONDS,
+        )
+        output.assert_called_once_with("Memory approved: a1b2c3d4")
+
+    def test_memory_review_rejects_normal_profile_and_untrusted_arguments(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_memory_profile=runtime.TEST_MEMORY_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._run = mock.Mock()  # type: ignore[method-assign]
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "sqlite-approved"):
+                manager.memory_review("pending")
+            with self.assertRaisesRegex(
+                runtime.RuntimeControlError, "valid pending ID"
+            ):
+                manager.memory_review("approve", "all")
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "preview digest"):
+                manager.memory_review("approve", "a1b2c3d4")
+            with self.assertRaisesRegex(runtime.RuntimeControlError, "unsupported"):
+                manager.memory_review("approval", "a1b2c3d4")
+        manager._run.assert_not_called()
+
+    def test_memory_review_rejects_output_over_limit_or_multiline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_memory_profile=runtime.TEST_MEMORY_APPROVED_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fixed/python")  # type: ignore[method-assign]
+            for output, error in (
+                ("x" * 8193, "output limit"),
+                ("one\ntwo", "invalid result"),
+                ('{"action":"pending","count":1,"ids":["BAD"]}', "invalid result"),
+                ('{"action":"pending","count":2,"ids":["a1b2c3d4"]}', "invalid result"),
+            ):
+                manager._run = mock.Mock(
+                    return_value=mock.Mock(returncode=0, stdout=output, stderr="")
+                )  # type: ignore[method-assign]
+                with self.subTest(error=error), mock.patch("builtins.print"):
+                    with self.assertRaisesRegex(runtime.RuntimeControlError, error):
+                        manager.memory_review("pending")
+
+    def test_memory_preview_is_validated_and_terminal_escaped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_memory_profile=runtime.TEST_MEMORY_APPROVED_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fixed/python")  # type: ignore[method-assign]
+            response = {
+                "action": "preview",
+                "id": "a1b2c3d4",
+                "digest": "b" * 64,
+                "summary": "synthetic preview",
+                "operation": "add",
+                "target": "memory",
+                "contents": ["\u001b[31mSYNTHETIC\u001b[0m"],
+            }
+            manager._run = mock.Mock(
+                return_value=mock.Mock(
+                    returncode=0, stdout=json.dumps(response), stderr=""
+                )
+            )  # type: ignore[method-assign]
+            with mock.patch("builtins.print") as output:
+                self.assertEqual(manager.memory_review("preview", "a1b2c3d4"), 0)
+        rendered = output.call_args.args[0]
+        self.assertIn("\\u001b", rendered)
+        self.assertNotIn("\x1b", rendered)
 
 
 if __name__ == "__main__":
