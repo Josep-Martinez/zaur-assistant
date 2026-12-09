@@ -271,9 +271,9 @@
     {
       "path": "agent/zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "93ef38b4616dfde62e4bdfc004be723032e6ae3f3b67ab157e7194ade374a624",
+      "local_sha256": "0f5efc0a89b08192341cf57385f9a8912bbb9db3303385f9a7387e4a7de69ec7",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, untrusted-memory prompt framing, and transaction-safe authorized deletion."
+      "reason": "Adds scoped structured SQLite memory with bounded lexical retrieval, write authorization, and a strictly read-only provider opening path."
     },
     {
       "path": "approval/context.py",
@@ -957,9 +957,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "15ad149e35f79975667bd43606c45089d6c44df45b2e7c8bb2dab6847fb2eeb7",
+      "local_sha256": "85fd269d4a95865630b0843d45663e22edb911e6f2a12f9916b3f09ae4b3fdbd",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, strict read-only DB access, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
     {
       "path": "plugins/platforms/slack/adapter.py",

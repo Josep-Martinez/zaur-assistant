@@ -149,7 +149,6 @@ def test_provider_does_not_store_completed_turns(tmp_path):
     state_home = tmp_path / "zaur-state"
     hermes_home.mkdir()
     state_home.mkdir()
-    scope = _identity(hermes_home)
     provider = ZaurSQLiteMemoryProvider()
     provider.initialize(
         "synthetic-session",
@@ -162,4 +161,5 @@ def test_provider_does_not_store_completed_turns(tmp_path):
         "fictional secret", "fictional answer", session_id="synthetic-session"
     )
     assert provider.prefetch("fictional") == ""
-    assert provider._store.search(scope=scope, query="fictional") == []
+    assert provider._store is None
+    assert not (state_home / "memory").exists()

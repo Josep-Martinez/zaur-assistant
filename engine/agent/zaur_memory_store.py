@@ -136,6 +136,29 @@ def state_database_path(state_home: str | os.PathLike[str]) -> Path:
     return database
 
 
+def existing_state_database_path(state_home: str | os.PathLike[str]) -> Path:
+    """Resolve an existing memory DB without creating/chmodding anything.
+
+    Intended for the runtime recall provider. Missing or unsafe paths are errors so
+    read-only initialization cannot silently create an empty store.
+    """
+    root_input = Path(state_home).expanduser()
+    if root_input.is_symlink():
+        raise ValueError("ZAUR state home must not be a symlink")
+    root = root_input.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("ZAUR state home is not a directory")
+    memories = root / "memory"
+    if memories.is_symlink() or not memories.is_dir():
+        raise FileNotFoundError("ZAUR memory directory does not exist")
+    database = memories / "structured.sqlite3"
+    if database.is_symlink() or not database.is_file():
+        raise FileNotFoundError("ZAUR memory database does not exist")
+    if not os.access(database, os.R_OK):
+        raise PermissionError("ZAUR memory database is not readable")
+    return database
+
+
 class ZaurMemoryStore:
     """State-volume structured memory with bounded FTS5 retrieval.
 
@@ -150,6 +173,7 @@ class ZaurMemoryStore:
         database: str | os.PathLike[str],
         *,
         authorize_write: Callable[[str, str, str], bool],
+        _read_only: bool = False,
     ) -> None:
         if not callable(authorize_write):
             raise TypeError("authorize_write callback is required")
@@ -159,8 +183,14 @@ class ZaurMemoryStore:
         if self.database.exists() and not self.database.is_file():
             raise ValueError("memory database path is not a regular file")
         self._authorize_write = authorize_write
-        self.database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._initialize()
+        self._read_only = _read_only
+        if self._read_only:
+            if not self.database.is_file() or not os.access(self.database, os.R_OK):
+                raise FileNotFoundError("read-only ZAUR memory database is unavailable")
+            self._validate_read_only_schema()
+        else:
+            self.database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._initialize()
 
     @classmethod
     def for_state_home(
@@ -171,17 +201,47 @@ class ZaurMemoryStore:
     ) -> ZaurMemoryStore:
         return cls(state_database_path(state_home), authorize_write=authorize_write)
 
+    @classmethod
+    def open_read_only_for_state_home(
+        cls,
+        state_home: str | os.PathLike[str],
+    ) -> ZaurMemoryStore:
+        """Open an existing profile store strictly read-only; never initialize it."""
+        return cls(
+            existing_state_database_path(state_home),
+            authorize_write=lambda *_: False,
+            _read_only=True,
+        )
+
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.database, timeout=2.0)
+        if self._read_only:
+            # immutable=1 prevents SQLite from creating WAL/SHM sidecars while
+            # opening a read-only runtime provider. ZAUR mutations use short-lived
+            # connections and must be complete before a recall begins.
+            connection = sqlite3.connect(
+                f"{self.database.resolve(strict=True).as_uri()}?mode=ro&immutable=1",
+                timeout=2.0,
+                uri=True,
+            )
+        else:
+            connection = sqlite3.connect(self.database, timeout=2.0)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout=2000")
         connection.execute("PRAGMA foreign_keys=ON")
+        if self._read_only:
+            connection.execute("PRAGMA query_only=ON")
         try:
             with connection:
                 yield connection
         finally:
             connection.close()
+
+    def _validate_read_only_schema(self) -> None:
+        """Fail closed if the existing database is not a ZAUR memory store."""
+        with self._connect() as db:
+            db.execute("SELECT id, scope, category, content FROM memories LIMIT 0")
+            db.execute("SELECT id FROM memories_fts LIMIT 0")
 
     def _initialize(self) -> None:
         with self._connect() as db:
@@ -248,6 +308,8 @@ class ZaurMemoryStore:
         return serialized
 
     def _authorize(self, scope: str, category: str, action: str) -> None:
+        if self._read_only:
+            raise MemoryAuthorizationError("read-only memory store cannot be mutated")
         try:
             allowed = self._authorize_write(scope, category, action)
         except Exception as exc:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -138,12 +139,7 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
             )
             return
         try:
-            self._store = ZaurMemoryStore.for_state_home(
-                state_home,
-                # This provider has no write route. Even accidental internal use
-                # of the store cannot persist records through this instance.
-                authorize_write=lambda *_: False,
-            )
+            self._store = ZaurMemoryStore.open_read_only_for_state_home(state_home)
         except Exception:
             self._unavailable_reason = (
                 "ZAUR memory storage could not be opened; recall is disabled."
@@ -175,6 +171,12 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
             )
             return ""
         self._last_recall_count = len(records)
+        # The operator-only development profile emits counts, never contents, so an
+        # end-to-end live test can distinguish an empty retrieval from model misuse.
+        if os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-readonly":
+            logger.info(
+                "ZAUR SQLite test memory recall matches=%d", self._last_recall_count
+            )
         return _format_untrusted_records(records)
 
     def recall_status(self) -> RecallStatus | None:

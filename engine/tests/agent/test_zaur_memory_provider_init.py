@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 from types import SimpleNamespace
 
 from agent.agent_init import _init_memory
@@ -240,3 +242,106 @@ def test_sqlite_memory_profile_does_not_activate_without_operator_opt_in(
     module._init_memory(agent, {}, False, "cli")
 
     assert agent._memory_manager is None
+
+
+def _initialize_readonly_provider(provider, *, state_home, hermes_home):
+    provider.initialize(
+        session_id="synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+
+def test_readonly_provider_does_not_create_missing_database_or_memory_directory(
+    tmp_path,
+):
+    from plugins.memory.zaur_sqlite import ZaurSQLiteMemoryProvider
+
+    state_home = tmp_path / "state"
+    hermes_home = tmp_path / "hermes"
+    state_home.mkdir(mode=0o750)
+    hermes_home.mkdir()
+    before_mode = os.stat(state_home).st_mode
+
+    provider = ZaurSQLiteMemoryProvider()
+    _initialize_readonly_provider(
+        provider, state_home=state_home, hermes_home=hermes_home
+    )
+
+    assert provider._store is None
+    assert "disabled" in provider.unavailable_reason().lower()
+    assert not (state_home / "memory").exists()
+    assert list(state_home.iterdir()) == []
+    assert os.stat(state_home).st_mode == before_mode
+
+
+def test_readonly_provider_queries_existing_database_without_mutating_it(tmp_path):
+    from plugins.memory.zaur_sqlite import ZaurSQLiteMemoryProvider
+
+    state_home = tmp_path / "state"
+    hermes_home = tmp_path / "hermes"
+    state_home.mkdir()
+    hermes_home.mkdir()
+    scope = derive_memory_scope(
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    writer.put(
+        scope=scope,
+        category="preference",
+        content="Synthetic user likes saffron tea",
+        provenance="explicit-test-approval",
+    )
+    writer = None
+
+    memory_dir = state_home / "memory"
+    database = memory_dir / "structured.sqlite3"
+
+    def snapshot():
+        return (
+            hashlib.sha256(database.read_bytes()).hexdigest(),
+            database.stat().st_mode,
+            database.stat().st_mtime_ns,
+            sorted(path.name for path in memory_dir.iterdir()),
+        )
+
+    before = snapshot()
+    provider = ZaurSQLiteMemoryProvider()
+    _initialize_readonly_provider(
+        provider, state_home=state_home, hermes_home=hermes_home
+    )
+
+    assert provider._store is not None
+    assert provider._store._read_only is True
+    recalled = provider.prefetch("Which tea does the user like?")
+    assert "saffron tea" in recalled
+    assert snapshot() == before
+    provider.shutdown()
+
+
+def test_readonly_store_rejects_mutation_even_if_writer_callback_would_allow(
+    tmp_path,
+):
+    from agent.zaur_memory_store import MemoryAuthorizationError
+
+    state_home = tmp_path / "state"
+    state_home.mkdir()
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    database = writer.database
+    readonly = ZaurMemoryStore(
+        database, authorize_write=lambda *_: True, _read_only=True
+    )
+
+    import pytest
+
+    with pytest.raises(MemoryAuthorizationError, match="read-only"):
+        readonly.put(
+            scope="identity:synthetic",
+            category="preference",
+            content="No write from read-only store",
+            provenance="explicit-test-approval",
+        )
