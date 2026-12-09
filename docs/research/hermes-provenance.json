@@ -11,18 +11,18 @@
   },
   "signature_verified_by_github": false,
   "latest_git_object_verification": {
-    "verified_on": "2026-12-08",
+    "verified_on": "2026-12-09",
     "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
-    "upstream_files_verified": 28327,
-    "excluded_upstream_files": 74,
-    "verified_local_deltas": 71,
-    "authorized_local_additions": 9,
-    "local_modifications": 62,
-    "verified_files": 28336,
-    "verified_bytes": 277050746,
+    "upstream_files_verified": 28203,
+    "excluded_upstream_files": 198,
+    "verified_local_deltas": 292,
+    "authorized_local_additions": 20,
+    "local_modifications": 272,
+    "verified_files": 28223,
+    "verified_bytes": 275288320,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,9 +34,10 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": "/tmp/zaur-phase1a-vendor-recheck-final-result.json; /tmp/zaur-phase1a-vendor-recheck-final.log",
-    "post_verification_delta": "Nix/node-gyp lock update is included in the clean HEAD archive and verified against the pinned upstream tree; its Nix fixed-output npmDepsHash/build remains unverified because Nix is unavailable.",
-    "verified_upstream_files": 28327
+    "artifacts": ".zaur/dev-evidence/20261209T-session-memory-tools-streaming/hermes-vendor-snapshot.json",
+    "post_verification_delta": "Verified a clean temporary worktree built from the staged ZAUR snapshot; all local Hermes deltas matched declared hashes and modes, and generated ignored install/test artifacts in the active checkout were outside the snapshot.",
+    "verified_upstream_files": 28203,
+    "snapshot_git_tree": "83d91312a53d98011922ece5ad599536fad86a05"
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -270,9 +271,9 @@
     {
       "path": "agent/zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "88abdda5a7643841f974defddf55d2507ad13cd631a755d47e488dd78415dddd",
+      "local_sha256": "93ef38b4616dfde62e4bdfc004be723032e6ae3f3b67ab157e7194ade374a624",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, untrusted-memory prompt framing, and transaction-safe authorized deletion."
     },
     {
       "path": "approval/context.py",
@@ -1124,9 +1125,9 @@
     {
       "path": "tests/agent/test_zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "0f9e1bd19b30517b060ce64a6eff0d3c735e5b29b9aa3e4b2112db697a8abbb7",
+      "local_sha256": "52c9e8d7341924a21452b611366635e81a516bc680538b8d7684489f968378e1",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Tests scoped synthetic ZAUR SQLite storage, lexical retrieval, authorization, persistence, limits, and transaction-safe deletion under concurrent access."
     },
     {
       "path": "tests/approval/test_approval.py",

@@ -338,7 +338,6 @@ class ZaurMemoryStore:
     def get(self, *, scope: str, memory_id: str) -> MemoryRecord | None:
         scope = self._validate_label(scope, "scope")
         with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT * FROM memories WHERE id=? AND scope=? AND status='active'",
                 (memory_id, scope),
@@ -348,6 +347,9 @@ class ZaurMemoryStore:
     def delete(self, *, scope: str, memory_id: str) -> bool:
         scope = self._validate_label(scope, "scope")
         with self._connect() as db:
+            # Acquire the write reservation before reading the category. A concurrent
+            # updater must not change the authorization target between SELECT and DELETE.
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT category FROM memories WHERE id=? AND scope=? AND status='active'",
                 (memory_id, scope),

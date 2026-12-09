@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sqlite3
+import threading
+
 import pytest
 
 from agent.zaur_memory_store import (
@@ -93,6 +96,54 @@ def test_write_and_delete_require_positive_server_authorization(tmp_path):
         )
     with pytest.raises(MemoryAuthorizationError):
         store.delete(scope="session:test-1", memory_id=record_id)
+
+
+def test_delete_holds_authorized_category_until_row_is_deleted(tmp_path):
+    authorization_started = threading.Event()
+    release_authorization = threading.Event()
+    authorized_categories = []
+
+    def authorize(scope, category, action):
+        if action == "delete":
+            authorized_categories.append(category)
+            authorization_started.set()
+            if not release_authorization.wait(timeout=5):
+                raise TimeoutError("test did not release delete authorization")
+        return True
+
+    database = tmp_path / "memory.sqlite3"
+    store = ZaurMemoryStore(database, authorize_write=authorize)
+    record_id = store.put(
+        scope="session:test", category="fact", content="synthetic", provenance="test"
+    )
+    result = {}
+    errors = []
+
+    def delete_record():
+        try:
+            result["deleted"] = store.delete(scope="session:test", memory_id=record_id)
+        except Exception as exc:  # surfaced in the test thread below
+            errors.append(exc)
+
+    thread = threading.Thread(target=delete_record)
+    thread.start()
+    try:
+        assert authorization_started.wait(timeout=2)
+        contender = sqlite3.connect(database, timeout=0.05)
+        try:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                contender.execute("BEGIN IMMEDIATE")
+        finally:
+            contender.close()
+    finally:
+        release_authorization.set()
+        thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert errors == []
+    assert authorized_categories == ["fact"]
+    assert result == {"deleted": True}
+    assert store.get(scope="session:test", memory_id=record_id) is None
 
 
 def test_search_is_lexical_bounded_and_scope_isolated(tmp_path):
