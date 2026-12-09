@@ -11,6 +11,8 @@ import signal
 import tempfile
 import threading
 import unittest
+from collections.abc import Callable
+from typing import cast
 from unittest.mock import patch
 
 from scripts.macos import stdio_ollama_bridge as bridge
@@ -65,6 +67,22 @@ class _FakeResponse:
     def read(self, size: int = -1) -> bytes:
         value = next(self._chunks, b"")
         return value[:size] if size >= 0 else value
+
+
+class _ObserveBeforeReadResponse(_FakeResponse):
+    def __init__(
+        self, chunks: list[bytes], observe: Callable[[], list[dict[str, object]]]
+    ) -> None:
+        super().__init__(200, "application/x-ndjson", chunks)
+        self.observe = observe
+        self.observed: list[dict[str, object]] | None = None
+        self.read_count = 0
+
+    def read1(self, size: int) -> bytes:
+        if self.read_count == 1:
+            self.observed = self.observe()
+        self.read_count += 1
+        return super().read1(size)
 
 
 class _FakeConnection:
@@ -440,6 +458,12 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             bridge.validate_chat_body(_chat_body(options={"num_ctx": 4096}))["options"],
             {"num_ctx": 4096},
         )
+        with self.assertRaisesRegex(
+            bridge.ProtocolError, "structured responses must be non-streaming"
+        ):
+            bridge.validate_chat_body(
+                _chat_body(response_format={"type": "json_object"})
+            )
 
     def test_only_reasoning_effort_none_is_accepted(self) -> None:
         self.assertEqual(
@@ -559,7 +583,7 @@ class StdioOllamaBridgeTests(unittest.TestCase):
 
     def test_native_chat_json_format_is_explicit(self) -> None:
         native_bytes, _ = bridge.ollama_native_chat_body(
-            _chat_body(response_format={"type": "json_object"}),
+            _chat_body(stream=False, response_format={"type": "json_object"}),
             model_name=TEST_MODEL,
         )
         self.assertEqual(json.loads(native_bytes)["format"], "json")
@@ -705,7 +729,34 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         self.assertTrue(returned.endswith(b"data: [DONE]\n\n"))
         self.assertEqual(frames[-1]["type"], "response_end")
 
-    def test_broker_withholds_stream_when_final_usage_exceeds_output_limit(
+    def test_broker_emits_first_content_before_upstream_terminal_event(self) -> None:
+        broker = self._broker()
+
+        def observe_frames() -> list[dict[str, object]]:
+            broker.stdin.seek(0)
+            frames: list[dict[str, object]] = []
+            while frame := bridge.read_frame(broker.stdin):
+                frames.append(frame)
+            return frames
+
+        response = _ObserveBeforeReadResponse(
+            [_native_event("first-visible-fragment"), _native_event("", done=True)],
+            observe_frames,
+        )
+        connection = _FakeConnection(response)
+        job = bridge._Inflight(connection)  # type: ignore[arg-type]
+        broker._proxy_request("a" * 32, _chat_body(stream=True), job)
+        assert response.observed is not None
+        self.assertEqual(
+            [frame["type"] for frame in response.observed],
+            ["response_start", "response_chunk"],
+        )
+        early = base64.b64decode(cast(str, response.observed[1]["data"]))
+        self.assertIn(b"first-visible-fragment", early)
+        frames = observe_frames()
+        self.assertEqual(frames[-1]["type"], "response_end")
+
+    def test_broker_aborts_stream_when_final_usage_exceeds_output_limit(
         self,
     ) -> None:
         final = json.loads(_native_event("", done=True))
@@ -726,15 +777,33 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             frames.append(frame)
         self.assertEqual(
             [frame["type"] for frame in frames],
-            ["response_start", "response_chunk", "response_end"],
+            ["response_start", "response_chunk", "response_abort"],
         )
-        self.assertEqual(frames[0]["status"], 503)
+        self.assertEqual(frames[0]["status"], 200)
         returned = b"".join(
             base64.b64decode(frame["data"])
             for frame in frames
             if frame["type"] == "response_chunk"
         )
-        self.assertNotIn(b"already streamed", returned)
+        self.assertIn(b"already streamed", returned)
+        self.assertNotIn(b"data: [DONE]", returned)
+
+    def test_broker_marks_stream_without_terminal_event_incomplete(self) -> None:
+        connection = _FakeConnection(
+            _FakeResponse(200, "application/x-ndjson", [_native_event("partial")])
+        )
+        broker = self._broker()
+        job = bridge._Inflight(connection)  # type: ignore[arg-type]
+        broker._proxy_request("b" * 32, _chat_body(stream=True), job)
+        broker.stdin.seek(0)
+        frames = []
+        while frame := bridge.read_frame(broker.stdin):
+            frames.append(frame)
+        self.assertEqual(
+            [frame["type"] for frame in frames],
+            ["response_start", "response_chunk", "response_abort"],
+        )
+        self.assertNotIn(b"data: [DONE]", base64.b64decode(frames[1]["data"]))
 
     def test_cancel_suppresses_only_httpclient_close_read_race(self) -> None:
         connection = _CancellationRaceConnection()

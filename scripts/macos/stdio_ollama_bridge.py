@@ -411,6 +411,8 @@ def validate_chat_body(
         "type": "json_object"
     }:
         raise ProtocolError("response_format is not allowed")
+    if payload.get("stream") is True and "response_format" in payload:
+        raise ProtocolError("structured responses must be non-streaming")
     if "reasoning_effort" in payload and payload["reasoning_effort"] != "none":
         raise ProtocolError("reasoning_effort must be none")
     return payload
@@ -988,7 +990,6 @@ class HostBroker:
                 return
             if expected_stream:
                 pending = bytearray()
-                buffered_stream = bytearray()
                 saw_done = False
                 created = int(time.time())
                 while True:
@@ -1026,33 +1027,41 @@ class HostBroker:
                             created=created,
                             include_usage=include_usage,
                         ):
-                            buffered_stream.extend(output_event)
-                            if len(buffered_stream) > MAX_RESPONSE_BYTES:
+                            forwarded_total += len(output_event)
+                            if forwarded_total > MAX_RESPONSE_BYTES:
                                 raise ProtocolError("inference response exceeds limit")
+                            if not response_started:
+                                self._send(
+                                    {
+                                        "type": "response_start",
+                                        "id": request_id,
+                                        "status": 200,
+                                        "content_type": client_type,
+                                    }
+                                )
+                                response_started = True
+                            self._send(
+                                {
+                                    "type": "response_chunk",
+                                    "id": request_id,
+                                    "data": base64.b64encode(output_event).decode(
+                                        "ascii"
+                                    ),
+                                }
+                            )
                         saw_done = event["done"]
                 if pending.strip() or not saw_done:
                     raise ProtocolError("native Ollama stream was incomplete")
-                self._send(
-                    {
-                        "type": "response_start",
-                        "id": request_id,
-                        "status": 200,
-                        "content_type": client_type,
-                    }
-                )
-                response_started = True
-                for offset in range(0, len(buffered_stream), FRAME_CHUNK_BYTES):
-                    output_chunk = buffered_stream[offset : offset + FRAME_CHUNK_BYTES]
-                    forwarded_total += len(output_chunk)
-                    if forwarded_total > MAX_RESPONSE_BYTES:
-                        raise ProtocolError("inference response exceeds limit")
+                if not response_started:
                     self._send(
                         {
-                            "type": "response_chunk",
+                            "type": "response_start",
                             "id": request_id,
-                            "data": base64.b64encode(output_chunk).decode("ascii"),
+                            "status": 200,
+                            "content_type": client_type,
                         }
                     )
+                    response_started = True
             else:
                 chunks: list[bytes] = []
                 while True:
