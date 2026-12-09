@@ -4,7 +4,7 @@
 
 ## Validación más reciente — revisión del 9 de diciembre
 
-Identidad: rama `Fase_1C-Inferencia_local_real`, HEAD `a7f0b61d9b1cc254997de841caf14997448f92da`, tree de HEAD `3b4ba1ad7c46d246e2a891a775810cb9af31dda9`. La verificación de procedencia del snapshot actual cubrió 28.216 archivos rastreados de `engine/`, con SHA-256 `7f656be494e59db3a0e8ef7caa2d39054065e8d9e2c8b4524690786972f708d3`: 28.203 archivos upstream, 279 deltas locales (13 adiciones), 198 exclusiones deliberadas y 44 normalizaciones CRLF; cero diferencias inesperadas. El diff de implementación exacto se conserva en `vendor-current-snapshot.json`. Las evidencias de comandos están en `.zaur/dev-evidence/20261209T-final-validation-post-cap/`. Las tablas del 8 dic son históricas y no describen el árbol actual.
+Identidad: rama `Fase_1C-Inferencia_local_real`, código validado y commiteado en `ea43393e9551ce46be1efe3c5bf52be78dde8df1`, tree `424d6a9b6ea8c24cf916c409783abffe35b7c3bb`. La verificación de procedencia del snapshot actual cubrió 28.216 archivos rastreados de `engine/`, con SHA-256 `7f656be494e59db3a0e8ef7caa2d39054065e8d9e2c8b4524690786972f708d3`: 28.203 archivos upstream, 279 deltas locales (13 adiciones), 198 exclusiones deliberadas y 44 normalizaciones CRLF; cero diferencias inesperadas. El diff de implementación exacto se conserva en `vendor-current-snapshot.json`. Las evidencias de comandos están en `.zaur/dev-evidence/20261209T-final-validation-post-cap/`. Las tablas del 8 dic son históricas y no describen el árbol actual.
 
 | Comprobación | Resultado actual | Evidencia y límite |
 | --- | --- | --- |
