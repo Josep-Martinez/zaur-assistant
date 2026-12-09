@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 292,
-    "authorized_local_additions": 20,
-    "local_modifications": 272,
-    "verified_files": 28223,
-    "verified_bytes": 275288320,
+    "verified_local_deltas": 296,
+    "authorized_local_additions": 21,
+    "local_modifications": 275,
+    "verified_files": 28224,
+    "verified_bytes": 275316730,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -35,9 +35,9 @@
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
     "artifacts": ".zaur/dev-evidence/20261209T-session-memory-tools-streaming/hermes-vendor-snapshot.json",
-    "post_verification_delta": "Verified a clean temporary worktree built from the staged ZAUR snapshot; all local Hermes deltas matched declared hashes and modes, and generated ignored install/test artifacts in the active checkout were outside the snapshot.",
+    "post_verification_delta": "Verified a clean temporary snapshot based on HEAD plus current staged/unstaged tracked engine edits; all declared local deltas matched content and mode, local additions were authorized, and generated ignored install/test artifacts in the active checkout were excluded.",
     "verified_upstream_files": 28203,
-    "snapshot_git_tree": "83d91312a53d98011922ece5ad599536fad86a05"
+    "snapshot_git_tree": "1e674278b627bb38208ba0683b4bd556b7a8cf9d"
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -180,9 +180,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "2efd8827d71df9fb306ff410c5878f21bc066b75a34f7f43d3328fe4a71b5654",
+      "local_sha256": "dd0f1bd3faac4efdb5cc4ef9b2043d0e8ce8e514c725b13be0c1110ae5abcb6f",
       "mode": "100644",
-      "reason": "Adds the ZAUR test-only 4K context exception only for the exact locked calculator schema or its exact deferred bridge surface."
+      "reason": "Adds the ZAUR test-only 4K context exception only for the exact locked calculator schema or its exact deferred bridge surface, and marks the validated capability for the matching preflight gate."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -204,6 +204,13 @@
       "local_sha256": "73aec5602a78af86bdfd45320ad3dd40395b9c06d573c2a5f69867fc19a12bdf",
       "mode": "100644",
       "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/conversation_loop.py",
+      "upstream_git_blob_sha1": "48d00e0ada5757850e8e1705c89f1b563650dfa0",
+      "local_sha256": "4e50bf1ea32dbc1adab354ea93e87662e88deca8b12282625d67f9f2571825bd",
+      "mode": "100644",
+      "reason": "Aligns the legacy turn preflight with the exact small-context capability established by agent initialization and preserves output-token plus safety-margin budgeting."
     },
     {
       "path": "agent/file_safety.py",
@@ -1090,9 +1097,9 @@
     {
       "path": "tests/agent/test_ollama_num_ctx.py",
       "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
-      "local_sha256": "cad408d8c7f42c33dabab25729c8cda41a6a24aecfe88d26a7c328d25ed2592e",
+      "local_sha256": "332b65a3fa1e2b424beb1d165829a6d6460eaae07afdf00a18622b5a53b9f806",
       "mode": "100644",
-      "reason": "ZAUR regression coverage for exact calculator context surfaces and rejection of expanded or stale schemas."
+      "reason": "ZAUR regression coverage for exact calculator context surfaces, the second preflight gate, required output headroom, and rejection of expanded or stale schemas."
     },
     {
       "path": "tests/agent/test_private_credential_writers.py",

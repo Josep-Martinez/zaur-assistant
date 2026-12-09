@@ -685,11 +685,26 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
 
+    async def test_boolean_tool_schema_count_is_not_accepted_as_zero(self) -> None:
+        websocket = FakeWebSocket(schema_total=False, schema_sections=[])
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        with self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ):
+                self.fail("boolean count must not compare equal to integer zero")
+        self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
+
     async def test_operator_calculator_profile_requires_exact_session_and_schema(
         self,
     ) -> None:
         websocket = FakeWebSocket(
-            tools={"zaur-test-calculator": ["zaur_test_add"]},
             schema_total=1,
             schema_sections=[
                 {
@@ -720,6 +735,42 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(session.runtime_session_id, websocket.session_id)
         self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
 
+    async def test_resumed_calculator_profile_accepts_exact_live_tool_inventory(
+        self,
+    ) -> None:
+        websocket = FakeWebSocket(
+            tools={"zaur-test-calculator": ["zaur_test_add"]},
+            schema_total=1,
+            schema_sections=[
+                {
+                    "name": "zaur-test-calculator",
+                    "tools": [
+                        {
+                            "name": "zaur_test_add",
+                            "description": "Add two bounded integers (ZAUR test profile only).",
+                        }
+                    ],
+                }
+            ],
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={
+                **LOCAL_ENV,
+                "ZAUR_LIVE_OLLAMA": "1",
+                "ZAUR_TEST_TOOL_PROFILE": "calculator",
+            },
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+            resume_session_key="persistent-session-key",
+        ) as session:
+            self.assertEqual(session.runtime_session_id, websocket.session_id)
+        self.assertIn("session.resume", [frame["method"] for frame in websocket.sent])
+
     async def test_calculator_profile_rejects_mismatched_or_extra_tools(self) -> None:
         valid = {
             "total": 1,
@@ -737,6 +788,7 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         }
         invalid_schemas = [
             {**valid, "total": 2},
+            {**valid, "total": True},
             {
                 "total": 1,
                 "sections": [{"name": "other", "tools": valid["sections"][0]["tools"]}],
@@ -766,7 +818,6 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         ]
         for schema in invalid_schemas:
             websocket = FakeWebSocket(
-                tools={"zaur-test-calculator": ["zaur_test_add"]},
                 schema_total=schema["total"],
                 schema_sections=schema["sections"],
             )
@@ -807,18 +858,21 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                 "prompt.submit", [frame["method"] for frame in websocket.sent]
             )
 
-    async def test_calculator_profile_rejects_non_exact_session_tool_mapping(
+    async def test_calculator_profile_uses_tool_schemas_not_session_metadata(
         self,
     ) -> None:
         for inventory in (
-            {},
             {"zaur-test-calculator": ["zaur_test_add", "zaur_test_other"]},
             {
                 "zaur-test-calculator": ["zaur_test_add"],
                 "terminal": ["run"],
             },
         ):
-            websocket = FakeWebSocket(tools=inventory)
+            websocket = FakeWebSocket(
+                tools=inventory,
+                schema_total=0,
+                schema_sections=[],
+            )
 
             @asynccontextmanager
             async def connect(_attach: chat.AttachInfo):
@@ -826,7 +880,7 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
 
             with (
                 self.subTest(inventory=inventory),
-                self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"),
+                self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"),
             ):
                 async with chat.open_live_session(
                     env={
@@ -837,7 +891,7 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                     attach_fn=lambda _timeout: attach_info(),
                     connect_fn=connect,
                 ):
-                    self.fail("altered effective session tools must be refused")
+                    self.fail("the effective server schemas must be refused")
             self.assertNotIn(
                 "prompt.submit", [frame["method"] for frame in websocket.sent]
             )
@@ -885,7 +939,7 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        with self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"):
+        with self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"):
             async with chat.open_live_session(
                 env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
                 attach_fn=lambda _timeout: attach_info(),
@@ -1168,13 +1222,19 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private detail", str(raised.exception))
 
     async def test_runtime_session_rejects_enabled_tools_before_prompt(self) -> None:
-        websocket = FakeWebSocket(tools={"terminal": ["run"]})
+        websocket = FakeWebSocket(
+            tools={"terminal": ["run"]},
+            schema_total=1,
+            schema_sections=[
+                {"name": "terminal", "tools": [{"name": "run", "description": ""}]}
+            ],
+        )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        with self.assertRaisesRegex(chat.ZaurChatError, "locked-v1 policy"):
+        with self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"):
             async with chat.open_live_session(
                 env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
                 attach_fn=lambda _timeout: attach_info(),

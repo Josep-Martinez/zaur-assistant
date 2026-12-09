@@ -996,8 +996,25 @@ def _load_tools(agent, enabled_toolsets, disabled_toolsets):
         disabled_toolsets, getattr(agent, "platform", None), oneshot=agent_is_oneshot(agent))  # pin restore reads both
     agent.disabled_toolsets = disabled_toolsets  # so the tool_search bridge and delegate children drop them too
     agent._tool_snapshot_selection = tool_selection_key(enabled_toolsets, disabled_toolsets)  # tools[] freeze gate
+    skip_test_tool_deferral = False
+    try:
+        from hermes_cli.zaur_policy import (
+            TEST_TOOLSET,
+            locked_test_tool_call_allowed,
+        )
+
+        skip_test_tool_deferral = (
+            enabled_toolsets == [TEST_TOOLSET]
+            and locked_test_tool_call_allowed(enabled_toolsets, disabled_toolsets)
+        )
+    except Exception:
+        skip_test_tool_deferral = False
     agent.tools = agent_tool_surface(agent, tool_schemas.get_tool_definitions(
-        enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets, quiet_mode=agent.quiet_mode) or [])
+        enabled_toolsets=enabled_toolsets,
+        disabled_toolsets=disabled_toolsets,
+        quiet_mode=agent.quiet_mode,
+        skip_tool_search_assembly=skip_test_tool_deferral,
+    ) or [])
     agent.valid_tool_names = {tool["function"]["name"] for tool in agent.tools} if agent.tools else set()
     # Kanban guidance is session-static for the dispatcher-owned worker only. Profiles may
     # expose kanban_show interactively, and children/cron runs inherit the env var, without
@@ -1129,10 +1146,12 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
     if safe_worker_enabled() or not host_feature_enabled("builtin_memory"):  # hosted: not the agent's memory
         agent._memory_manager = None
         return
-    # This process-start opt-in is the sole exception to skip_memory: it can attach only
-    # ZAUR's bundled read-only SQLite retriever, and only while the locked policy is active.
-    # Fail closed if policy cannot be read. It never loads Hermes' files or model-facing tools.
-    zaur_sqlite_test_requested = os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-readonly"
+    # These process-start opt-ins attach only ZAUR's bundled read-only SQLite retriever,
+    # and only while locked policy is active. The approved-write test profile also keeps
+    # Hermes' native proposal store available; writes still require /memory approval.
+    memory_profile = os.environ.get("ZAUR_TEST_MEMORY_PROFILE", "")
+    zaur_sqlite_test_requested = memory_profile in {"sqlite-readonly", "sqlite-approved"}
+    zaur_sqlite_readonly_profile = memory_profile == "sqlite-readonly"
     zaur_sqlite_test_enabled = False
     if zaur_sqlite_test_requested:
         try:
@@ -1152,7 +1171,7 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
         "memory" in (agent.enabled_toolsets or [])
         and "memory" not in (agent.disabled_toolsets or [])
     )
-    if not zaur_sqlite_test_enabled and (not skip_memory or _memory_toolset_requested):
+    if not zaur_sqlite_readonly_profile and (not skip_memory or _memory_toolset_requested or memory_profile == "sqlite-approved"):
         # Memory is optional — don't break agent init
         with suppress(Exception):
             from tools.memory_tool import (
@@ -1908,9 +1927,9 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
 
 
 def _zaur_test_calculator_context_surface_matches(
-    agent, raw_tools, expected_surface, expected_selection
+    agent, raw_tools, expected_selection
 ) -> bool:
-    """Match only the sole synthetic calculator, either direct or Tool Search wrapped."""
+    """Match only the sole direct synthetic calculator allowed by the stdio relay."""
     expected_raw = {
         "type": "function",
         "function": {
@@ -1937,14 +1956,10 @@ def _zaur_test_calculator_context_surface_matches(
     }
     if raw_tools != [expected_raw]:
         return False
-    direct = agent.tools == raw_tools and agent.valid_tool_names == {"zaur_test_add"}
-    deferred = (
-        agent.tools == expected_surface
-        and agent.valid_tool_names == {"tool_search", "tool_describe", "tool_call"}
-        and len(expected_surface) == 3
-    )
     return (
-        agent._tool_snapshot_selection == expected_selection and (direct or deferred)
+        agent._tool_snapshot_selection == expected_selection
+        and agent.tools == raw_tools
+        and agent.valid_tool_names == {"zaur_test_add"}
     )
 
 
@@ -1952,6 +1967,10 @@ def _enforce_minimum_context(agent, config=None):
     # Reject windows below the 64K floor needed for reliable tool-calling; an explicit
     # positive model.context_length on LM Studio is allowed below the floor.
     _ctx = getattr(agent.context_compressor, "context_length", 0)
+    # The conversation-loop preflight has its own legacy 64K guard. Set this
+    # capability only after the locked route and exact tool surface below have
+    # been verified; the preflight consumes it to avoid a second, broader gate.
+    agent._zaur_locked_small_context_allowed = False
     # A local Ollama server serves num_ctx, not the GGUF's advertised window: a Modelfile or
     # model.ollama_num_ctx at 64K+ is a usable window even when the metadata says 40K (#100437).
     # Only a local endpoint can honour num_ctx, so a stale override never admits a hosted model.
@@ -2010,14 +2029,8 @@ def _enforce_minimum_context(agent, config=None):
                     quiet_mode=True,
                     skip_tool_search_assembly=True,
                 )
-                _surface = get_tool_definitions(
-                    enabled_toolsets=[TEST_TOOLSET],
-                    disabled_toolsets=_disabled,
-                    quiet_mode=True,
-                )
-                _expected_surface = agent_tool_surface(agent, _surface)
                 _calculator_schema_only = _zaur_test_calculator_context_surface_matches(
-                    agent, _raw_tools, _expected_surface, _expected_selection
+                    agent, _raw_tools, _expected_selection
                 )
             _allow_locked_local_chat_below_floor = bool(
                 _locked_local_route
@@ -2062,6 +2075,9 @@ def _enforce_minimum_context(agent, config=None):
             f"which is below the minimum {MINIMUM_CONTEXT_LENGTH:,} required "
             f"by Hermes Agent.  {remedy}"
         )
+    agent._zaur_locked_small_context_allowed = bool(
+        _ctx >= 4096 and _allow_locked_local_chat_below_floor
+    )
 
 
 def _warn_nonagentic_hermes_model(agent):

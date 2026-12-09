@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import base64
-from io import BytesIO
+from contextlib import redirect_stderr
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -49,7 +50,14 @@ def _native_tool_event(arguments: object, *, done: bool = True) -> dict[str, obj
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {"function": {"name": "zaur_test_add", "arguments": arguments}}
+                {
+                    "id": "call_ollama_synthetic",
+                    "function": {
+                        "index": 0,
+                        "name": "zaur_test_add",
+                        "arguments": arguments,
+                    },
+                }
             ],
         },
         "done": done,
@@ -229,6 +237,7 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         broker.write_lock = threading.Lock()
         broker.inflight_lock = threading.Lock()
         broker.inflight = {}
+        broker.workers = []
         broker.model_name = TEST_MODEL
         return broker
 
@@ -417,6 +426,19 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                 bridge.validate_ollama_chat_event(
                     other_tool, model_name=TEST_MODEL, allow_tool_calls=True
                 )
+            for field, value in (("index", 1), ("index", True), ("extra", "x")):
+                malformed = json.loads(json.dumps(_native_tool_event({"a": 1, "b": 2})))
+                if field == "extra":
+                    malformed["message"]["tool_calls"][0][field] = value
+                else:
+                    malformed["message"]["tool_calls"][0]["function"][field] = value
+                with (
+                    self.subTest(field=field, value=value),
+                    self.assertRaises(bridge.ProtocolError),
+                ):
+                    bridge.validate_ollama_chat_event(
+                        malformed, model_name=TEST_MODEL, allow_tool_calls=True
+                    )
             truncated_tool = _native_tool_event({"a": 1, "b": 2})
             truncated_tool["done_reason"] = "length"
             with self.assertRaises(bridge.ProtocolError):
@@ -691,6 +713,33 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         with self.assertRaises(bridge.ProtocolError):
             bridge.validate_chat_body(_chat_body(reasoning_effort="high"))
 
+    def test_only_explicitly_disabled_nested_reasoning_is_accepted(self) -> None:
+        parsed = bridge.validate_chat_body(_chat_body(reasoning={"enabled": False}))
+        self.assertEqual(parsed["reasoning"], {"enabled": False})
+        native_body, _ = bridge.ollama_native_chat_body(
+            _chat_body(
+                stream=False,
+                reasoning={"enabled": False},
+                response_format=_response_format(),
+            )
+        )
+        self.assertIs(json.loads(native_body)["think"], False)
+
+        for value in (
+            {"enabled": True},
+            {"enabled": False, "effort": "none"},
+            {"enabled": False, "custom": "value"},
+            {"enabled": 0},
+            "disabled",
+        ):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(
+                    bridge.ProtocolError, "reasoning config is not allowed"
+                ),
+            ):
+                bridge.validate_chat_body(_chat_body(reasoning=value))
+
     def test_cloud_model_url_and_admin_fields_are_rejected(self) -> None:
         for body in (
             _chat_body(model="qwen3.5:4b-cloud"),
@@ -943,6 +992,75 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(TimeoutError, "deadline exceeded"):
             bridge._apply_request_deadline(connection, bridge.time.monotonic() - 1.0)
 
+    def test_incomplete_http_body_times_out_and_server_accepts_next_request(
+        self,
+    ) -> None:
+        class _HealthOnlyChannel:
+            model_name = TEST_MODEL
+            closed = threading.Event()
+
+            @staticmethod
+            def health() -> bool:
+                return False
+
+        with patch.object(bridge, "HTTP_REQUEST_READ_TIMEOUT_SECONDS", 0.1):
+            server = bridge._BridgeHTTPServer(
+                ("127.0.0.1", 0),
+                _HealthOnlyChannel(),  # type: ignore[arg-type]
+            )
+            serve_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            serve_thread.start()
+            try:
+                started = bridge.time.monotonic()
+                with bridge.socket.create_connection(
+                    server.server_address, timeout=1.0
+                ) as client:
+                    client.settimeout(1.0)
+                    client.sendall(
+                        b"POST /v1/chat/completions HTTP/1.1\r\n"
+                        b"Host: 127.0.0.1\r\n"
+                        b"Content-Type: application/json\r\n"
+                        b"Content-Length: 100\r\n"
+                        b"\r\n{"
+                    )
+                    response = bridge.http.client.HTTPResponse(client)
+                    response.begin()
+                    self.assertEqual(response.status, 408)
+                    self.assertIn(b"request body timed out", response.read())
+                self.assertLess(bridge.time.monotonic() - started, 1.0)
+
+                with bridge.socket.create_connection(
+                    server.server_address, timeout=1.0
+                ) as client:
+                    client.settimeout(1.0)
+                    client.sendall(b"POST /v1/chat/completions HTTP/1.1\r\nHost:")
+                    response = bridge.http.client.HTTPResponse(client)
+                    response.begin()
+                    self.assertEqual(response.status, 408)
+                    self.assertIn(b"request headers timed out", response.read())
+
+                with bridge.socket.create_connection(
+                    server.server_address, timeout=1.0
+                ) as client:
+                    client.settimeout(1.0)
+                    client.sendall(
+                        b"GET /health HTTP/1.1\r\n"
+                        b"Host: 127.0.0.1\r\n"
+                        b"Connection: close\r\n\r\n"
+                    )
+                    response = bridge.http.client.HTTPResponse(client)
+                    response.begin()
+                    self.assertEqual(response.status, 503)
+                    self.assertEqual(
+                        json.loads(response.read()),
+                        {"error": "local inference unavailable"},
+                    )
+            finally:
+                server.shutdown()
+                serve_thread.join(timeout=1.0)
+                server.server_close()
+            self.assertFalse(serve_thread.is_alive())
+
     def test_request_frame_allows_only_fixed_inference_route(self) -> None:
         request = {
             "type": "request",
@@ -1049,6 +1167,26 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         self.assertIs(upstream_body["think"], False)
         self.assertTrue(connection.closed)
 
+    def test_upstream_failure_logs_stage_and_type_without_error_text(self) -> None:
+        connection = _FakeConnection(_FakeResponse(200, "application/json", []))
+        broker = self._broker()
+        job = bridge._Inflight(connection)  # type: ignore[arg-type]
+        text_diagnostic = StringIO()
+        with (
+            patch.object(
+                connection,
+                "getresponse",
+                side_effect=bridge.ProtocolError("synthetic prompt must not be logged"),
+            ),
+            redirect_stderr(text_diagnostic),
+        ):
+            broker._proxy_request("d" * 32, _chat_body(stream=False), job)
+        logged = text_diagnostic.getvalue()
+        self.assertIn("stage=upstream_request", logged)
+        self.assertIn("error_type=ProtocolError", logged)
+        self.assertIn("reason=unclassified", logged)
+        self.assertNotIn("synthetic prompt", logged)
+
     def test_broker_translates_native_ndjson_stream_to_complete_sse(self) -> None:
         first = _native_event("token-1")
         chunks = [first[:7], first[7:], _native_event("", done=True)]
@@ -1104,6 +1242,45 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         frames = observe_frames()
         self.assertEqual(frames[-1]["type"], "response_end")
 
+    def test_tool_call_waits_for_terminal_usage_event_before_emission(self) -> None:
+        broker = self._broker()
+
+        def observe_frames() -> list[dict[str, object]]:
+            broker.stdin.seek(0)
+            frames: list[dict[str, object]] = []
+            while frame := bridge.read_frame(broker.stdin):
+                frames.append(frame)
+            return frames
+
+        tool_event = (
+            json.dumps(_native_tool_event({"a": 17, "b": 25}, done=False)).encode()
+            + b"\n"
+        )
+        response = _ObserveBeforeReadResponse(
+            [tool_event, _native_event("", done=True)], observe_frames
+        )
+        connection = _FakeConnection(response)
+        job = bridge._Inflight(connection)  # type: ignore[arg-type]
+        with patch.dict(os.environ, {bridge.TEST_TOOL_PROFILE_ENV: "calculator"}):
+            broker._proxy_request(
+                "e" * 32,
+                _chat_body(stream=True, tools=_calculator_tools()),
+                job,
+            )
+        assert response.observed is not None
+        self.assertEqual(response.observed, [])
+        frames = observe_frames()
+        output = b"".join(
+            base64.b64decode(frame["data"])
+            for frame in frames
+            if frame["type"] == "response_chunk"
+        )
+        self.assertIn(b'"name":"zaur_test_add"', output)
+        self.assertIn(b'"arguments":"{\\"a\\":17,\\"b\\":25}"', output)
+        self.assertIn(b'"finish_reason":"tool_calls"', output)
+        self.assertTrue(output.endswith(b"data: [DONE]\n\n"))
+        self.assertEqual(frames[-1]["type"], "response_end")
+
     def test_broker_aborts_stream_when_final_usage_exceeds_output_limit(
         self,
     ) -> None:
@@ -1152,6 +1329,28 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             ["response_start", "response_chunk", "response_abort"],
         )
         self.assertNotIn(b"data: [DONE]", base64.b64decode(frames[1]["data"]))
+
+    def test_completed_broker_worker_is_removed_from_retained_workers(self) -> None:
+        broker = self._broker()
+        worker = threading.current_thread()
+        for index in range(32):
+            request_id = f"{index:032x}"
+            connection = _FakeConnection(
+                _FakeResponse(
+                    200,
+                    "application/x-ndjson",
+                    [_native_event("synthetic complete", done=True)],
+                )
+            )
+            broker.workers.append(worker)
+            job = bridge._Inflight(connection)  # type: ignore[arg-type]
+            broker.inflight[request_id] = job
+
+            broker._proxy_request(request_id, _chat_body(stream=True), job)
+
+            self.assertNotIn(worker, broker.workers)
+            self.assertNotIn(request_id, broker.inflight)
+        self.assertEqual(broker.workers, [])
 
     def test_cancel_suppresses_only_httpclient_close_read_race(self) -> None:
         connection = _CancellationRaceConnection()

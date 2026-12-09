@@ -11,6 +11,7 @@ import pytest
 
 
 from agent.model_metadata import query_ollama_num_ctx, query_ollama_supports_vision
+from agent.conversation_loop import _ollama_context_limit_error
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -99,6 +100,39 @@ class TestQueryOllamaNumCtx:
         call_args = mock_client.post.call_args
         assert call_args.kwargs["json"]["name"] == "qwen2.5:7b"
         assert result == 32768
+
+
+class TestZaurSmallContextPreflight:
+    def test_exact_locked_profile_can_use_context_with_output_reserve(self):
+        agent = MagicMock(
+            tools=[{"type": "function"}],
+            _ollama_num_ctx=4096,
+            _zaur_locked_small_context_allowed=True,
+            max_tokens=768,
+        )
+
+        assert _ollama_context_limit_error(agent, 2788) is None
+
+    def test_small_context_marker_requires_budget_and_output_headroom(self):
+        for request_tokens, max_tokens in ((3201, 768), (2788, None), (2788, 0)):
+            agent = MagicMock(
+                tools=[{"type": "function"}],
+                _ollama_num_ctx=4096,
+                _zaur_locked_small_context_allowed=True,
+                max_tokens=max_tokens,
+            )
+
+            assert _ollama_context_limit_error(agent, request_tokens)
+
+    def test_unmarked_tool_agent_keeps_hermes_context_floor(self):
+        agent = MagicMock(
+            tools=[{"type": "function"}],
+            _ollama_num_ctx=4096,
+            _zaur_locked_small_context_allowed=False,
+            max_tokens=768,
+        )
+
+        assert _ollama_context_limit_error(agent, 2788)
 
 
 class TestQueryOllamaSupportsVision:
@@ -386,6 +420,23 @@ class TestZaurLockedCalculatorContext:
         from hermes_cli.zaur_policy import TEST_TOOLSET
         from tools import toolsets
 
+        expected_selection = toolsets.tool_selection_key([TEST_TOOLSET], None)
+        direct_schema = [_calculator_tool_schema()]
+        agent = self._agent(
+            tools=direct_schema,
+            names={"zaur_test_add"},
+            selection=expected_selection,
+        )
+        assert _zaur_test_calculator_context_surface_matches(
+            agent, direct_schema, expected_selection
+        )
+
+    def test_deferred_tool_search_surface_is_not_authorized_by_relay(self):
+        from agent.agent_init import _zaur_test_calculator_context_surface_matches
+        from hermes_cli.zaur_policy import TEST_TOOLSET
+        from tools import toolsets
+
+        selection = toolsets.tool_selection_key([TEST_TOOLSET], None)
         bridge_schemas = [
             {
                 "type": "function",
@@ -393,31 +444,14 @@ class TestZaurLockedCalculatorContext:
             }
             for name in ("tool_search", "tool_describe", "tool_call")
         ]
-        expected_selection = toolsets.tool_selection_key([TEST_TOOLSET], None)
-        cases = [
-            (
-                self._agent(
-                    tools=[_calculator_tool_schema()],
-                    names={"zaur_test_add"},
-                    selection=expected_selection,
-                ),
-                [_calculator_tool_schema()],
-                [_calculator_tool_schema()],
-            ),
-            (
-                self._agent(
-                    tools=bridge_schemas,
-                    names={"tool_search", "tool_describe", "tool_call"},
-                    selection=expected_selection,
-                ),
-                [_calculator_tool_schema()],
-                bridge_schemas,
-            ),
-        ]
-        for agent, raw, surface in cases:
-            assert _zaur_test_calculator_context_surface_matches(
-                agent, raw, surface, expected_selection
-            )
+        agent = self._agent(
+            tools=bridge_schemas,
+            names={"tool_search", "tool_describe", "tool_call"},
+            selection=selection,
+        )
+        assert not _zaur_test_calculator_context_surface_matches(
+            agent, [_calculator_tool_schema()], selection
+        )
 
     def test_calculator_context_gate_rejects_changed_or_expanded_surfaces(self):
         from agent.agent_init import _zaur_test_calculator_context_surface_matches
@@ -426,46 +460,35 @@ class TestZaurLockedCalculatorContext:
 
         expected_selection = toolsets.tool_selection_key([TEST_TOOLSET], None)
         raw = [_calculator_tool_schema()]
-        bridge = [
-            {
-                "type": "function",
-                "function": {"name": name, "description": "fixed bridge schema"},
-            }
-            for name in ("tool_search", "tool_describe", "tool_call")
-        ]
         extra = {"type": "function", "function": {"name": "terminal_run"}}
         altered = _calculator_tool_schema()
         altered["function"]["parameters"]["additionalProperties"] = True
         cases = [
             (
                 raw + [extra],
-                bridge,
-                {"tool_search", "tool_describe", "tool_call"},
+                {"zaur_test_add", "terminal_run"},
                 expected_selection,
             ),
             (
                 [altered],
-                [_calculator_tool_schema()],
                 {"zaur_test_add"},
                 expected_selection,
             ),
             (
                 raw,
-                bridge,
-                {"tool_search", "tool_describe", "tool_call", "terminal_run"},
+                {"zaur_test_add", "terminal_run"},
                 expected_selection,
             ),
             (
                 raw,
-                bridge,
-                {"tool_search", "tool_describe", "tool_call"},
+                {"zaur_test_add"},
                 (frozenset(), frozenset()),
             ),
         ]
-        for invalid_raw, surface, names, selection in cases:
-            agent = self._agent(tools=surface, names=names, selection=selection)
+        for invalid_raw, names, selection in cases:
+            agent = self._agent(tools=invalid_raw, names=names, selection=selection)
             assert not _zaur_test_calculator_context_surface_matches(
-                agent, invalid_raw, surface, expected_selection
+                agent, raw, expected_selection
             )
 
 

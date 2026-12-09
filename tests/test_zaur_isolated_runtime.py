@@ -1211,6 +1211,7 @@ class RuntimeManagerTests(unittest.TestCase):
         argv = launch.call_args.args[0]
         profile_index = argv.index("ZAUR_TEST_TOOL_PROFILE=calculator")
         self.assertEqual(argv[profile_index - 1], "--env")
+        self.assertLess(profile_index, argv.index(CONTAINER_ID))
         self.assertNotIn("ZAUR_TEST_MEMORY_PROFILE=sqlite-readonly", argv)
 
     def test_chat_rejects_malformed_resume_session_before_docker_exec(self) -> None:

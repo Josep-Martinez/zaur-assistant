@@ -71,8 +71,11 @@ TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
 TEST_TOOL_PROFILE = "calculator"
 TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
 TEST_MEMORY_PROFILE = "sqlite-readonly"
+TEST_MEMORY_APPROVED_PROFILE = "sqlite-approved"
+TEST_MEMORY_PROFILES = {TEST_MEMORY_PROFILE, TEST_MEMORY_APPROVED_PROFILE}
+MEMORY_APPROVAL_SYNC_ENV = "ZAUR_MEMORY_APPROVAL_SYNC"
 TEST_TOOL_PROFILE_CHOICES = {None, TEST_TOOL_PROFILE}
-TEST_MEMORY_PROFILE_CHOICES = {None, TEST_MEMORY_PROFILE}
+TEST_MEMORY_PROFILE_CHOICES = {None, *TEST_MEMORY_PROFILES}
 CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{64}$")
 IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 CONTEXT_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$")
@@ -117,6 +120,9 @@ def _environment(
         # Empty is the ordinary locked profile; caller environment is never inherited.
         TEST_TOOL_PROFILE_ENV: test_tool_profile or "",
         TEST_MEMORY_PROFILE_ENV: test_memory_profile or "",
+        MEMORY_APPROVAL_SYNC_ENV: (
+            "1" if test_memory_profile == TEST_MEMORY_APPROVED_PROFILE else ""
+        ),
     }
 
 
@@ -189,6 +195,9 @@ def _expected_compose_environment(
         "OLLAMA_NO_CLOUD": "1",
         TEST_TOOL_PROFILE_ENV: test_tool_profile or "",
         TEST_MEMORY_PROFILE_ENV: test_memory_profile or "",
+        MEMORY_APPROVAL_SYNC_ENV: (
+            "1" if test_memory_profile == TEST_MEMORY_APPROVED_PROFILE else ""
+        ),
     }
 
 
@@ -609,6 +618,7 @@ def validate_container_inspect(
             "XDG_STATE_HOME",
             TEST_TOOL_PROFILE_ENV,
             TEST_MEMORY_PROFILE_ENV,
+            MEMORY_APPROVAL_SYNC_ENV,
         }
         if legacy_stop
         else set()
@@ -2201,6 +2211,15 @@ class RuntimeSupervisor:
             if not self._gateway_attachable(container_id):
                 raise RuntimeControlError("ZAUR Engine gateway is not attachable")
             python = self._resolve_chat_python(container_id)
+        profile_env_args: list[str] = []
+        if record.test_tool_profile is not None:
+            profile_env_args.extend(
+                ("--env", f"{TEST_TOOL_PROFILE_ENV}={record.test_tool_profile}")
+            )
+        if record.test_memory_profile is not None:
+            profile_env_args.extend(
+                ("--env", f"{TEST_MEMORY_PROFILE_ENV}={record.test_memory_profile}")
+            )
         command = [
             self.docker,
             "--context",
@@ -2221,21 +2240,14 @@ class RuntimeSupervisor:
             "ZAUR_LIVE_OLLAMA=1",
             "--env",
             "OLLAMA_NO_CLOUD=1",
+            *profile_env_args,
             container_id,
             python,
             LIVE_CHAT_SCRIPT,
         ]
-        # The gateway inherits only supervisor-approved operator profiles. The host-side
-        # chat client needs the same effective profile to validate session.info and tools.show;
-        # derive it from the verified runtime record, never from chat/RPC input.
-        if record.test_tool_profile is not None:
-            command.extend(
-                ("--env", f"{TEST_TOOL_PROFILE_ENV}={record.test_tool_profile}")
-            )
-        if record.test_memory_profile is not None:
-            command.extend(
-                ("--env", f"{TEST_MEMORY_PROFILE_ENV}={record.test_memory_profile}")
-            )
+        # The gateway inherits only supervisor-approved operator profiles. The chat client
+        # needs the same verified profile to validate session.info and tools.show; it comes
+        # from the runtime record, never from chat/RPC input.
         if interactive:
             command.insert(4, "--tty")
         command.append("--interactive" if interactive else "--prompt-stdin")
@@ -2412,8 +2424,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--test-memory-profile",
-        choices=("none", TEST_MEMORY_PROFILE),
-        help="operator-only read-only memory fixture profile (default: none; lifecycle commands only)",
+        choices=("none", *sorted(TEST_MEMORY_PROFILES)),
+        help="operator-only memory fixture profile: sqlite-readonly or sqlite-approved (default: none; lifecycle commands only)",
     )
     chat_mode = parser.add_mutually_exclusive_group()
     chat_mode.add_argument("--prompt")
@@ -2431,7 +2443,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         TEST_TOOL_PROFILE if args.test_tool_profile == TEST_TOOL_PROFILE else None
     )
     test_memory_profile = (
-        TEST_MEMORY_PROFILE if args.test_memory_profile == TEST_MEMORY_PROFILE else None
+        args.test_memory_profile
+        if args.test_memory_profile in TEST_MEMORY_PROFILES
+        else None
     )
     if test_tool_profile is not None and test_memory_profile is not None:
         parser.error("choose at most one ZAUR test profile")

@@ -169,29 +169,26 @@ def _validate_local_inference_config(env: Mapping[str, str]) -> str:
 
 def _expected_test_tool_policy(
     env: Mapping[str, str],
-) -> tuple[dict[str, list[str]], dict[str, Any]]:
-    """Return the sole process-authorized test tool inventory, failing closed otherwise."""
+) -> dict[str, Any]:
+    """Return effective operator schemas; session.info tool metadata is not authority."""
     profile = env.get(TEST_TOOL_PROFILE_ENV, "")
     if profile == "":
-        return {}, {"total": 0, "sections": []}
+        return {"total": 0, "sections": []}
     if profile != TEST_TOOL_PROFILE:
         raise ZaurChatError(
             "ZAUR_TEST_TOOL_PROFILE is not an authorized operator profile"
         )
-    return (
-        {TEST_TOOLSET: [TEST_TOOL_NAME]},
-        {
-            "total": 1,
-            "sections": [
-                {
-                    "name": TEST_TOOLSET,
-                    "tools": [
-                        {"name": TEST_TOOL_NAME, "description": TEST_TOOL_DESCRIPTION}
-                    ],
-                }
-            ],
-        },
-    )
+    return {
+        "total": 1,
+        "sections": [
+            {
+                "name": TEST_TOOLSET,
+                "tools": [
+                    {"name": TEST_TOOL_NAME, "description": TEST_TOOL_DESCRIPTION}
+                ],
+            }
+        ],
+    }
 
 
 def _validate_attach_info(attach: AttachInfo) -> None:
@@ -383,7 +380,7 @@ class GatewayRpc:
             raw = await asyncio.wait_for(
                 self._ws.recv(), timeout=timeout_seconds or self._timeout
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             raise ZaurChatError("gateway response timed out") from None
         except Exception:
             raise ZaurChatError("gateway connection ended unexpectedly") from None
@@ -461,7 +458,7 @@ class GatewayRpc:
                         return result
                     if incoming.get("method") == "event":
                         self._keep_event(incoming)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             raise ZaurChatError(f"gateway {method} timed out") from None
 
     def _keep_event(self, frame: dict[str, Any]) -> None:
@@ -633,7 +630,7 @@ class LiveSession:
         except ReplayGapError:
             await self._cancel_admission(admission_id)
             raise
-        except asyncio.TimeoutError:
+        except TimeoutError:
             cancelled = await self._cancel_admission(admission_id)
             suffix = (
                 "; cancellation acknowledged"
@@ -646,7 +643,7 @@ class LiveSession:
                 await asyncio.wait_for(
                     asyncio.shield(self._cancel_admission(admission_id)), timeout=5
                 )
-            except (asyncio.TimeoutError, ZaurChatError):
+            except (TimeoutError, ZaurChatError):
                 pass
             raise
 
@@ -684,7 +681,7 @@ async def open_live_session(
             "live inference is disabled; set ZAUR_LIVE_OLLAMA=1 explicitly"
         )
     configured_model = _validate_local_inference_config(selected_env)
-    expected_tools, expected_tool_schemas = _expected_test_tool_policy(selected_env)
+    expected_tool_schemas = _expected_test_tool_policy(selected_env)
     attach = attach_fn(timeout_seconds)
     _validate_attach_info(attach)
     stage = "connect"
@@ -754,13 +751,14 @@ async def open_live_session(
                 raise ZaurChatError(
                     "session route does not match ZAUR_MODEL_NAME via the local custom provider"
                 )
-            if (
-                info.get("yolo") is not False
-                or info.get("tools") != expected_tools
-                or info.get("mcp_servers") != []
-            ):
+            policy_state = {
+                "yolo_false": info.get("yolo") is False,
+                "mcp_empty": info.get("mcp_servers") == [],
+            }
+            if not all(policy_state.values()):
                 raise ZaurChatError(
-                    "effective session yolo/tools/MCP state does not match ZAUR locked-v1 policy"
+                    "effective session yolo/MCP state does not match ZAUR locked-v1 policy "
+                    f"({', '.join(f'{key}={value}' for key, value in policy_state.items())})"
                 )
             rpc.bind_session_id(runtime_session_id)
             stage = "session-policy-verification"
@@ -781,9 +779,27 @@ async def open_live_session(
                 timeout_seconds=RPC_TIMEOUT_SECONDS,
             )
             rpc.raise_if_replay_gap()
-            if tool_schemas != expected_tool_schemas:
+            if (
+                type(tool_schemas.get("total")) is not int
+                or tool_schemas != expected_tool_schemas
+            ):
+                sections = tool_schemas.get("sections")
+                section_count = len(sections) if isinstance(sections, list) else -1
+                tool_count = (
+                    sum(
+                        len(section.get("tools", []))
+                        for section in sections
+                        if isinstance(section, dict)
+                        and isinstance(section.get("tools", []), list)
+                    )
+                    if isinstance(sections, list)
+                    else -1
+                )
+                total = tool_schemas.get("total")
+                safe_total = total if type(total) is int else type(total).__name__
                 raise ZaurChatError(
-                    "effective tool schemas do not match the operator profile"
+                    "effective tool schemas do not match the operator profile "
+                    f"(total={safe_total}, sections={section_count}, tools={tool_count})"
                 )
             yielded = True
             yield LiveSession(rpc, runtime_session_id, session_key, configured_model)

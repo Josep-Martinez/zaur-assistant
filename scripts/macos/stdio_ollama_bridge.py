@@ -68,6 +68,7 @@ TEST_TOOL_NAME = "zaur_test_add"
 TEST_TOOL_LIMIT = 1_000_000_000
 FRAME_CHUNK_BYTES = 24 * 1024
 HTTP_TIMEOUT_SECONDS = 180.0
+HTTP_REQUEST_READ_TIMEOUT_SECONDS = 30.0
 HEALTH_TIMEOUT_SECONDS = 4.0
 MAX_MODEL_OUTPUT_TOKENS = 768
 HANDSHAKE_TIMEOUT_SECONDS = 10.0
@@ -95,6 +96,7 @@ ALLOWED_CHAT_FIELDS = {
     "seed",
     "response_format",
     "reasoning_effort",
+    "reasoning",
     "tools",
 }
 ALLOWED_ROLES = {"system", "user", "assistant"}
@@ -121,8 +123,39 @@ POLICY_REASON_CODES = {
     "tools are not allowed": "tools_rejected",
     "tool schema is invalid": "tool_schema_invalid",
     "tool call is invalid": "tool_call_invalid",
+    "tool call shape is invalid": "tool_call_shape",
+    "tool call contains content": "tool_call_content",
+    "tool call arguments are invalid": "tool_call_arguments",
+    "tool call arguments exceed limit": "tool_call_arguments_limit",
+    "tool call conflicts with preceding content or another call": "tool_call_conflict",
+    "assistant content followed a tool call": "tool_call_after_call",
+    "tool arguments shape is invalid": "tool_arguments_shape",
+    "tool arguments types are invalid": "tool_arguments_types",
+    "tool arguments are outside allowed bounds": "tool_arguments_bounds",
     "tool result is invalid": "tool_result_invalid",
+    "native Ollama event size is outside limits": "ollama_event_size",
+    "native Ollama event is invalid JSON": "ollama_event_json",
+    "native Ollama event is not an object": "ollama_event_shape",
+    "native Ollama response has unexpected fields": "ollama_response_fields",
+    "native Ollama response used an unexpected model": "ollama_response_model",
+    "native Ollama response timestamp is invalid": "ollama_response_timestamp",
+    "native Ollama assistant message is invalid": "ollama_response_message",
+    "native Ollama completion flag is invalid": "ollama_completion_flag",
+    "native Ollama completion reason is invalid": "ollama_completion_reason",
+    "native Ollama usage metric is invalid": "ollama_usage_metric",
+    "native Ollama completion usage is missing": "ollama_usage_missing",
+    "native Ollama cached usage is invalid": "ollama_usage_cached",
+    "native Ollama output exceeded the configured limit": "ollama_output_limit",
+    "native Ollama emitted final metadata before completion": "ollama_early_final_metadata",
+    "native Ollama stream was incomplete": "ollama_stream_incomplete",
+    "native Ollama sent data after completion": "ollama_stream_after_done",
+    "native Ollama event exceeds limit": "ollama_event_limit",
+    "inference response exceeds limit": "response_limit",
+    "native Ollama response is invalid JSON": "ollama_response_json",
+    "native Ollama response is not an object": "ollama_response_shape",
+    "native Ollama response is incomplete": "ollama_response_incomplete",
     "reasoning_effort must be none": "reasoning_effort",
+    "reasoning config is not allowed": "reasoning_rejected",
     "request route is not allowed": "route_rejected",
     "request body must be text": "body_type",
     "unexpected request frame fields": "frame_fields",
@@ -175,13 +208,12 @@ def _validate_test_tool_request(tools: Any, *, enabled: bool) -> list[dict[str, 
 
 
 def _validate_test_tool_arguments(arguments: Any) -> dict[str, int]:
-    if (
-        not isinstance(arguments, dict)
-        or set(arguments) != {"a", "b"}
-        or any(type(arguments[key]) is not int for key in ("a", "b"))
-        or any(abs(arguments[key]) > TEST_TOOL_LIMIT for key in ("a", "b"))
-    ):
-        raise ProtocolError("tool call is invalid")
+    if not isinstance(arguments, dict) or set(arguments) != {"a", "b"}:
+        raise ProtocolError("tool arguments shape is invalid")
+    if any(type(arguments[key]) is not int for key in ("a", "b")):
+        raise ProtocolError("tool arguments types are invalid")
+    if any(abs(arguments[key]) > TEST_TOOL_LIMIT for key in ("a", "b")):
+        raise ProtocolError("tool arguments are outside allowed bounds")
     return {"a": arguments["a"], "b": arguments["b"]}
 
 
@@ -846,6 +878,16 @@ def validate_chat_body(
         raise ProtocolError("structured responses must be non-streaming")
     if "reasoning_effort" in payload and payload["reasoning_effort"] != "none":
         raise ProtocolError("reasoning_effort must be none")
+    if "reasoning" in payload:
+        reasoning = payload["reasoning"]
+        # Hermes auxiliary structured-output calls carry this exact disabled marker.
+        # Do not accept enabled reasoning, effort selection, or arbitrary options.
+        if (
+            not isinstance(reasoning, dict)
+            or set(reasoning) != {"enabled"}
+            or reasoning["enabled"] is not False
+        ):
+            raise ProtocolError("reasoning config is not allowed")
     return payload
 
 
@@ -973,19 +1015,30 @@ def validate_ollama_chat_event(
     if "tool_calls" in message:
         calls = message["tool_calls"]
         if not allow_tool_calls or not isinstance(calls, list) or len(calls) != 1:
-            raise ProtocolError("tool call is invalid")
+            raise ProtocolError("tool call shape is invalid")
         if message["content"] != "":
-            raise ProtocolError("tool call is invalid")
+            raise ProtocolError("tool call contains content")
         call = calls[0]
         function = call.get("function") if isinstance(call, dict) else None
         if (
             not isinstance(call, dict)
-            or set(call) != {"function"}
+            or set(call) - {"id", "function"}
+            or "function" not in call
+            or (
+                "id" in call
+                and (
+                    not isinstance(call["id"], str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call["id"])
+                )
+            )
             or not isinstance(function, dict)
-            or set(function) != {"name", "arguments"}
+            or set(function) - {"index", "name", "arguments"}
+            or not {"name", "arguments"}.issubset(function)
+            or ("index" in function and type(function["index"]) is not int)
+            or ("index" in function and function["index"] != 0)
             or function.get("name") != TEST_TOOL_NAME
         ):
-            raise ProtocolError("tool call is invalid")
+            raise ProtocolError("tool call shape is invalid")
         try:
             arguments_size = len(
                 json.dumps(
@@ -995,11 +1048,11 @@ def validate_ollama_chat_event(
                 ).encode("utf-8")
             )
         except (TypeError, ValueError, UnicodeEncodeError):
-            raise ProtocolError("tool call is invalid") from None
+            raise ProtocolError("tool call arguments are invalid") from None
         if arguments_size > MAX_TOOL_ARGUMENT_BYTES:
-            raise ProtocolError("tool call is invalid")
+            raise ProtocolError("tool call arguments exceed limit")
         validated_arguments = _validate_test_tool_arguments(function["arguments"])
-        if not event.get("done") or event.get("done_reason") not in (None, "stop"):
+        if event.get("done") and event.get("done_reason") not in (None, "stop"):
             raise ProtocolError("tool call is invalid")
         message = dict(message)
         message["tool_calls"] = [
@@ -1517,14 +1570,20 @@ class HostBroker:
             )
             job = _Inflight(connection)
             self.inflight[request_id] = job
-        worker = threading.Thread(
-            target=self._proxy_request,
-            args=(request_id, body, job),
-            name="zaur-local-inference",
-            daemon=True,
-        )
-        self.workers.append(worker)
-        worker.start()
+            worker = threading.Thread(
+                target=self._proxy_request,
+                args=(request_id, body, job),
+                name="zaur-local-inference",
+                daemon=True,
+            )
+            self.workers.append(worker)
+            try:
+                worker.start()
+            except RuntimeError:
+                self.workers.remove(worker)
+                self.inflight.pop(request_id, None)
+                connection.close()
+                self._send_error(request_id, 503, "local inference unavailable")
 
     def shutdown(self) -> None:
         """Cancel upstream work and close stdin so the in-container relay sees EOF."""
@@ -1577,6 +1636,7 @@ class HostBroker:
         forwarded_total = 0
         deadline = time.monotonic() + HTTP_TIMEOUT_SECONDS
         response_started = False
+        stage = "request_validation"
         try:
             native_body, input_payload = ollama_native_chat_body(
                 body, model_name=self.model_name
@@ -1589,6 +1649,7 @@ class HostBroker:
             upstream_type = (
                 UPSTREAM_STREAM_CONTENT_TYPE if expected_stream else "application/json"
             )
+            stage = "upstream_request"
             _apply_request_deadline(job.connection, deadline)
             job.connection.request(
                 "POST",
@@ -1616,9 +1677,11 @@ class HostBroker:
                 self._send_error(request_id, status, message)
                 return
             if expected_stream:
+                stage = "stream_validation"
                 pending = bytearray()
                 saw_done = False
                 saw_content = False
+                pending_tool_call: dict[str, Any] | None = None
                 created = int(time.time())
                 while True:
                     if job.cancelled.is_set():
@@ -1650,9 +1713,32 @@ class HostBroker:
                             model_name=self.model_name,
                             allow_tool_calls=bool(input_payload.get("tools")),
                         )
-                        if event["message"].get("tool_calls") and saw_content:
-                            raise ProtocolError("tool call is invalid")
-                        saw_content = saw_content or bool(event["message"]["content"])
+                        current_calls = event["message"].get("tool_calls")
+                        current_content = event["message"]["content"]
+                        if current_calls:
+                            if saw_content or pending_tool_call is not None:
+                                raise ProtocolError(
+                                    "tool call conflicts with preceding content or another call"
+                                )
+                            if event["done"]:
+                                pass
+                            else:
+                                # Ollama may emit a complete function call before its
+                                # terminal usage event. Hold it locally and expose it to
+                                # Hermes only after the terminal event validates.
+                                pending_tool_call = current_calls[0]
+                                continue
+                        elif pending_tool_call is not None:
+                            if current_content:
+                                raise ProtocolError(
+                                    "assistant content followed a tool call"
+                                )
+                            if event["done"]:
+                                event = dict(event)
+                                message = dict(event["message"])
+                                message["tool_calls"] = [pending_tool_call]
+                                event["message"] = message
+                        saw_content = saw_content or bool(current_content)
                         call_id = (
                             f"call_{request_id[:24]}"
                             if event["message"].get("tool_calls")
@@ -1702,6 +1788,7 @@ class HostBroker:
                     )
                     response_started = True
             else:
+                stage = "response_validation"
                 chunks: list[bytes] = []
                 while True:
                     if job.cancelled.is_set():
@@ -1778,8 +1865,26 @@ class HostBroker:
                         }
                     )
             self._send({"type": "response_end", "id": request_id})
-        except (OSError, http.client.HTTPException, TimeoutError, ProtocolError):
+        except (
+            OSError,
+            http.client.HTTPException,
+            TimeoutError,
+            ProtocolError,
+        ) as error:
             if not job.cancelled.is_set():
+                # The host log is mode 0600. Keep diagnostics useful without ever
+                # recording request/response bodies, exception messages, or URLs.
+                print(
+                    "ZAUR local inference failed: "
+                    f"stage={stage} error_type={type(error).__name__}"
+                    + (
+                        f" reason={_policy_reason_code(error)}"
+                        if isinstance(error, ProtocolError)
+                        else ""
+                    ),
+                    file=sys.stderr,
+                    flush=True,
+                )
                 try:
                     if response_started:
                         self._send({"type": "response_abort", "id": request_id})
@@ -1797,6 +1902,11 @@ class HostBroker:
             job.connection.close()
             with self.inflight_lock:
                 self.inflight.pop(request_id, None)
+                current = threading.current_thread()
+                try:
+                    self.workers.remove(current)
+                except ValueError:
+                    pass
 
     @staticmethod
     def _discard_stderr_pipe(pipe: IO[bytes]) -> None:
@@ -1953,6 +2063,84 @@ class _BridgeHTTPServer(HTTPServer):
         super().__init__(address, BridgeHandler)
 
 
+class _HTTPRequestReadTimeout(Exception):
+    """Raised when a request line, header block, or body exceeds its deadline."""
+
+
+class _DeadlineSocketReader:
+    """Minimal socket reader that applies one absolute deadline across reads."""
+
+    def __init__(self, connection: socket.socket) -> None:
+        self.connection = connection
+        self.buffer = bytearray()
+        self.deadline: float | None = None
+        self.eof = False
+        self.closed = False
+
+    def set_deadline(self, deadline: float | None) -> None:
+        self.deadline = deadline
+
+    def _receive(self) -> None:
+        if self.eof or self.closed:
+            self.eof = True
+            return
+        deadline = self.deadline
+        if deadline is None:
+            raise RuntimeError("HTTP request reader has no active deadline")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _HTTPRequestReadTimeout
+        try:
+            readable, _, _ = select.select([self.connection], [], [], remaining)
+            if not readable:
+                raise _HTTPRequestReadTimeout
+            data = self.connection.recv(64 * 1024)
+        except TimeoutError:
+            raise _HTTPRequestReadTimeout from None
+        if data:
+            self.buffer.extend(data)
+        else:
+            self.eof = True
+
+    def readline(self, size: int = -1) -> bytes:
+        if size == 0:
+            return b""
+        while True:
+            newline = self.buffer.find(b"\n")
+            if newline >= 0:
+                end = newline + 1
+                if size >= 0:
+                    end = min(end, size)
+                break
+            if size >= 0 and len(self.buffer) >= size:
+                end = size
+                break
+            if self.eof:
+                end = len(self.buffer)
+                break
+            self._receive()
+        result = bytes(self.buffer[:end])
+        del self.buffer[:end]
+        return result
+
+    def read(self, size: int = -1) -> bytes:
+        if size == 0:
+            return b""
+        if size < 0:
+            while not self.eof:
+                self._receive()
+            size = len(self.buffer)
+        while len(self.buffer) < size and not self.eof:
+            self._receive()
+        count = min(size, len(self.buffer))
+        result = bytes(self.buffer[:count])
+        del self.buffer[:count]
+        return result
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "zaur-stdio-bridge"
@@ -1962,6 +2150,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         self.connection.settimeout(30.0)
+        self.rfile.close()
+        # BaseHTTPRequestHandler declares rfile as BufferedIOBase; this bounded
+        # reader implements only the read/readline interface its parser consumes.
+        self.rfile = cast(Any, _DeadlineSocketReader(self.connection))
+
+    def handle_one_request(self) -> None:
+        reader = cast(_DeadlineSocketReader, self.rfile)
+        reader.set_deadline(time.monotonic() + HTTP_REQUEST_READ_TIMEOUT_SECONDS)
+        try:
+            super().handle_one_request()
+        except _HTTPRequestReadTimeout:
+            self.close_connection = True
+            try:
+                self._reply_json(408, "request headers timed out")
+            except OSError:
+                pass
+        finally:
+            reader.set_deadline(None)
 
     @property
     def channel(self) -> BridgeChannel:
@@ -2018,7 +2224,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 413 if size > MAX_BODY_BYTES else 400, "body size outside limit"
             )
             return
-        body = self.rfile.read(size)
+        reader = cast(_DeadlineSocketReader, self.rfile)
+        reader.set_deadline(time.monotonic() + HTTP_REQUEST_READ_TIMEOUT_SECONDS)
+        try:
+            body = reader.read(size)
+        except _HTTPRequestReadTimeout:
+            self._reply_json(408, "request body timed out")
+            return
+        finally:
+            reader.set_deadline(None)
+        if len(body) != size:
+            self._reply_json(400, "request body is incomplete")
+            return
         try:
             validate_chat_body(body, model_name=self.channel.model_name)
             request_id, result_queue = self.channel.request(body)

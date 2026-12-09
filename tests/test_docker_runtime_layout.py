@@ -148,6 +148,7 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         self.assertNotIn("apps/desktop/dist-webapp", dockerfile)
         self.assertIn('"apps/desktop"', staging)
         self.assertIn("webapp:\n  enabled: false", config)
+        self.assertIn("compression:\n  enabled: false", config)
         self.assertIn('command in {"serve", "webapp", "desktop", "gui"}', policy)
         self.assertIn(
             "test ! -e /opt/hermes-agent/apps/desktop/dist-webapp",

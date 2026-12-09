@@ -16,6 +16,13 @@ model:
   context_length: "${ZAUR_MODEL_CONTEXT}"
   ollama_num_ctx: "${ZAUR_MODEL_CONTEXT}"
 
+# The bundled Hermes summarizer requires a 64K auxiliary window, which is not
+# available under ZAUR's current 4K development budget. Keep automatic
+# summarization off until ZAUR has an explicitly validated local strategy; the
+# runtime still rejects turns that exceed its context/output budget.
+compression:
+  enabled: false
+
 # Empty is explicit: local inference failure must stop the turn.
 fallback_providers: []
 

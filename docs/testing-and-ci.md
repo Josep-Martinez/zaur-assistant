@@ -2,7 +2,23 @@
 
 **Revisión:** 9 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. No se conectaron cuentas ni se descargaron modelos.
 
-## Validación más reciente — revisión del 9 de diciembre
+## Validación incremental — snapshot sobre HEAD a556171 (9 de diciembre)
+
+El bloque actual añade el ajuste acotado del contexto de 4096 tokens y la llamada real a la calculadora de pruebas. Los cambios se probaron antes del commit con HEAD base `a55617169fd27fb0a278ba158290bb10661ed98f` más el diff local (incluidos cambios staged); el commit que recoja este bloque será la revisión reproducible. Evidencias sanitizadas en `.zaur/dev-evidence/20261209T-session-memory-tools-streaming/`.
+
+| Comprobación | Resultado | Evidencia y límite |
+| --- | --- | --- |
+| Suite raíz ZAUR | **267/267**, exit 0 | `root-suite-toolcall.log`; pruebas unitarias/sintéticas, no sustituyen integración real. |
+| Hermes contexto/calculadora | **30/30**, exit 0 | `engine-context-calculator-tests.log`; runner canónico, dos archivos dirigidos, no suite Hermes completa. |
+| Bridge Ollama | **46/46**, exit 0 | `bridge-contract-tests.log`; cubre forma nativa `id`/`index`, llamada intermedia y publicación solo tras evento terminal. |
+| Runtime y cliente | **88/88**, exit 0 | `runtime-client-tests.log`; unitarias del ciclo de vida y cliente, no sustituyen las pruebas live. |
+| Inferencia y herramienta | **Pasa en vivo**: ZAUR→runtime aislado→relay de host→Ollama local; `zaur_test_add` se ejecutó una vez y la respuesta fue `42`; `fallback_model=null`, contexto efectivo 4096 | `tool-call-live-summary.json` y `live-tool-dispatch-sanitized.json`; datos sintéticos. El modelo puede emitir tool call antes del evento terminal; el relay la retiene hasta validarlo. |
+| Formato/lint | Ruff y `git diff --check` pasan | `ruff-toolcall.log`, `diff-check.log`; tipado global y CI hosted no se repitieron en este bloque. |
+| Memoria larga y schemas reales | **Pendiente** | Las pruebas SQLite anteriores acreditan recuperación FTS léxica, no semántica. Falta integrar una escritura aprobada end-to-end y una respuesta real con JSON Schema. |
+
+La respuesta textual se transmitió en fragmentos en vivo. Los tool calls se validan y retienen hasta el evento terminal antes de entregarlos a Hermes. La revisión de seguridad independiente no encontró un bypass en el perfil de calculadora; el profile es operator-only y el camino ordinario mantiene cero schemas.
+
+## Validación base anterior — revisión del 9 de diciembre
 
 Identidad: rama `Fase_1C-Inferencia_local_real`, código validado y commiteado en `ea43393e9551ce46be1efe3c5bf52be78dde8df1`, tree `424d6a9b6ea8c24cf916c409783abffe35b7c3bb`. La verificación de procedencia del snapshot actual cubrió 28.216 archivos rastreados de `engine/`, con SHA-256 `7f656be494e59db3a0e8ef7caa2d39054065e8d9e2c8b4524690786972f708d3`: 28.203 archivos upstream, 279 deltas locales (13 adiciones), 198 exclusiones deliberadas y 44 normalizaciones CRLF; cero diferencias inesperadas. El diff de implementación exacto se conserva en `vendor-current-snapshot.json`. Las evidencias de comandos están en `.zaur/dev-evidence/20261209T-final-validation-post-cap/`. Las tablas del 8 dic son históricas y no describen el árbol actual.
 
@@ -20,7 +36,7 @@ Identidad: rama `Fase_1C-Inferencia_local_real`, código validado y commiteado e
 | Lint y policy | Ruff engine/scripts/tests, format, `ty`, policy/config audit, secrets, ShellCheck 0.9.0, actionlint 1.7.12 y `git diff --check` pasan | Salida reproducida en `.zaur/dev-evidence/20261209T-final-validation-post-cap/shellcheck-actionlint.log`; ShellCheck corre en Ubuntu 24.04 amd64 aislado y actionlint se verifica con el SHA fijado en el workflow. |
 | CI hosted | Última ejecución consultada: `48131939372`, HEAD `62a2bcd`, failure | `remote-ci-48131939372.log`. Es anterior al árbol actual; no se ha hecho push, por lo que su resultado no valida los arreglos locales ni este snapshot. |
 
-La respuesta streamed se retiene hasta verificar su evento terminal y el contador de salida, así que las pruebas confirman finalización/sintaxis del transporte pero no streaming de baja latencia. No se implementó memoria semántica ni llamada de herramienta autorizada: el runtime mantiene 0 schemas; tampoco hay esquema JSON server-side verificado. La conversación de reanudación demuestra historial/contexto de sesión, no memoria de largo plazo. Ollama, ZAUR, Docker y los procesos de desarrollo se cerrarán y comprobarán al final; el estado final se anotará en una evidencia de cierre.
+En esta revisión el texto de Ollama se transmitió en vivo por fragmentos, mientras que los tool calls se retienen hasta validar el evento terminal. Una sesión real de ZAUR registró `tool_call_count=1`, una fila `tool` `zaur_test_add` y dos llamadas al modelo; el contenido de usuario no se conserva en las evidencias. La respuesta estructurada con esquema se ha validado en pruebas sintéticas del relay, pero falta la inferencia real con schema. SQLite sigue siendo de solo lectura para el runtime; no se ha demostrado una escritura larga aprobada desde ZAUR ni recuperación semántica. Evidencia y límites de esta ejecución: `.zaur/dev-evidence/20261209T-session-memory-tools-streaming/`.
 
 ## Evidencia anterior — HEAD 62a2bcd (8 de diciembre)
 
