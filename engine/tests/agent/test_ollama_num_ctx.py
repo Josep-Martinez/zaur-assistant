@@ -80,8 +80,13 @@ class TestQueryOllamaNumCtx:
         }
         mock_ctx, mock_client = _mock_httpx_client(show_data)
 
-        with patch(
-            "agent.model_metadata.detect_local_server_type", return_value="ollama"
+        with (
+            patch(
+                "agent.model_metadata.detect_local_server_type",
+                return_value="ollama",
+            ),
+            # Keep this contract test independent of a prior successful probe cached on disk.
+            patch("agent.model_metadata._local_probe_disk_get", return_value=None),
         ):
             import httpx
 
@@ -143,7 +148,12 @@ class TestQueryOllamaSupportsVision:
 # ═══════════════════════════════════════════════════════════════════════
 
 
-def _build_agent(cfg, probed_ctx, base_url="http://127.0.0.1:11434/v1"):
+def _build_agent(
+    cfg,
+    probed_ctx,
+    base_url="http://127.0.0.1:11434/v1",
+    enabled_toolsets=None,
+):
     import agent.context_compressor as cc_mod
 
     with (
@@ -174,6 +184,7 @@ def _build_agent(cfg, probed_ctx, base_url="http://127.0.0.1:11434/v1"):
             quiet_mode=True,
             skip_context_files=True,
             skip_memory=True,
+            enabled_toolsets=enabled_toolsets,
         )
 
 
@@ -329,6 +340,99 @@ class TestZaurLockedNoToolContext:
             pytest.raises(ValueError, match="below the minimum"),
         ):
             _build_agent(_locked_config(4096), probed_ctx=4096)
+
+
+def _calculator_tool_schema():
+    return {
+        "type": "function",
+        "function": {
+            "name": "zaur_test_add",
+            "description": "Add two bounded integers (ZAUR test profile only).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "a": {
+                        "type": "integer",
+                        "minimum": -1_000_000_000,
+                        "maximum": 1_000_000_000,
+                    },
+                    "b": {
+                        "type": "integer",
+                        "minimum": -1_000_000_000,
+                        "maximum": 1_000_000_000,
+                    },
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+class TestZaurLockedCalculatorContext:
+    """Only the exact operator-only bounded test schema shares the 4K local chat floor."""
+
+    def _build_calculator(
+        self,
+        monkeypatch,
+        *,
+        context=4096,
+        endpoint="http://127.0.0.1:11434/v1",
+        schemas=None,
+    ):
+        from hermes_cli.zaur_policy import TEST_TOOLSET
+
+        monkeypatch.setenv("ZAUR_TEST_TOOL_PROFILE", "calculator")
+        monkeypatch.setattr("hermes_cli.zaur_policy.is_locked_mode", lambda *_: True)
+        monkeypatch.setattr(
+            "tools.toolsets.agent_tool_surface",
+            lambda _agent, _schemas: list(
+                schemas if schemas is not None else [_calculator_tool_schema()]
+            ),
+        )
+        config = _locked_config(context, base_url=endpoint, toolsets=[TEST_TOOLSET])
+        return _build_agent(
+            config,
+            probed_ctx=context,
+            base_url=endpoint,
+            enabled_toolsets=[TEST_TOOLSET],
+        )
+
+    def test_exact_operator_calculator_schema_accepts_4k(self, monkeypatch):
+        agent = self._build_calculator(monkeypatch)
+        assert agent.valid_tool_names == {"zaur_test_add"}
+        assert agent.context_compressor.context_length == 4096
+
+    def test_calculator_profile_rejects_context_below_4k(self, monkeypatch):
+        with pytest.raises(ValueError, match="below the minimum"):
+            self._build_calculator(monkeypatch, context=2048)
+
+    def test_calculator_profile_rejects_an_extra_tool(self, monkeypatch):
+        extra = {
+            "type": "function",
+            "function": {"name": "terminal_run", "parameters": {"type": "object"}},
+        }
+        with pytest.raises(ValueError, match="below the minimum"):
+            self._build_calculator(
+                monkeypatch, schemas=[_calculator_tool_schema(), extra]
+            )
+
+    def test_calculator_profile_rejects_a_broader_calculator_schema(self, monkeypatch):
+        schema = _calculator_tool_schema()
+        schema["function"]["parameters"]["additionalProperties"] = True
+        with pytest.raises(ValueError, match="below the minimum"):
+            self._build_calculator(monkeypatch, schemas=[schema])
+
+    def test_calculator_profile_rejects_noncanonical_schema_metadata(self, monkeypatch):
+        schema = _calculator_tool_schema()
+        schema["function"]["description"] = "Different tool"
+        with pytest.raises(ValueError, match="below the minimum"):
+            self._build_calculator(monkeypatch, schemas=[schema])
+
+    def test_calculator_profile_rejects_noncanonical_endpoint(self, monkeypatch):
+        endpoint = "http://192.168.1.20:11434/v1"
+        with pytest.raises(ValueError, match="below the minimum"):
+            self._build_calculator(monkeypatch, endpoint=endpoint)
 
 
 class TestFloorRefusalNamesTheLocalServerHonestly:

@@ -180,9 +180,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "c3f5771f732de99ba5e443f4be2f4b9fd395ead5a065fe09c9343e7fb6ed6edb",
+      "local_sha256": "b7a197280d4eaf72d3e4651f29cd01e19c9befff2c6d78f048b6f5fe14301a80",
       "mode": "100644",
-      "reason": "Adds operator-opt-in locked-v1 ZAUR SQLite read-only recall without loading Hermes file memory/tools, alongside existing ZAUR memory initialization changes."
+      "reason": "Includes the ZAUR test-only calculator context-floor gate and regression coverage."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -1090,9 +1090,9 @@
     {
       "path": "tests/agent/test_ollama_num_ctx.py",
       "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
-      "local_sha256": "915666ced147f8ba5e424bbf60319830cde526d56ea13ef637c1ab4175a1eebf",
+      "local_sha256": "ab33ef73bd11fdac55c04373fd76ff1c9183c8dd5da9398642fc96301fd1df93",
       "mode": "100644",
-      "reason": "ZAUR regression tests for locked local inference, context/output limits, and Relay enforcement."
+      "reason": "Includes test-only exact calculator context-floor rejection and a hermetic Ollama probe cache regression."
     },
     {
       "path": "tests/agent/test_private_credential_writers.py",
@@ -1118,9 +1118,9 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b7de90147d00d641833490685c14e6710e4c38a548cce7a0da6a1a09d5360a31",
+      "local_sha256": "a2ccc1dfc45868d9cdd638960671f3f6cb155036734ff51f044b4313f3d9e93c",
       "mode": "100644",
-      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing; updated for strict read-only provider initialization."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",
@@ -1783,7 +1783,7 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "181165a0e0d2dfdfe9593f46f6bdceff8903a8330b0e0929c72d2d77c289301d",
+      "local_sha256": "ba5dab814bcc6efabf97a6fe3fc6a7f0ccdfa7d0397a660a2af9db74b66d3897",
       "mode": "100644",
       "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
     },
@@ -1851,11 +1851,25 @@
       "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
     },
     {
+      "path": "tests/tui_gateway/test_tools_readback_scope.py",
+      "upstream_git_blob_sha1": "0ac47e67436ce5fbe8b9e38ac8b80937e6ac04b0",
+      "local_sha256": "e1c4e30c6bce64d55cfee9b9c14dc423bf38871cdc3ea2cb67c735d59656fb70",
+      "mode": "100644",
+      "reason": "ZAUR regression coverage for the operator-only calculator profile and fail-closed lazy toolset readback."
+    },
+    {
       "path": "tests/tui_gateway/test_tui_gateway_ws.py",
       "upstream_git_blob_sha1": "36f151ae9040538624b0639a98af74b9d93e6bed",
       "local_sha256": "0e05aad6d4e36fcdab2964690ed6f12ed7123b482b727fedb9cbd86def0552cc",
       "mode": "100644",
       "reason": "Regresiones ZAUR JSON-RPC/WebSocket; ajustes Ruff de factories vacías y retorno redundante (sin cambio funcional)."
+    },
+    {
+      "path": "tests/tui_gateway/test_zaur_calculator_agent_profile.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "6a9192e75abe44e6b33f3d6b340c1de08b3ac4268bc9eee498c8a18d3e5ca1ad",
+      "mode": "100644",
+      "reason": "ZAUR regression coverage for post-onboarding enforcement of the operator-only calculator tool grant."
     },
     {
       "path": "tools/calls.py",

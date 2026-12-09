@@ -1922,26 +1922,84 @@ def _enforce_minimum_context(agent, config=None):
         and not isinstance(agent._config_context_length, bool)
         and agent._config_context_length > 0
     )
-    # ZAUR's locked profile may intentionally expose no model tools. In that case Hermes'
-    # tool-call-oriented 64K floor is unnecessary; permit a local loopback window from 4K upward.
-    # Validate the canonical locked route and compare it to this agent's actual provider/model/URL;
-    # is_local_server() is deliberately too broad here because it also accepts LAN/private hosts.
+    # ZAUR's locked profile may expose no tools, or the exact bounded synthetic calculator
+    # under an operator-only test profile. Hermes' general tool-call floor is unnecessary for
+    # that schema; permit a canonical local loopback window from 4K upward. Any other tool or
+    # route retains the 64K floor. is_local_server() is deliberately too broad here because it
+    # also accepts LAN/private hosts.
     _allow_locked_local_chat_below_floor = False
-    if _ctx >= 4096 and not getattr(agent, "tools", None):
+    if _ctx >= 4096:
         try:
             from hermes_cli.zaur_policy import (
+                TEST_TOOLSET,
                 is_locked_mode,
+                locked_test_tool_call_allowed,
+                locked_test_tool_profile_enabled,
                 locked_local_model_config_problem,
             )
 
             _model_config = config.get("model") if isinstance(config, dict) else None
-            _allow_locked_local_chat_below_floor = bool(
+            _locked_local_route = bool(
                 is_locked_mode(config)
                 and locked_local_model_config_problem(config) is None
                 and isinstance(_model_config, dict)
                 and str(agent.provider or "").strip().lower() == "custom"
                 and agent.model == _model_config.get("default")
                 and agent.base_url == _model_config.get("base_url")
+            )
+            _calculator_schema_only = False
+            if (
+                _locked_local_route
+                and locked_test_tool_profile_enabled()
+                and locked_test_tool_call_allowed(
+                    getattr(agent, "enabled_toolsets", None),
+                    getattr(agent, "disabled_toolsets", None),
+                )
+                and getattr(agent, "enabled_toolsets", None) == [TEST_TOOLSET]
+                and getattr(agent, "valid_tool_names", None) == {"zaur_test_add"}
+                and isinstance(getattr(agent, "tools", None), list)
+                and len(agent.tools) == 1
+            ):
+                _tool = agent.tools[0]
+                _function = _tool.get("function")
+                _parameters = (
+                    _function.get("parameters")
+                    if isinstance(_function, dict)
+                    else None
+                )
+                _calculator_schema_only = (
+                    _tool.get("type") == "function"
+                    and set(_tool) == {"type", "function"}
+                    and isinstance(_function, dict)
+                    and set(_function) == {"name", "description", "parameters"}
+                    and _function.get("name") == "zaur_test_add"
+                    and _function.get("description")
+                    == "Add two bounded integers (ZAUR test profile only)."
+                    and _parameters
+                    == {
+                        "type": "object",
+                        "properties": {
+                            "a": {
+                                "type": "integer",
+                                "minimum": -1_000_000_000,
+                                "maximum": 1_000_000_000,
+                            },
+                            "b": {
+                                "type": "integer",
+                                "minimum": -1_000_000_000,
+                                "maximum": 1_000_000_000,
+                            },
+                        },
+                        "required": ["a", "b"],
+                        "additionalProperties": False,
+                    }
+                )
+            _allow_locked_local_chat_below_floor = bool(
+                _locked_local_route
+                and (
+                    not getattr(agent, "tools", None)
+                    or _calculator_schema_only
+                )
             )
         except Exception:
             _allow_locked_local_chat_below_floor = False
