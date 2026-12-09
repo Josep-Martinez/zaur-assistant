@@ -2108,10 +2108,10 @@
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-09",
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "a7f0b61d9b1cc254997de841caf14997448f92da",
-    "head_tree": "3b4ba1ad7c46d246e2a891a775810cb9af31dda9",
+    "head": "ea43393e9551ce46be1efe3c5bf52be78dde8df1",
+    "head_tree": "424d6a9b6ea8c24cf916c409783abffe35b7c3bb",
     "working_tree_snapshot_sha256": "7f656be494e59db3a0e8ef7caa2d39054065e8d9e2c8b4524690786972f708d3",
-    "snapshot_method": "copied exact tracked engine paths from current worktree, preserving modes/symlinks and excluding ignored/untracked artefacts",
+    "snapshot_method": "copied exact committed tracked engine paths; ignored and untracked build artifacts excluded",
     "tracked_engine_files": 28216,
     "authorized_local_additions": 13,
     "checkout_eol_normalized_files": 44,
