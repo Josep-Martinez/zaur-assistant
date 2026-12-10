@@ -35,7 +35,7 @@ def parse_nonempty(ref):
 @dataclass(frozen=True)
 class StandaloneSendPolicy:
     """How send_message routes a platform through its ``standalone_sender_fn`` instead of the
-    live adapter (Discord: forums/threads/multipart; Slack: files_upload_v2; WhatsApp: Baileys
+    live adapter (Discord: forums/threads/multipart; Slack: files_upload_v2; WhatsApp Cloud API
     /send-media; Signal: attachments ride the JSON-RPC param on the final chunk)."""
 
     label: str = ""  # names the platform in "<label> plugin not registered ..." errors

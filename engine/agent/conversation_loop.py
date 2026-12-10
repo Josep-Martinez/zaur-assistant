@@ -419,6 +419,27 @@ def _pressure_with_real_floor(compressor: Any, rough_tokens: int) -> int:
 def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str]:
     """Return a user-facing error when Ollama is loaded with too little context."""
     runtime_ctx = getattr(agent, "_ollama_num_ctx", None)
+    # ``agent_init`` sets this capability only after validating the locked local
+    # route and exact no-tool or synthetic-calculator schema. Keep this legacy
+    # preflight aligned with that check rather than reapplying Hermes' generic
+    # 64K tool floor to ZAUR's bounded test profile.
+    if (
+        getattr(agent, "_zaur_locked_small_context_allowed", False) is True
+        and isinstance(runtime_ctx, int)
+        and not isinstance(runtime_ctx, bool)
+        and runtime_ctx >= 4096
+    ):
+        output_budget = getattr(agent, "max_tokens", None)
+        if (
+            isinstance(request_tokens, int)
+            and not isinstance(request_tokens, bool)
+            and request_tokens >= 0
+            and isinstance(output_budget, int)
+            and not isinstance(output_budget, bool)
+            and output_budget > 0
+            and request_tokens + output_budget + 128 <= runtime_ctx
+        ):
+            return None
     if (
         not getattr(agent, "tools", None)
         or not isinstance(runtime_ctx, int)

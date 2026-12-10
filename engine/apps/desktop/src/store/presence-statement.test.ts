@@ -3,7 +3,7 @@
 // and clock changes never make it claim more than it knows.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { PresenceSnapshot } from '../../electron/presence'
+import type { PresenceSnapshot } from '../lib/host-contracts'
 
 import { createPresenceReporter, type PresenceChannel, type PresenceView } from './presence'
 

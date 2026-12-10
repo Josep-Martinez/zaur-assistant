@@ -7,10 +7,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class LocalEndpointPolicyTests(unittest.TestCase):
-    def test_macos_launcher_overwrites_inherited_remote_endpoint(self) -> None:
+    def test_macos_launcher_uses_fixed_isolated_endpoint_policy(self) -> None:
         launcher = (ROOT / "scripts" / "macos" / "zaur").read_text(encoding="utf-8")
-        self.assertIn('export ZAUR_LLM_BASE_URL="http://127.0.0.1:11434/v1"', launcher)
         self.assertNotIn("${ZAUR_LLM_BASE_URL", launcher)
+        self.assertIn('"$action"', launcher)
+        manager = (ROOT / "scripts" / "macos" / "zaur_isolated_runtime.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('INFERENCE_URL = "http://127.0.0.1:11435/v1"', manager)
 
     def test_native_linux_defaults_to_loopback_ollama(self) -> None:
         installer = (ROOT / "scripts" / "native" / "install.sh").read_text(
@@ -43,7 +47,7 @@ class LocalEndpointPolicyTests(unittest.TestCase):
         health = (ROOT / "scripts" / "container-health.py").read_text(encoding="utf-8")
         self.assertIn('LISTEN_HOST = "127.0.0.1"', relay)
         self.assertNotIn('LISTEN_HOST = "0.0.0.0"', relay)
-        self.assertIn("http://127.0.0.1:11434/health", health)
+        self.assertIn("port = 11435 if isolated else 11434", health)
 
 
 if __name__ == "__main__":

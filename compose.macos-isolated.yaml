@@ -1,0 +1,52 @@
+# Development-only runtime for macOS. The host supervisor starts a fixed
+# `docker exec -i` bridge and a separately identified Hermes gateway process.
+# This container has no network interface, published port, host mount, or Docker
+# socket. Ollama remains on the host's 127.0.0.1 and is reached only by the
+# allowlisted host broker over the exec stdio stream.
+name: zaur-macos-isolated
+
+services:
+  hermes:
+    image: zaur-hermes:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UBUNTU_IMAGE: ${UBUNTU_IMAGE}
+    command: ["/bin/sleep", "infinity"]
+    user: "10001:10001"
+    environment:
+      HOME: /home/zaur
+      HERMES_HOME: /var/lib/zaur/hermes
+      XDG_STATE_HOME: /var/lib/zaur/hermes/state
+      ZAUR_CONFIG_FILE: /opt/zaur/config/hermes.yaml
+      ZAUR_DEFAULT_CONFIG_FILE: /opt/zaur/config/hermes.yaml
+      ZAUR_LLM_BASE_URL: http://127.0.0.1:11435/v1
+      ZAUR_MODEL_NAME: ${ZAUR_MODEL_NAME:-}
+      ZAUR_MODEL_CONTEXT: ${ZAUR_MODEL_CONTEXT:-4096}
+      ZAUR_MODEL_MAX_OUTPUT_TOKENS: ${ZAUR_MODEL_MAX_OUTPUT_TOKENS:-768}
+      ZAUR_HERMES_BIN: /home/zaur/.local/bin/hermes
+      ZAUR_LIVE_OLLAMA: "1"
+      ZAUR_INFERENCE_PROFILE: macos-isolated-docker
+      ZAUR_TEST_TOOL_PROFILE: ${ZAUR_TEST_TOOL_PROFILE:-}
+      ZAUR_TEST_MEMORY_PROFILE: ${ZAUR_TEST_MEMORY_PROFILE:-}
+      ZAUR_MEMORY_APPROVAL_SYNC: ${ZAUR_MEMORY_APPROVAL_SYNC:-}
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - hermes_data:/var/lib/zaur/hermes
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /run:rw,noexec,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 4g
+    cpus: 2.0
+    init: true
+    network_mode: none
+    restart: "no"
+
+volumes:
+  hermes_data:

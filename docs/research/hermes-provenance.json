@@ -10,9 +10,121 @@
     "release": "https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6"
   },
   "signature_verified_by_github": false,
+  "latest_git_object_verification": {
+    "verified_on": "2026-12-09",
+    "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
+    "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+    "upstream_git_blob_entries": 28401,
+    "upstream_files_verified": 28203,
+    "excluded_upstream_files": 198,
+    "verified_local_deltas": 303,
+    "authorized_local_additions": 22,
+    "local_modifications": 281,
+    "verified_files": 28225,
+    "verified_bytes": 275374124,
+    "checkout_eol_normalizations": 44,
+    "unexpected_missing_paths": 0,
+    "unexpected_extra_paths": 0,
+    "unexpected_content_or_mode_differences": 0,
+    "gitlinks": 0,
+    "symlinks_in_verified_archives": 0,
+    "lfs_pointers": 0,
+    "previously_ignored_files_now_tracked": 5,
+    "clean_git_archive_reproduced_versioned_engine_tree": true,
+    "tag_signature_verified": false,
+    "signature_check_error": "error: no signature found",
+    "artifacts": ".zaur/dev-evidence/20261209T-session-memory-tools-streaming/final-checks/hermes-provenance-final-snapshot.log",
+    "post_verification_delta": "Verified a clean temporary snapshot of all tracked and non-ignored untracked engine source at HEAD a556171 plus current local edits. The inventory includes 28,203 upstream files, 198 intentional exclusions and 303 exact deltas (22 additions), with 44 EOL normalizations and zero unexpected differences; ignored build/test artifacts were preserved outside the snapshot. See final-checks/hermes-source-inventory-final.jsonl; its SHA-256 is recorded under latest_tracked_worktree_verification.",
+    "verified_upstream_files": 28203,
+    "snapshot_git_tree": null
+  },
   "intentional_exclusions": [
     ".coderabbit.yaml",
-    ".github/**"
+    ".github/**",
+    "hermes_cli/subcommands/whatsapp.py",
+    "hermes_cli/web_whatsapp_session.py",
+    "nix/desktop.nix",
+    "nix/node-gyp-11-4-0-package-lock.json",
+    "nix/node-gyp-11-4-0.nix",
+    "nix/tests/desktop-backend.py",
+    "plugin-catalog/go-whatsapp.yaml",
+    "plugin-catalog/hermes-whatsapp-voice.yaml",
+    "plugin-catalog/kaption-whatsapp.yaml",
+    "plugin-catalog/timelinesai-whatsapp.yaml",
+    "plugin-catalog/whatsapp-agent-platform.yaml",
+    "plugins/platforms/photon/**",
+    "plugins/platforms/whatsapp/__init__.py",
+    "plugins/platforms/whatsapp/adapter.py",
+    "plugins/platforms/whatsapp/bridge_ownership.py",
+    "plugins/platforms/whatsapp/gateway_env.py",
+    "plugins/platforms/whatsapp/plugin.yaml",
+    "plugins/platforms/whatsapp_cloud/**",
+    "scripts/whatsapp-bridge/.npmrc",
+    "scripts/whatsapp-bridge/PASSKEY-LICENSE",
+    "scripts/whatsapp-bridge/PASSKEY.md",
+    "scripts/whatsapp-bridge/allowlist.js",
+    "scripts/whatsapp-bridge/allowlist.test.mjs",
+    "scripts/whatsapp-bridge/bridge.auth.test.mjs",
+    "scripts/whatsapp-bridge/bridge.js",
+    "scripts/whatsapp-bridge/bridge.native.test.mjs",
+    "scripts/whatsapp-bridge/bridge.passkey.test.mjs",
+    "scripts/whatsapp-bridge/bridge.reconnect.test.mjs",
+    "scripts/whatsapp-bridge/bridge_auth.js",
+    "scripts/whatsapp-bridge/bridge_auth.test.mjs",
+    "scripts/whatsapp-bridge/bridge_helpers.js",
+    "scripts/whatsapp-bridge/bridge_helpers.timestamp.test.mjs",
+    "scripts/whatsapp-bridge/delivery_status.test.mjs",
+    "scripts/whatsapp-bridge/outbound_ids.js",
+    "scripts/whatsapp-bridge/outbound_ids.test.mjs",
+    "scripts/whatsapp-bridge/owner_message_gate.js",
+    "scripts/whatsapp-bridge/owner_message_gate.test.mjs",
+    "scripts/whatsapp-bridge/package-lock.json",
+    "scripts/whatsapp-bridge/package.json",
+    "scripts/whatsapp-bridge/passkey_browser.js",
+    "scripts/whatsapp-bridge/passkey_browser.test.mjs",
+    "scripts/whatsapp-bridge/passkey_crypto.js",
+    "scripts/whatsapp-bridge/passkey_flow.js",
+    "scripts/whatsapp-bridge/passkey_socket.js",
+    "scripts/whatsapp-bridge/passkey_socket.test.mjs",
+    "tests/gateway/test_whatsapp_allowlist_lid_resolution.py",
+    "tests/gateway/test_whatsapp_bridge_auth.py",
+    "tests/gateway/test_whatsapp_bridge_auth_listeners.py",
+    "tests/gateway/test_whatsapp_bridge_dir_resolution.py",
+    "tests/gateway/test_whatsapp_bridge_env_scrub.py",
+    "tests/gateway/test_whatsapp_bridge_log_rotation.py",
+    "tests/gateway/test_whatsapp_bridge_pidfile.py",
+    "tests/gateway/test_whatsapp_bridge_port_release.py",
+    "tests/gateway/test_whatsapp_cloud.py",
+    "tests/gateway/test_whatsapp_cloud_allowed_users.py",
+    "tests/gateway/test_whatsapp_connect.py",
+    "tests/gateway/test_whatsapp_delivery_status_log.py",
+    "tests/gateway/test_whatsapp_from_owner.py",
+    "tests/gateway/test_whatsapp_group_allowlist_env.py",
+    "tests/gateway/test_whatsapp_media_path_profile.py",
+    "tests/gateway/test_whatsapp_multiplex.py",
+    "tests/gateway/test_whatsapp_native_delivery.py",
+    "tests/gateway/test_whatsapp_session_permissions.py",
+    "tests/gateway/test_whatsapp_stale_bridge.py",
+    "tests/gateway/test_whatsapp_web_version.py",
+    "tests/hermes_cli/test_backup_whatsapp_bridge_log.py",
+    "tests/hermes_cli/test_whatsapp_cloud_setup.py",
+    "tests/hermes_cli/test_whatsapp_customer_facing_warning.py",
+    "tests/hermes_cli/test_whatsapp_dashboard_repair.py",
+    "tests/hermes_cli/test_whatsapp_dependency_refresh.py",
+    "tests/hermes_cli/test_whatsapp_missing_runtime.py",
+    "tests/hermes_cli/test_whatsapp_onboarding.py",
+    "tests/hermes_cli/test_whatsapp_pairing_env_scrub.py",
+    "tests/hermes_cli/test_whatsapp_passkey_pairing.py",
+    "tests/hermes_cli/test_whatsapp_setup_ordering.py",
+    "tests/plugins/platforms/photon/**",
+    "tests/tools/test_whatsapp_send_message_media.py",
+    "web/src/lib/api-whatsapp.ts",
+    "web/src/pages/ChannelsPage.whatsapp.test.tsx",
+    "website/docs/user-guide/messaging/photon.md",
+    "website/docs/user-guide/messaging/whatsapp-cloud.md",
+    "website/docs/user-guide/messaging/whatsapp.md",
+    "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/messaging/whatsapp.md"
   ],
   "previously_ignored_files": [
     {
@@ -38,11 +150,95 @@
   ],
   "local_deltas": [
     {
+      "path": ".env.example",
+      "upstream_git_blob_sha1": "c111f8df60209dd81ee5115384d542dada506cd0",
+      "local_sha256": "9e3df034f57dae4c5148e29252f7f99179256ae5f2f73c1beddc28d286729c86",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "CONTRIBUTING.es.md",
+      "upstream_git_blob_sha1": "81afaac8eee47a7f2f0bc73e3c4a5e19c92a29d4",
+      "local_sha256": "ecf9200410982973a4a5d3669216d4a974f1a4b51379c6fa3c923217edaabd02",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "upstream_git_blob_sha1": "fc1858d1d2eaba108c35218dbc2785ac323d89e6",
+      "local_sha256": "61972094b4a7bfcf0d0b15e91912ecf823562a85ed0768b3fc4d8d1b6ea2fbd3",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "Dockerfile",
+      "upstream_git_blob_sha1": "ea927e99a7cd358d4f872fcb1433cf59ad1006a7",
+      "local_sha256": "22b1e1515dba1ea4c3532a5ea2e78e9d1d7135570661314b6b7d4c331aa0f3f5",
+      "mode": "100644",
+      "reason": "Exclude Photon and other optional integrations from the default runtime image; Photon source is now deliberately pruned because the exact pinned SDK tarballs lack a verified root license."
+    },
+    {
+      "path": "agent/agent_init.py",
+      "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
+      "local_sha256": "0db8baf2f5baeac833843c92cfa574f1103e2431d3c922b98b1eb4b880e2a0b9",
+      "mode": "100644",
+      "reason": "Add an operator-only locked local context gate and read-only ZAUR SQLite memory provider initialization; covered by focused context/provider regressions."
+    },
+    {
+      "path": "agent/auxiliary_client.py",
+      "upstream_git_blob_sha1": "ca2e547d75b45080e401ccad9cff1b1605dbda2e",
+      "local_sha256": "8317f79225e7999d72415364b65f2e3e617ce0e4b6a3b8ce8dea1cf9f284ef3a",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/chat_completion_helpers.py",
+      "upstream_git_blob_sha1": "aa4aa2890d7146a2d400404ea625c54880eeed2e",
+      "local_sha256": "ee9183fc1ef3cc94382804eef30ba8cd24b449377ee1054a9c1855b38dea82fc",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/codex_runtime.py",
+      "upstream_git_blob_sha1": "5ee471a90f51050eecd5c326c0a091042138884e",
+      "local_sha256": "73aec5602a78af86bdfd45320ad3dd40395b9c06d573c2a5f69867fc19a12bdf",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/conversation_loop.py",
+      "upstream_git_blob_sha1": "48d00e0ada5757850e8e1705c89f1b563650dfa0",
+      "local_sha256": "4e50bf1ea32dbc1adab354ea93e87662e88deca8b12282625d67f9f2571825bd",
+      "mode": "100644",
+      "reason": "Enforce a bounded output-token and safety-reserve budget for the exact locked local inference profile."
+    },
+    {
+      "path": "agent/file_safety.py",
+      "upstream_git_blob_sha1": "1eeee0ed9f9f3bed414be7c504edd974be5cbf94",
+      "local_sha256": "cbf0c3bda5b86f0df43b2b95531fada40e8cd0570b21f418e63f799f09585824",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "agent/memory_context.py",
+      "upstream_git_blob_sha1": "a04466778d4319a295fa494fa4c00a18ffcf4ec7",
+      "local_sha256": "b86cee978bf4de46769841c8e4ac7f1f5634c3daead174e38d9e34fefa261535",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
       "path": "agent/outbound_webhooks.py",
       "upstream_git_blob_sha1": "ec8732827e93eddca158d9a1352dbbdb85bcc234",
       "local_sha256": "667552f8c54ea66602f65a6ed68e1ea64e670e1cf76f81badd3c35b34b3de95f",
       "mode": "100644",
       "reason": "Bloquea entregas externas de webhook no autorizadas en locked-v1."
+    },
+    {
+      "path": "agent/relay_llm.py",
+      "upstream_git_blob_sha1": "e52f0b89176b583b2318bf32eefff7a99af55b79",
+      "local_sha256": "6250a93b0ff570f1d038234e2587b9b5d46694e31690a8f81f870f6315ff797e",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
     },
     {
       "path": "agent/shell_hooks.py",
@@ -52,6 +248,41 @@
       "reason": "Restringe la ejecución de hooks de shell bajo locked-v1."
     },
     {
+      "path": "agent/system_prompt.py",
+      "upstream_git_blob_sha1": "581824d7fb8c42a3b98434149688dcf86412fded",
+      "local_sha256": "3a692aafddff09390ab56a4f8cff6f34033a1718f70736268f14ce27f5def460",
+      "mode": "100644",
+      "reason": "Canonicaliza alias de filesystem al comparar la identidad del workspace y evita que una reanudación en el mismo directorio vuelva a sondear Git."
+    },
+    {
+      "path": "agent/turn_api_call.py",
+      "upstream_git_blob_sha1": "706c0d5fa07b6d822103111323972a4ea651ce4f",
+      "local_sha256": "db3cac84a7f25eb39735deeb3e075173076daa02dfeb0bd56a03f1318dd836af",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/turn_context.py",
+      "upstream_git_blob_sha1": "aadf4b0f7449a191f2d2fffdcc508c7e275e267c",
+      "local_sha256": "49e99958ecbc19d8d1a1a504590b3130a4d23fdfd415bb3056903b842b4cb115",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/turn_truncation.py",
+      "upstream_git_blob_sha1": "c9e4065e17377ece65d7ac911c6ecd71673a29ca",
+      "local_sha256": "256b7e4871b21b403692373af74514dfebf68c343ec16cb984db0559ab90f85b",
+      "mode": "100644",
+      "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/zaur_memory_store.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "0f5efc0a89b08192341cf57385f9a8912bbb9db3303385f9a7387e4a7de69ec7",
+      "mode": "100644",
+      "reason": "Adds scoped structured SQLite memory with bounded lexical retrieval, write authorization, and a strictly read-only provider opening path."
+    },
+    {
       "path": "approval/context.py",
       "upstream_git_blob_sha1": "0c398a701e17d2aff55ff6e0484c85f475e58709",
       "local_sha256": "245f18f7f78d803de4519f40d6cfaadbf2b8b300eb17395f68c54fb25358e49f",
@@ -59,11 +290,144 @@
       "reason": "Limita el contexto de aprobación a las capacidades autorizadas por ZAUR."
     },
     {
+      "path": "approval/detection/patterns.py",
+      "upstream_git_blob_sha1": "e6706f4eba2a496e218d3733de797658632d958a",
+      "local_sha256": "3e93d39c453b3b785124ee5ddafc0f29040d6c994c3a41a97677bca30764aa02",
+      "mode": "100644",
+      "reason": "Do not classify macOS user temporary directories as system configuration; retain protection for /private/etc and /private/var/db."
+    },
+    {
       "path": "approval/gate.py",
       "upstream_git_blob_sha1": "33239515f3eee555ba368294da0337c530025a44",
       "local_sha256": "1924460bf5280e59ac3a230c87e12bc916c9d8f4038933826e1ec9d338e58b94",
       "mode": "100644",
       "reason": "Aplica las decisiones de aprobación de ZAUR antes de ejecutar acciones."
+    },
+    {
+      "path": "approval/write_approval.py",
+      "upstream_git_blob_sha1": "76fb14d370c610664c522b2bdab23eafeff050a6",
+      "local_sha256": "022d0284ca322e9a456cd8b41bc8d433a98c8f347f5d98ac7a29d8e3227e9645",
+      "mode": "100644",
+      "reason": "Adds operator-reviewed write approvals; bounds pending reads/listing and uses pinned directory descriptors for no-follow reads and deletion."
+    },
+    {
+      "path": "apps/desktop/electron/challenge-window.ts",
+      "upstream_git_blob_sha1": "55a50da07c2de7091840be14c4529714132590b7",
+      "local_sha256": "3965b55875b468f5a08c1d7f1e682d3851af4381537774312bb6110f944d9e6c",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/electron/machine-profile.ts",
+      "upstream_git_blob_sha1": "a08c9f5b9f0c768539bad8972984da090f782b30",
+      "local_sha256": "0c1f1bc6ab6568a97b12a2ed65117c47479f251dc3eb7a88aef12dd5ba29d4fe",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/electron/presence.ts",
+      "upstream_git_blob_sha1": "4794787c02a1596d321f36e0224dacfbf2666762",
+      "local_sha256": "eeed334ca3d9e0589aafea231997caf8ac78fa785fa0db009dcbc2f880169578",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/electron/preview-guest-throttle.ts",
+      "upstream_git_blob_sha1": "de5fef009136415e730f6eb20dcc858d206267b8",
+      "local_sha256": "79d6905887fc264cd9e4fcdac96a0be1a9c02383e6253a1962af07a9db0040d0",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/package.electron-shell.json",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "9152e0ded53951180a9cfa8ed575c0f730f1f14ea0c97ac6b65d5804165a87c1",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/package.json",
+      "upstream_git_blob_sha1": "580cca0e25ebd115889936c9688330cf55d1ccd0",
+      "local_sha256": "1fdb3d5bf633c7886cad919193daa22be93b1ee0c2e34a7748194f81bd527665",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/scripts/assert-root-install.mjs",
+      "upstream_git_blob_sha1": "1fb63916937f2cdb8edea79efbca63b30b651b9b",
+      "local_sha256": "87e456112d200c6b53704f8d5ca7cce00d4868fe004e8bbee05b82a509b2eafe",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/scripts/assert-root-install.test.mjs",
+      "upstream_git_blob_sha1": "75624762b93c2af43d7c77878da510eb1d67f016",
+      "local_sha256": "c96fd39cf3fe3102627e115aa26e0bdcab6ecdc6cc665666d61a26ac29f59f68",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/app/chat/right-rail/preview-pane.tsx",
+      "upstream_git_blob_sha1": "77847094cb98c16daff8298d6fb3d825220141c5",
+      "local_sha256": "8ffd6cd2199c2aa7d97e09c8db23e019edaeb9d1054be78617c4ac8a44b1f974",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/components/chat/wing.test.tsx",
+      "upstream_git_blob_sha1": "7fb2df512056439c527392204c08f852dc2db0d0",
+      "local_sha256": "de002e814836a3111316dfa7c90d463161736f0719baffd7ee5dd7a8096046d2",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/global.d.ts",
+      "upstream_git_blob_sha1": "0406e4b03a87d9cac4dc0b7449ab6584dbcdbc60",
+      "local_sha256": "cefacf1be6199a46d76e3d4701b287040391a6319579f93ef4ddd271827e5f32",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/lib/host-contracts.ts",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "aecdc51edbf4514fa469e8402054e30affee07dd7f9571482a521cfe5b840fac",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/lib/preview-partition.ts",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "147f5bb38fbab034947ab361d4a6aaa21f9ac6545e8b57d58dc906ee72088e62",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/store/presence-statement.test.ts",
+      "upstream_git_blob_sha1": "8a8b747db8d273a288435a11e62bc5222fbe3417",
+      "local_sha256": "fdf3717549f57a6860acec02753a3879c1900adfd0da49356a8551005e87c5ec",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/store/presence.test.ts",
+      "upstream_git_blob_sha1": "f26b8a5c5d61714eb8860de51e28cab8d33c1479",
+      "local_sha256": "faa3f4ebe70df6a97cef2b114398e635e52034511c69394ee9dc6a2bdc7759b4",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/store/presence.ts",
+      "upstream_git_blob_sha1": "042f07979919c367466189185eb5c7d74c580e63",
+      "local_sha256": "017ba590079708fb5c3d145ac9af87495e1e1f5ab3a711bbba02af7e225a02ba",
+      "mode": "100644",
+      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "apps/desktop/src/styles.css",
+      "upstream_git_blob_sha1": "ae652d50950e395f832d35f3736ae852187c4c99",
+      "local_sha256": "d1b16d25f8f4d334c3986e0b62faaf28e63903fd2b6890f951fed74029798f73",
+      "mode": "100644",
+      "reason": "Corrige una atribución Apache-2.0 incorrecta: la metadata de los WOFF2 referenciados declara SIL OFL 1.1; la procedencia exacta del binario aún no se emparejó con un release oficial."
     },
     {
       "path": "cli.py",
@@ -80,11 +444,46 @@
       "reason": "Evita la ejecución de scripts de cron en el perfil locked-v1."
     },
     {
+      "path": "gateway/authz_mixin.py",
+      "upstream_git_blob_sha1": "e692ef1f9e04a3833a6b1df556c336b39ff1a797",
+      "local_sha256": "885e82cb0c33664734484e3374bc0e98e8967e113805a63319382195ab062db4",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
       "path": "gateway/cron_fire.py",
       "upstream_git_blob_sha1": "802d01d0ab8915bf9272711211cbf527fb625524",
       "local_sha256": "34510b7d35d6f8a680ee31aff696eab58e1f6c0d0409986a04b633b7d0852359",
       "mode": "100644",
       "reason": "Deniega la entrada cron-fire en locked-v1."
+    },
+    {
+      "path": "gateway/outbound/targets.py",
+      "upstream_git_blob_sha1": "5f6209bbbbce4811414b26b36a07fd121952d330",
+      "local_sha256": "62ed75089b0d02c53d2fdcf7cdfc0eb899ac0bf157aca03f56241033a828da49",
+      "mode": "100644",
+      "reason": "Remove Photon from the explicit phone-target platform allowlist after pruning the Photon adapter."
+    },
+    {
+      "path": "gateway/pairing.py",
+      "upstream_git_blob_sha1": "1348f0b46650d5bdbe67a3273e80762578851b45",
+      "local_sha256": "ca352d6d10499e7118a2e0cc2b6c34d24d411cf8690bd4620c13789bb40a01d0",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "gateway/platform_activation.py",
+      "upstream_git_blob_sha1": "46f5f8c65d5465e99ce965c7ebaeea8ea0646ab7",
+      "local_sha256": "e43782f2263a1dad38ff45f0a05e7a61547a1f361726bd132ddb6d58aeb74959",
+      "mode": "100644",
+      "reason": "Remove an obsolete Photon credential-pool example from platform activation documentation."
+    },
+    {
+      "path": "gateway/platforms/ADDING_A_PLATFORM.md",
+      "upstream_git_blob_sha1": "a60d89d2d4766fad5e9e6d20c06daf824707d708",
+      "local_sha256": "79ca18d01be657da534fd26c75042a0b804d6b010584b7cd64b0f058f8ae74d2",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "gateway/platforms/api_server.py",
@@ -101,11 +500,60 @@
       "reason": "Deniega mutaciones HTTP de jobs cron en locked-v1."
     },
     {
+      "path": "gateway/platforms/base.py",
+      "upstream_git_blob_sha1": "eed68bb253917285dfd6f625b156dfe262ea4404",
+      "local_sha256": "cc6e8b56a84e6c91e7aa99b3554be05f3ed5441c60bdc6d3f0121ea7babf2b28",
+      "mode": "100644",
+      "reason": "Remove obsolete Photon-specific behavior from the plain-text fallback documentation."
+    },
+    {
+      "path": "gateway/platforms/helpers.py",
+      "upstream_git_blob_sha1": "9d820c85a184fa44babfa10215ce7dbe64ec7aea",
+      "local_sha256": "6e56526a1ec0034a355089c6d081ff7c740e8e7d677c7ec9e497b142e00daa4d",
+      "mode": "100644",
+      "reason": "Update wake-word helper documentation after pruning the Photon messaging adapter."
+    },
+    {
+      "path": "gateway/platforms/send_targets.py",
+      "upstream_git_blob_sha1": "2c101eb3c398e27a3daa5dd32642f0ac6280811c",
+      "local_sha256": "f4be9bedf007868d6a333f0993c9ade28b101a48c5a9c383b229b3b2b4670f2d",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "gateway/platforms/whatsapp_common.py",
+      "upstream_git_blob_sha1": "41fd18313599fff7566fa007e4c748395a499a4b",
+      "local_sha256": "56d00fe4f3bee9edf3814752d692032f0e353f5f30954121dff074b24c52d0be",
+      "mode": "100644",
+      "reason": "Retain shared Hermes identity/adapter compatibility code and synthetic regression fixtures; ZAUR does not enable or plan WhatsApp. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "gateway/profile_routing.py",
+      "upstream_git_blob_sha1": "e59e06e22d32c7cc1b05ce659527671636814d0b",
+      "local_sha256": "c67c2902fc40e6b0a50dbb8a9bf03910059f89d81bd87b28f357462b8fd4f31a",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
       "path": "gateway/run.py",
       "upstream_git_blob_sha1": "b6d9d5ea8a13edc494a35fc845028c34eb05ce32",
       "local_sha256": "4995de47fa6deedaf006fe44663a21d1912d957b16f196218f8681dbc96a60d9",
       "mode": "100644",
       "reason": "Evita el descubrimiento y arranque MCP durante el inicio locked-v1."
+    },
+    {
+      "path": "gateway/run_adapters.py",
+      "upstream_git_blob_sha1": "ac7d83202c2966786e59b6ea7daabc739e41f1f0",
+      "local_sha256": "d28e5d2919046a35b82e50e16cfc6989139eae28bd967e0cba650a5421204905",
+      "mode": "100644",
+      "reason": "Remove Photon-only sidecar listener claims and project-secret credential fingerprinting."
+    },
+    {
+      "path": "gateway/run_adapters_recovery.py",
+      "upstream_git_blob_sha1": "ff0b3e1a2ec4af68bef7d9749a1a554c6fdbf41a",
+      "local_sha256": "735e25f202dab5268f57e397ea0a4d3e4376bc40bff9120ba514bd5d128738c8",
+      "mode": "100644",
+      "reason": "Remove listener resource-claim handling that served only the pruned Photon sidecar."
     },
     {
       "path": "gateway/run_api.py",
@@ -124,9 +572,9 @@
     {
       "path": "gateway/run_busy.py",
       "upstream_git_blob_sha1": "69abf54c341c672a8b0e1132794ae36d007b02e6",
-      "local_sha256": "a3459ed8c1db40241a317d3d4a755aa179dcfe60a455e9e072757a37ea100036",
+      "local_sha256": "f23cb2c91f161aa183fdd54d26006019ca2bc83899cfb1e6fe4070f7d244e98c",
       "mode": "100644",
-      "reason": "Aplica las restricciones de ZAUR a las acciones del gateway ocupado."
+      "reason": "ZAUR changes: enforce the locked slash-command gate server-side and retain normalization for legacy WhatsApp Cloud identities in shared Hermes session behavior; ZAUR does not enable that channel."
     },
     {
       "path": "gateway/run_inbound.py",
@@ -134,6 +582,27 @@
       "local_sha256": "3671f50554ac69e5d9687b01f82c9d535291ccd8d8b42cd35f5ee3c78b6f0157",
       "mode": "100644",
       "reason": "Aplica las restricciones de ZAUR al procesamiento entrante del gateway."
+    },
+    {
+      "path": "gateway/run_turn_followup_ack.py",
+      "upstream_git_blob_sha1": "a49fff1e3a8eaeb02518be70d4743008e80b998d",
+      "local_sha256": "6fcdba04bedf9d34908dfe3c11d1b0373c22632ed495419f125482e7f8a076c1",
+      "mode": "100644",
+      "reason": "Remove Photon from an upstream adapter-example comment after pruning its adapter."
+    },
+    {
+      "path": "gateway/run_turn_runner_approval_text.py",
+      "upstream_git_blob_sha1": "c0fc492bbf6829c677cced47b3aa694ca12dc4e2",
+      "local_sha256": "71bea3055cbf6e90d71dc8a4dfb81e924baa9dc73eb3793f6e4d916c49a73d68",
+      "mode": "100644",
+      "reason": "Remove Photon from an upstream text-prompt example after pruning its adapter."
+    },
+    {
+      "path": "gateway/session.py",
+      "upstream_git_blob_sha1": "56e5b42b03983a810811c9c183832c83c42ce7e1",
+      "local_sha256": "a9e0122d87d917e7f666bb4837676b8ffa944353e5abf96e7acb4262a14c1cfe",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "gateway/session_commands.py",
@@ -145,23 +614,37 @@
     {
       "path": "gateway/session_controls.py",
       "upstream_git_blob_sha1": "a0bce1dd5ad0fac813c254dc180e7210a34fb08d",
-      "local_sha256": "c8f8c5b6453d31b2e9108f68da67ac90b17fba92841c7ea723b8e6e2968852b0",
+      "local_sha256": "cb5e0e193385f6a81ef09dbee854e9b3fe058db4b44415594997f5bedc06f41c",
       "mode": "100644",
-      "reason": "Aplica allowlists RPC y valida solicitudes JSON-RPC antes del despacho."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "gateway/session_envelope.py",
+      "upstream_git_blob_sha1": "dc2b26ddab1c5c6d2423d0a13910ae9baac9a739",
+      "local_sha256": "ac0204c4b079e2390a56db380c72484d122fd96f367075227274e670786a31da",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "gateway/session_identity.py",
+      "upstream_git_blob_sha1": "739dedbac62cba2a7b1f67adced25e13e2f134bf",
+      "local_sha256": "ae6f5ce37e0f058e644b971c469495ba057ce338e92ca0734c74c683485a356d",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "gateway/session_local.py",
       "upstream_git_blob_sha1": "f1dc2a61b96d296cbddae9e196a52166ad1a306c",
-      "local_sha256": "194fec6b7a7303b79cb6238e9ad823a899587db4990de3bdcb513d84b0579b7e",
+      "local_sha256": "d854b9779a4e63277408ec7fce38fb518070ce756d30e65309a5e74c931a1773",
       "mode": "100644",
-      "reason": "Restringe operaciones de sesión locales al perfil ZAUR."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "gateway/session_policy.py",
       "upstream_git_blob_sha1": "88244069cafd7e5410ca1de59b33a232233c70c8",
-      "local_sha256": "f0f3dc9ad865279de21e3c16fcb6b5249f264f50ee9cef2f68b038bfd06b3d9e",
+      "local_sha256": "49e82d62ca67d068a77dc765d51fc422a6f9020c56747fd6d9d7aeafefc41077",
       "mode": "100644",
-      "reason": "Centraliza la política de autorización de sesiones de ZAUR."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
     },
     {
       "path": "gateway/session_shell.py",
@@ -171,11 +654,88 @@
       "reason": "Bloquea la ejecución de shell desde sesiones en locked-v1."
     },
     {
+      "path": "gateway/slash_access.py",
+      "upstream_git_blob_sha1": "76ead99865832cba61320d8f0bcbfdff5ad8e258",
+      "local_sha256": "c2c8d0a143cf7806ffc9cefde7653766c7e0b2225cda048d736ee1dc50057ba3",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "gateway/slash_commands.py",
+      "upstream_git_blob_sha1": "488df6fe32a5cf29c565276334b0c5292e2cea25",
+      "local_sha256": "aaab1257c77539cd0be89075db97e20e6e99262ef1cdce8e46e42be137a6489f",
+      "mode": "100644",
+      "reason": "Mirror only explicitly approved local memory adds into ZAUR SQLite; preserve native Hermes approval as the authorization point."
+    },
+    {
+      "path": "gateway/whatsapp_identity.py",
+      "upstream_git_blob_sha1": "91855be2327fc20d31270e6ef3b3c3efee9c15cd",
+      "local_sha256": "7623a4d8949edf9aee75121493611a6c3a8524a472d8a401529bdfd7b238f893",
+      "mode": "100644",
+      "reason": "Retain shared Hermes identity/adapter compatibility code and synthetic regression fixtures; ZAUR does not enable or plan WhatsApp. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_agent/compat/required_names.py",
+      "upstream_git_blob_sha1": "5403d36196dec3cffefe0a63874be9737daea9b2",
+      "local_sha256": "bbaf09b1694f3d13fef544a598c85344d93a47da913b3137c72aacb51d3df81f",
+      "mode": "100644",
+      "reason": "Stop requiring Photon platform shim files that were intentionally pruned."
+    },
+    {
+      "path": "hermes_cli/backup.py",
+      "upstream_git_blob_sha1": "8c60aa3b995b6cb0d0aac03b2ff091d4b070e53c",
+      "local_sha256": "fefe03bb32c066fef54eef28c99ef71094cbffe47f4cdff889b60ef066531214",
+      "mode": "100644",
+      "reason": "Clarify that the retained Photon token backup exclusion only protects legacy profiles."
+    },
+    {
+      "path": "hermes_cli/cli_commands_mixin.py",
+      "upstream_git_blob_sha1": "031b3788b267d271acda39fc868c7083331ffeac",
+      "local_sha256": "7dd926ae0424020a5065cecd8cb8284071d18a9bc0fbf9ce080a40b77c2b7803",
+      "mode": "100644",
+      "reason": "Require the reviewed pending-record digest before the sqlite-approved local CLI can mirror a native memory approval."
+    },
+    {
+      "path": "hermes_cli/cli_info_lines.py",
+      "upstream_git_blob_sha1": "71a5b786deff93ffc279301ca3efd574a7121798",
+      "local_sha256": "79dd6647a381ba7b00c9387b6b45cbec356067944dfb79975b6cdc1115bcf40c",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
       "path": "hermes_cli/cli_info_mixin.py",
       "upstream_git_blob_sha1": "0d93ff72fad02f2d0d6265c3b3d7c8b2bd8c9674",
       "local_sha256": "c17498b8b7bb826e926edf890dca31fc18fc2cfb486e3d6a0991c6f6bd22351b",
       "mode": "100644",
       "reason": "Oculta o restringe información de CLI según el perfil ZAUR."
+    },
+    {
+      "path": "hermes_cli/config.py",
+      "upstream_git_blob_sha1": "fea07af313e50019519726aa4a6a752baa15ffec",
+      "local_sha256": "1db8a3ad3c54255c7649297034c77cb234b774a33c37504308d3aa8ed7d95acb",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_cli/console_engine.py",
+      "upstream_git_blob_sha1": "d660496c818e147d0def4193ae144de2765a1df0",
+      "local_sha256": "4b7eaad9cacffc9c9e088df73ac76564ba3f8ac999d478d414c0c76dda225c0c",
+      "mode": "100644",
+      "reason": "Remove the retired WhatsApp command from console command classification."
+    },
+    {
+      "path": "hermes_cli/doctor_tools.py",
+      "upstream_git_blob_sha1": "93362e36c1005cbb2b1303e64bc72a0a166a2674",
+      "local_sha256": "75058178b87e7de051173953ab5998d7f4af162f7f3b69c93613d253a2ef790c",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_cli/dump.py",
+      "upstream_git_blob_sha1": "5937becf2d13ff1a02323b43e14f2f526a1dba60",
+      "local_sha256": "f600aca33f11412a5295723803c8f982218ad13ff59175589209f652bb183a88",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "hermes_cli/gateway_chat.py",
@@ -185,11 +745,18 @@
       "reason": "Restringe el chat de gateway y su tratamiento de datos al perfil ZAUR."
     },
     {
+      "path": "hermes_cli/home_data_layout.py",
+      "upstream_git_blob_sha1": "25a8415347aebd2d96c22894bf57717b39bb266b",
+      "local_sha256": "e571c7699c5c760fa3d39e9b5d40666ffa296818429bc1457dc3df5d5165ba0d",
+      "mode": "100644",
+      "reason": "Retain the legacy Photon secret path for backup privacy while clarifying its legacy-only status."
+    },
+    {
       "path": "hermes_cli/main.py",
       "upstream_git_blob_sha1": "d3b2ed66f249c5dc31d97148cd71b66753b81354",
-      "local_sha256": "46510500f2270240b18525d1618cd0843e86ae5d44658fa1bd91e92e5a0daf24",
+      "local_sha256": "4684b21adb348285c81c0b503028723005984480c57b771fb199dd8fda1b3c8e",
       "mode": "100644",
-      "reason": "Integra el perfil locked-v1 en el arranque y despacho de la CLI."
+      "reason": "Remove unsupported WhatsApp setup command from the ZAUR CLI while retaining generic CLI and Telegram functionality; current snapshot verification pending."
     },
     {
       "path": "hermes_cli/main_desktop.py",
@@ -197,6 +764,13 @@
       "local_sha256": "138fea510e0e5c2fce70226f4b9ac7475e03ae041d110074cd5b5df00de3a1d1",
       "mode": "100644",
       "reason": "Evita habilitar capacidades de Desktop fuera del perfil admitido por ZAUR."
+    },
+    {
+      "path": "hermes_cli/main_platform_setup.py",
+      "upstream_git_blob_sha1": "fa1dbbe3392efae2f4d2c9a63c3d0378f3edca4e",
+      "local_sha256": "d3e9bc28082d69bab0b0c18a5cd8dd2534cdadd92df9480e1de7bbdd59e62fa5",
+      "mode": "100644",
+      "reason": "Keep only retained setup helpers after removing both WhatsApp setup flows; Slack setup remains."
     },
     {
       "path": "hermes_cli/observability/relay_shared_metrics.py",
@@ -236,9 +810,9 @@
     {
       "path": "hermes_cli/plugins_discovery.py",
       "upstream_git_blob_sha1": "80980481758a314916f5b09dc16c7513abcab558",
-      "local_sha256": "3174c8c6887f350af3572f817feb5800463ddcb23d2b38718c5faf8199f16187",
+      "local_sha256": "b8811ff970958a42787cd14a33fa4b912a472ffd0653d93f62a3889fd91ed80a",
       "mode": "100644",
-      "reason": "Restringe el descubrimiento de plugins bajo la política ZAUR."
+      "reason": "Restringe el descubrimiento de plugins bajo la política ZAUR.; Remove the Photon-specific manifest alias example after pruning the plugin."
     },
     {
       "path": "hermes_cli/plugins_loader.py",
@@ -248,11 +822,74 @@
       "reason": "Aplica la allowlist de identidad antes de cargar plugins."
     },
     {
+      "path": "hermes_cli/profiles.py",
+      "upstream_git_blob_sha1": "424348918d1173495706bde1fb32cf5482f1afdd",
+      "local_sha256": "f947a79cab2bcc80261ec3b970630a7469c84e588acbe91d7bb9b506c200cce8",
+      "mode": "100644",
+      "reason": "Clarify that the Photon secret path is retained only for legacy-profile protection."
+    },
+    {
       "path": "hermes_cli/setup.py",
       "upstream_git_blob_sha1": "07d5fcb882fd24834235d5faba84a4a8a3dc8bff",
       "local_sha256": "fa7f21ede629705345c54538ea67e50368b8d3318c0893ce223895fe584e9582",
       "mode": "100644",
       "reason": "Evita que el setup active capacidades externas no autorizadas por ZAUR."
+    },
+    {
+      "path": "hermes_cli/subcommands/gateway.py",
+      "upstream_git_blob_sha1": "b58aced7bfd41072dbf3f4e9c39c638d5816610c",
+      "local_sha256": "455860962f75407b49601e8c401c62d07c8d3eb137b05eba6cc26ad06dda3a07",
+      "mode": "100644",
+      "reason": "Generalize historical lifecycle flag documentation after pruning Photon."
+    },
+    {
+      "path": "hermes_cli/tools_config.py",
+      "upstream_git_blob_sha1": "576f5e6b8296f09fb446100a4f7133cf0e2d9afc",
+      "local_sha256": "7d3d4632b824f36f1749d391276cfbadfa015f0c0520b0deb7f21e0137f044d8",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_cli/update_cmd_git.py",
+      "upstream_git_blob_sha1": "efe2c42724efc9fd0968ad4b9d896f9a15e1f733",
+      "local_sha256": "984af9a28c13d8846538ca8f7a1bac00368f990ec7483a0587c73e91927efb50",
+      "mode": "100644",
+      "reason": "Remove the pruned Photon sidecar from npm lockfile-churn documentation."
+    },
+    {
+      "path": "hermes_cli/update_cmd_zip.py",
+      "upstream_git_blob_sha1": "461e8ca26fee3f6082cc21d9ff18de06a156323b",
+      "local_sha256": "c4330aa14e61408da5fc97f964e1de1c63c224633152588882b113fccba348c1",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_cli/web_models.py",
+      "upstream_git_blob_sha1": "ed751b3c0020f34d97610852ee527b5271e5ff46",
+      "local_sha256": "b2f5ba00c0645c454567768a6d268660f85175820e0a8f5ed0b6ce608454cd52",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_cli/web_routers/files.py",
+      "upstream_git_blob_sha1": "c386278e9d7c6e86fde3f0b0b9b69a50c4cf3e8a",
+      "local_sha256": "8fe0f834343c1eba0499e19f0ec4c162a461711f0317e58c288091583b4d03ad",
+      "mode": "100644",
+      "reason": "Clarify that the Photon secret path is retained only for legacy-profile protection."
+    },
+    {
+      "path": "hermes_cli/web_routers/messaging.py",
+      "upstream_git_blob_sha1": "5234c3765830bd336eca023f4a9bb8ae8b130651",
+      "local_sha256": "1d44d0a53a8b937db62d8052afe2a2f8faf82f8476adcc4539bab4ced044f28a",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "hermes_cli/web_server_messaging.py",
+      "upstream_git_blob_sha1": "fabc6f9a99f8e16bfc72fba681b2dd4f6d94bcdc",
+      "local_sha256": "984e8cd7cf341ff88f37b70556cf2ac7b7ea102260f2d31aa33209efebd7a388",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "hermes_cli/webapp_launcher.py",
@@ -262,11 +899,88 @@
       "reason": "Impide iniciar la Webapp upstream desde el perfil ZAUR."
     },
     {
+      "path": "hermes_cli/write_approval_commands.py",
+      "upstream_git_blob_sha1": "48c6c912fe51bfbc690ef5ea5e68f7eb5e60da07",
+      "local_sha256": "843fe46baa6309f6039dd3483a2c2d017b0f4a38057b8e24b52dbd2177e82b9b",
+      "mode": "100644",
+      "reason": "Add ZAUR SQLite approved-add mirroring and require SHA-256 binding to the operator-reviewed pending record before applying it."
+    },
+    {
       "path": "hermes_cli/zaur_policy.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "a6b851e639a3e9394f330475e040b2d5c5ee5885a7c81ae5626fafca3cb312b8",
+      "local_sha256": "06427820bb5735897599e96371d4f8c193805216169afaa61a853a3e35d1b47d",
       "mode": "100644",
-      "reason": "Implementa las políticas locked-v1 y las allowlists de capacidades específicas de ZAUR."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "justfile",
+      "upstream_git_blob_sha1": "7d8841f14f97507f500f95cf31f33389c0fd6684",
+      "local_sha256": "47b031b0e69862c29047538567abda29b0c909e95d790b7454fee85cb9499a0a",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "nix/checks.nix",
+      "upstream_git_blob_sha1": "8a70535076d002a6dfe433fc7bad270790bd2c6c",
+      "local_sha256": "5461e2941fc287275bfb976f0dff81bf2207ca6ad12c2e375122ecb9697a4135",
+      "mode": "100644",
+      "reason": "Remove Nix Desktop/Electron package and checks; retain service and Webapp checks needed by ZAUR."
+    },
+    {
+      "path": "nix/hermes-agent.nix",
+      "upstream_git_blob_sha1": "de404f8d48ca8ac68beaa08cc40a3c7301f8792a",
+      "local_sha256": "3f086cbf0c9e80ad265706e1454b2d2065f72e2c2b782a8f43203ad212810136",
+      "mode": "100644",
+      "reason": "Remove Nix Desktop/Electron runtime output and unused dependencies while retaining the upstream service package."
+    },
+    {
+      "path": "nix/homeManagerModules.nix",
+      "upstream_git_blob_sha1": "6c99008666246bb009fd3ad6a1a250086a501fdb",
+      "local_sha256": "b21a5c1e7ae223651cfe045bb8d3cada9ee908fa676557007e27d14c69105bef",
+      "mode": "100644",
+      "reason": "Remove the optional Desktop/Electron module; preserve ZAUR-compatible service modules."
+    },
+    {
+      "path": "nix/lib.nix",
+      "upstream_git_blob_sha1": "94e26dd1e12eae074de05f40e9f81126f2e36a5b",
+      "local_sha256": "024fae53ac82f908cd0fac3f82fb8c4e14b10c3b3b8020508a334f3e95fe4e95",
+      "mode": "100644",
+      "reason": "Remove Desktop-only Nix package wiring and dependencies."
+    },
+    {
+      "path": "nix/moduleCommon.nix",
+      "upstream_git_blob_sha1": "c28fcc0f81459ba33974715c0f509cc187a16c85",
+      "local_sha256": "1bd80e206224d8fc61b2626c5699507ecffd48737c5b8628d6dd2d974ba14b82",
+      "mode": "100644",
+      "reason": "Remove unused Desktop/Electron module options and preserve service configuration."
+    },
+    {
+      "path": "nix/packages.nix",
+      "upstream_git_blob_sha1": "dca871fb8e5bfe4fd4dbb600103d168e7d91b7ca",
+      "local_sha256": "f352775e69eeb82f71c53ea6b58274196e10a57901b2a01e263e47e95c90c6db",
+      "mode": "100644",
+      "reason": "Drop the Desktop/Electron package from exported Nix outputs."
+    },
+    {
+      "path": "nix/sandbox.nix",
+      "upstream_git_blob_sha1": "78cef143e386778db285124f879ec3e9a044c5cc",
+      "local_sha256": "27b64423b20b3c18cd3e43787aae760273404d194c07e2cd93083d2e4b9e662e",
+      "mode": "100644",
+      "reason": "Remove Desktop/Electron sandbox dependencies no longer used by the retained runtime outputs."
+    },
+    {
+      "path": "optional-skills/finance/dcf-model/requirements.txt",
+      "upstream_git_blob_sha1": "0040dc4ada7b9ed59c3f588a75828417bce68332",
+      "local_sha256": "602bb70fda57a14d6b1842d3d251d8ccc37ebeddc25218dc6eb968ce8f8ed88a",
+      "mode": "100644",
+      "reason": "Fija versiones corregidas para dos avisos OSV en la habilidad DCF opcional; comprobación OSV posterior: cero hallazgos."
+    },
+    {
+      "path": "package.json",
+      "upstream_git_blob_sha1": "124a1444291670930075940a1c279a5bb60f56d9",
+      "local_sha256": "7f46a1a469dac977c2c5bbce9c79423960d9c6affb07eb8b1a9708090448de0a",
+      "mode": "100644",
+      "reason": "ZAUR development dependency updates under review; no runtime product dependency is introduced."
     },
     {
       "path": "plugins/memory/__init__.py",
@@ -276,11 +990,200 @@
       "reason": "Restringe el plugin de memoria al perfil local y autorizado de ZAUR."
     },
     {
+      "path": "plugins/memory/zaur_sqlite/__init__.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "74c4153743791d1162e09cd5674e802b51c4c46cff07b8be330625ebe7b832c0",
+      "mode": "100644",
+      "reason": "Include the authenticated platform in the opaque memory scope and log only recall counts in explicit test profiles."
+    },
+    {
+      "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "8fc6e51771ffab335e989ceeb059e0a01c83b1b8a8cc2fe576a50f01f38afd75",
+      "mode": "100644",
+      "reason": "Add a fixed-path, explicit-profile bridge for mirroring native-approved add-only Hermes memory writes into ZAUR SQLite."
+    },
+    {
+      "path": "plugins/platforms/slack/adapter.py",
+      "upstream_git_blob_sha1": "18bcad95dda38f7f327a4feb9f2189f42bd4cc0b",
+      "local_sha256": "e664da5fbf319e9ec2b6de2c7e6c02e2ba9c089e757f6ae8877cffe589366910",
+      "mode": "100644",
+      "reason": "Remove Photon from an obsolete cross-platform adapter-convention comment."
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "upstream_git_blob_sha1": "3234caa5cfc33e3eefe061a87451aae82275aab5",
+      "local_sha256": "68c7ad7d26180013df4d5b3136b27b45e88e2e1446b9dcd0e9be6905fce71edd",
+      "mode": "100644",
+      "reason": "Generated lockfile delta for ZAUR frontend development dependency review; current advisory/quarantine remains documented."
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "upstream_git_blob_sha1": "6917b2c605f3ef16f6b2c7a616d526c0ba3215db",
+      "local_sha256": "515494e1ed135ef42a99d830c5f1715085ee8738c73a9674c8164d34739c55da",
+      "mode": "100644",
+      "reason": "Añade overrides exactos a tar 7.5.24 y cross-spawn 7.1.1 con excepciones de release-age específicas y documentadas; conserva minimumReleaseAge=20160. Tar 8.x no se fuerza porque node-gyp y node-pre-gyp usan APIs de streaming incompatibles."
+    },
+    {
       "path": "providers/__init__.py",
       "upstream_git_blob_sha1": "1d74e2d07f18dbc8821bfdc6d7b26abc1b045378",
       "local_sha256": "a7a2f1b642d1c8a47fafee9441906ff433d9a47250b4a9707bb98ee3dbbc9b75",
       "mode": "100644",
       "reason": "Restringe la selección de proveedores a los endpoints locales admitidos."
+    },
+    {
+      "path": "scripts/boundary_lint_baseline.json",
+      "upstream_git_blob_sha1": "9c6832a0c1d17fe61565fedbe46d81e37a5db1b7",
+      "local_sha256": "f662ca07a1c6747edcc68eeec8d3f7dc025d5ea5e9e5c07bc13fc315ad65533f",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "scripts/bundles/payload.py",
+      "upstream_git_blob_sha1": "f26e89687edec68af4ace03d386ddd6f3df6412d",
+      "local_sha256": "183c5e9a7f5b4a2f3f70248c91fe0d4ce6b98c6447a4bb31492c04e5c345f02d",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "scripts/ci/classify_changes.py",
+      "upstream_git_blob_sha1": "ef5cb522b831a96cc72ed3de16851f09c9afa26e",
+      "local_sha256": "892d7a55924f4f1e1349e3e092cbdcb10da22e69b149ee9010c8e453d165e9b0",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "session_rules/turns.py",
+      "upstream_git_blob_sha1": "4fed925203a0c62e6e6e091330728397f78b24c5",
+      "local_sha256": "37efa81901dc26099fc76b03586ea45ca602abb83d81f5d8d4eb2e944f68fdc2",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
+      "path": "skills/autonomous-ai-agents/hermes-agent/references/cli-reference.md",
+      "upstream_git_blob_sha1": "f336c9c69d5529412478954d4b281d6e86c690fa",
+      "local_sha256": "62820ce0d6aed02ec8eb6702f0cc1aa5fe52fd5a8365da4a05005f4bbf2edf4a",
+      "mode": "100644",
+      "reason": "Clarify that the listed channels are upstream Hermes capabilities; ZAUR deliberately removes Baileys and Photon, and its locked runtime allowlist is separate."
+    },
+    {
+      "path": "terminal_backends/local_env_policy.py",
+      "upstream_git_blob_sha1": "5a81ba30d2723d1f353265761e05363341086fdc",
+      "local_sha256": "d023a55153bcb9f66369d15805af3ec955f400b07f1f1f17b64d5e48c4dee522",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/electron-runtime.test.mjs",
+      "upstream_git_blob_sha1": "9f729c158b28c93ea801039366bfae784bde7f6c",
+      "local_sha256": "2648cac30b0e9617a6b1c8914e08431efe03163dce3e18eb2344a70b8ad48a04",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/package.json",
+      "upstream_git_blob_sha1": "846eedcb7accd600f0a640ac7ba33db79609480a",
+      "local_sha256": "a27c804d7c4b4d04ee185925526ad4ef3d42237d2ab58d282c46645227d9d855",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/product-builders.test.mjs",
+      "upstream_git_blob_sha1": "0b9ad431c778018cadc5ac9f3993acb367b4f15e",
+      "local_sha256": "35942aeecb937abd2e0db4881a9de1aa8fe7a37d3d5e7d7d5d97a1098fc08b78",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/scripts/desktop-smoke-launch-failure.test.ts",
+      "upstream_git_blob_sha1": "a20ded98ac232457da821ec77faa0695c351a7fb",
+      "local_sha256": "9815a1a9d3e87d0072b93d1195770cbe4283a2b7251e5f3507450b562098d376",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/setup-pm-cache.test.mjs",
+      "upstream_git_blob_sha1": "525039c55095ecf6fea9b022420a34695c7c894a",
+      "local_sha256": "ea860b249545c7f8ea39dd14f9c42629d6180482b4bb1893afd10ef8cefd0c2b",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/setup-pm-post.test.mjs",
+      "upstream_git_blob_sha1": "255c570f69f82fcb658cbff7b4b6b6fc874d2fff",
+      "local_sha256": "bc621141f1f62ba7ed0a2f4de93a139b7fb6289e15c6d8cbf9b4c513578d7219",
+      "mode": "100644",
+      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/agent/test_compaction_prompt_rebuild.py",
+      "upstream_git_blob_sha1": "c6f4545d5ef78aa92194330be6e0a66cdc8f060a",
+      "local_sha256": "6f90a839e3c37f58aa23dd7134b17a686a381a5d714122dbe69a980a349228da",
+      "mode": "100644",
+      "reason": "Regresión para rutas symlink equivalentes y expectativas portables de rutas canónicas en snapshots de workspace."
+    },
+    {
+      "path": "tests/agent/test_memory_context_dedupe.py",
+      "upstream_git_blob_sha1": "e642c0392451ffe85e417d7c53d45d64d879c40d",
+      "local_sha256": "9bf3878d1298becf0a5c3260a2a2e4547ee8460399b50ab126b6583e128e9c1c",
+      "mode": "100644",
+      "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
+      "path": "tests/agent/test_ollama_num_ctx.py",
+      "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
+      "local_sha256": "332b65a3fa1e2b424beb1d165829a6d6460eaae07afdf00a18622b5a53b9f806",
+      "mode": "100644",
+      "reason": "Test the locked local inference context floor, bounded output budget, and no-compression profile behavior."
+    },
+    {
+      "path": "tests/agent/test_private_credential_writers.py",
+      "upstream_git_blob_sha1": "77d5243a963a13c19ffee57a03955fdf241d8d03",
+      "local_sha256": "618c92852751f440543de89f11b6d84b2dbb438c346d16a95e5300c9ad2b8476",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/agent/test_relay_llm.py",
+      "upstream_git_blob_sha1": "a27a2d997f76ed4e230db8d8df944c1730e89494",
+      "local_sha256": "ab87861ef212bf1a3992047d74c2a2e1cc1b4f85a8aaf3ef84be97a872d18794",
+      "mode": "100644",
+      "reason": "ZAUR regression tests for locked local inference, context/output limits, and Relay enforcement."
+    },
+    {
+      "path": "tests/agent/test_truncated_tool_call_boost.py",
+      "upstream_git_blob_sha1": "9e9e51b6b2dd51009d6b3505cf26624c941900bd",
+      "local_sha256": "056f668340c0fc59a0bd6ae6a9c2d36bafd6f138083736fd3e35b4075b91a4b6",
+      "mode": "100644",
+      "reason": "ZAUR regression tests for locked local inference, context/output limits, and Relay enforcement."
+    },
+    {
+      "path": "tests/agent/test_zaur_memory_provider_init.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "251f685f5bf6a3ea5b756c1e695661c6b443cb5152873426dc7dd32f2f2576b5",
+      "mode": "100644",
+      "reason": "Test approved/read-only SQLite provider injection, trusted profile identity, and channel-scope separation."
+    },
+    {
+      "path": "tests/agent/test_zaur_memory_store.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "f6906301e663de8fe86bd6c8eb79454618cd5bf66bcc5f5691c5bb2bbb451179",
+      "mode": "100644",
+      "reason": "Adds deterministic synthetic SQLite tests for normalized duplicate records, FTS updates, scope isolation, denied writes, and authorized deletion."
+    },
+    {
+      "path": "tests/approval/test_approval.py",
+      "upstream_git_blob_sha1": "bf711e34423a950e11c9949d8dd6fd2cecce9c44",
+      "local_sha256": "7f8b09a27f32069cb452affb47e554b914f0ca0c8dbd6d526194365149603b03",
+      "mode": "100644",
+      "reason": "Regression coverage for protected system destinations and benign macOS temporary paths."
+    },
+    {
+      "path": "tests/approval/test_command_guards.py",
+      "upstream_git_blob_sha1": "f818b742a6ecd18e757bca0d34538bb29b6dbf03",
+      "local_sha256": "00b21349f52b78ceb2b7984168c17b389e97e3cd04c77416df2d57ae7c9642c4",
+      "mode": "100644",
+      "reason": "Keep hard self-delete protection intact while the approval fixture targets a synthetic path outside the temporary runner environment."
     },
     {
       "path": "tests/approval/test_zaur_locked_approval.py",
@@ -290,6 +1193,83 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/ci/test_classify_changes.py",
+      "upstream_git_blob_sha1": "998299e020fe58493a892885652957f26d92f19d",
+      "local_sha256": "08886b079e84b3fdab270f4c8eea29613052f09875fbf719762511f590ca2265",
+      "mode": "100644",
+      "reason": "Remove CI change classifiers for the deleted WhatsApp bridge and keep ZAUR policy focused on centralized root .github workflows."
+    },
+    {
+      "path": "tests/docker/test_tui_prebuilt_bundle.py",
+      "upstream_git_blob_sha1": "12fcf336f018b74164bc9d322b98ba5545bd16b6",
+      "local_sha256": "d3e81240ea179a325f6c7f8fe74922bc5715e8e6b541685771f4fbc9d6c15a29",
+      "mode": "100644",
+      "reason": "Assert optional Photon and unofficial WhatsApp integrations are absent from the default runtime image."
+    },
+    {
+      "path": "tests/gateway/fixtures/bot_authority_peer.py",
+      "upstream_git_blob_sha1": "974fdc6ba0dca713a2c56d5d8143a7ec33db020d",
+      "local_sha256": "37c6fb6c3c0b9387bdf3a69153ba9204f0cefbe8bcb16b9dd1138ee2a2a8006c",
+      "mode": "100644",
+      "reason": "Correct the synthetic peer JSON-RPC frame so it exercises a valid 2.0 request."
+    },
+    {
+      "path": "tests/gateway/outbound/test_send_message_target_parse.py",
+      "upstream_git_blob_sha1": "7057ac7c0361f4b6f619b9167cf0155e0bfc139d",
+      "local_sha256": "7cfe53c6a3e7d15771dc5b32a8142ed36879b8e9f31c0af31c9a916fdd5d3eff",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/outbound/test_send_message_tool.py",
+      "upstream_git_blob_sha1": "2242ce162806b269dd3d052c8eb3afb162eb5cb9",
+      "local_sha256": "d9c8deaee5458aae7c2c3cbe9c7b72ef83d3f18fd7e1b78d931919822fd83964",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/relay/test_relay_attachment_filenames.py",
+      "upstream_git_blob_sha1": "4e2f5e4a5eafb3e9c6ebecc58d76ba7e3ed8db04",
+      "local_sha256": "9a8ebb733f85dd1836048c7c254bdd0d6de74f1f7ddbdb8e113aba859e521399",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/synthetic_whatsapp_adapter.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "59905ccf5410ba0cf79dc0d2f067a2b872858b4826e109ab3dbf32ecc811cabe",
+      "mode": "100644",
+      "reason": "Preserve generic gateway/profile-scope regression coverage with the test-only synthetic WhatsApp transport after removing Baileys; no production alias or network transport is introduced."
+    },
+    {
+      "path": "tests/gateway/test_access_policy_mixin.py",
+      "upstream_git_blob_sha1": "d016995cf689a90a5554a26b20c314a2fccfc142",
+      "local_sha256": "e6179c544e96271aa240c01741fdf66fa114a485dbac9c94ba5509c55ca736e0",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_adapter_connect_classification.py",
+      "upstream_git_blob_sha1": "12f88d727ef2614e48725510a3e873378abaec82",
+      "local_sha256": "296ab36e79a68aa61f3e27b5a37c1aa5efaf4b8398fb1ad8f46b2ba4356396f9",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_adapter_settings_scoped_precedence.py",
+      "upstream_git_blob_sha1": "5206c37ee0b2f0e9786d6f7de1bc23d59dbbd82c",
+      "local_sha256": "082b1cbe77ffda6280d5374e1615d8af9a844a232127cfa3068edeff78e6f1f6",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_adapter_startup_secret_scope.py",
+      "upstream_git_blob_sha1": "7bfc933f2d195a27f53b47dd6f49be33d398ba84",
+      "local_sha256": "5df820a3eab84fbdfab36d46bf2c9c75427e78fbe2fb3ba1ef4556174fc465ab",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
       "path": "tests/gateway/test_api_server_jobs.py",
       "upstream_git_blob_sha1": "6a632e4a8b479eeac5ca786466a758b39941c651",
       "local_sha256": "cd0606813f4211e0da2cffc7e4bfcd82e2ca130f922af3b9290c3ef8a79e3e80",
@@ -297,11 +1277,375 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/gateway/test_approval_answer_slash_gate.py",
+      "upstream_git_blob_sha1": "0777881f97d70a456d1cd4441c0d09e3633f8b54",
+      "local_sha256": "6057e966cdef81557c4670ead8d8e8c6456f655a46b3e22e083098dddf06e472",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_approval_card_request_binding.py",
+      "upstream_git_blob_sha1": "08ec42fbd39a901ba24b440329c8817efb9a7204",
+      "local_sha256": "ae8c2d33666a1f1332ebece09bdbceffda4810321dc128cc17b8bc959a714e6b",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_approval_requester_binding_adapters.py",
+      "upstream_git_blob_sha1": "137b02e6cf64f265f8afe78fb6008a586a8ba747",
+      "local_sha256": "966b1ec2f3b1434baf061df6f0e9e977e3aa32e0b091fc2cd85d79b1302fc19c",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_authority_busy_plaintext_approval.py",
+      "upstream_git_blob_sha1": "6874f4d8404ad01884bf96974a9a5e8eef77b10a",
+      "local_sha256": "3323698112c703cee2d631a65e6ac304284d1926306eb3530418f4b301b8be0e",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_authority_busy_preempt_parity.py",
+      "upstream_git_blob_sha1": "674ca5223a2165aa4b75c6444a1a522fa4fbd868",
+      "local_sha256": "5a0c9ba069825edeee69d12682352b74f4d2be6d2c0bdf6dfe6c80f94d676e7f",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_busy_voice_note_transcribed_once.py",
+      "upstream_git_blob_sha1": "956b5e05868b4c440e6a4626b616bcddd07563e6",
+      "local_sha256": "7c1046e71febb7d8632b7d78b3cf5184741fd268b029d57699671ffddec4905f",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_command_caption_document_text.py",
+      "upstream_git_blob_sha1": "37ea240165fb729a90fa55f342444cdf9a917b5e",
+      "local_sha256": "13a3db92a517193c507667756b24f7339ca999164d15b9626842448c8bb4fdce",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_config_driven_access_policy.py",
+      "upstream_git_blob_sha1": "6b99cbbf9123a25ff76546dc84f154bcb0b287ba",
+      "local_sha256": "23b775d187d180e7503aae2be0ebd8e74bd97761944952c379e8454dbc7d293d",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
       "path": "tests/gateway/test_cron_fire_webhook.py",
       "upstream_git_blob_sha1": "fc9d11321cb25dbd28894746cc86ce3e2d2bd8bd",
       "local_sha256": "6427acf34db12c86385422c6871be123507af8a263b854300ea774f138b22d64",
       "mode": "100644",
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/gateway/test_exec_approval_cutting_text_prompt.py",
+      "upstream_git_blob_sha1": "1898df67442e0c67d2554117b88befb36f4bcfa5",
+      "local_sha256": "ff998f43b85a3ebbc426eeb1e178ebb7c14fdad6dbe47fb6a27d9b73e0c1d76f",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_exec_approval_deny_only_renderers.py",
+      "upstream_git_blob_sha1": "6e9d5006563f2cb225cef9461e359127a524ed39",
+      "local_sha256": "4d365dab4db648beb7de231b60030aa087fb5e4753fc7481193080abc5345004",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_internal_event_pin_wiring.py",
+      "upstream_git_blob_sha1": "39a1e6a202e67116814b416379abc6a8d19a2348",
+      "local_sha256": "d0fd8210e2bf9e75605f3da40852d5487d3e0286cb806a2989d4b1898af670a4",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_media_cache.py",
+      "upstream_git_blob_sha1": "80c8af8eea9c6ebd6f507a4009eecc08c44b2936",
+      "local_sha256": "96d8f91c37ac259fba4fac5e4a86255c7a352cd3d0dc00a12cd74331a7929068",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_media_metadata_contract.py",
+      "upstream_git_blob_sha1": "026a782734b4e7005342b80729ed20a5799efb79",
+      "local_sha256": "0ad0f45878738fb200fb144391664e19fed2bae2676d977f507e29e204a36d25",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_multiplex_adapter_registry.py",
+      "upstream_git_blob_sha1": "1df30bd7eb2e963e614220f02e70c3982457292c",
+      "local_sha256": "e4e44e8f6dfa21fa62d9fa3cbe978817c1f78e1b6fbf623fb85e91c386639e35",
+      "mode": "100644",
+      "reason": "Remove Photon-specific adapter and sidecar assertions after retiring that integration; retain generic registry tests."
+    },
+    {
+      "path": "tests/gateway/test_multiplex_hot_serve.py",
+      "upstream_git_blob_sha1": "7d1344337a57509c070088782de1af45339f1415",
+      "local_sha256": "7a46800bf0665120093821b33cb0a48de1e083b518a27ce047cbc5920e1c7579",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_multiplex_secondary_connect_parallel.py",
+      "upstream_git_blob_sha1": "a575144c0831d5954d0a246c91177795d43e66e4",
+      "local_sha256": "11e8d8839325f3cf378ada074724171801a77990dda3d252d7f9b23f981c6567",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_native_admission_arrival_order.py",
+      "upstream_git_blob_sha1": "900cef285d2de8b70c7bde427501e156d35d66ec",
+      "local_sha256": "be60a953e4fcc3b5e08b9f4a530d2db715675b0d5710cf94821b0846a126671c",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_admission_edit.py",
+      "upstream_git_blob_sha1": "cc45f7141d5a2b7f2113d7f223f604a2641297ab",
+      "local_sha256": "5f3597d61e29203d2e4cd5695400bfc94d7b5c3f67e8938ce8f521b720931a98",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_admission_metadata.py",
+      "upstream_git_blob_sha1": "309ae3b913970433724a81f81cdf6cb8bbc97d1f",
+      "local_sha256": "eb402729480c89d39f96e08fd8c661c72706f324ba4c4063119684f105ab814d",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_admission_named_refusal.py",
+      "upstream_git_blob_sha1": "a38cbc151147c56955e40c8ddf0f94087e803675",
+      "local_sha256": "491b1a3dc15023ffb682887a6376d708783757d27b4f6dd07534e98f0b6ec855",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_admission_path_text.py",
+      "upstream_git_blob_sha1": "676c39f013b7daf8ba2c9a0156fdad3edf725bc7",
+      "local_sha256": "1884e6d30ec342f62617f86b341c20aa2fdfe2760be45319e821e145021899a5",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_admission_remote_media.py",
+      "upstream_git_blob_sha1": "40ef7fc99dd1b755bf0029297e6a86792690fc60",
+      "local_sha256": "314cc9cfb7225c60e788848c32fe461f56f4096b4b0325042e1e9959c70233d8",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_epoch_timestamp.py",
+      "upstream_git_blob_sha1": "9a32d635d51f761a134a0a893689eef3cf4ed2c4",
+      "local_sha256": "6ef4c1adc5eb67b961f263f4a637daae9b33e7046e27b7decbf63e38944ad376",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_execution_secret_scope_off_loop.py",
+      "upstream_git_blob_sha1": "3a216b54a9bd1677df12833ebc53403334b6c985",
+      "local_sha256": "1233b759121f1adf84eab1ea6c3bb0fb9564de72578b5e6a41248b7a24b7a6ee",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_native_media_capture_off_loop.py",
+      "upstream_git_blob_sha1": "650bd3955890bf8b1227f87761f237b8948b474c",
+      "local_sha256": "512a1230545c5067ab19986a5677c5b5e1640966689084eb36573b0a6b9a8b60",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_pairing.py",
+      "upstream_git_blob_sha1": "b6f02b871fdc50c7f6d30333b42322e71edd9e42",
+      "local_sha256": "f2483715733ebb6d93eb8cc0ab404d9eda71a50567e31805dc9049846e6a0fdb",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_pairing_allowlist_bypass.py",
+      "upstream_git_blob_sha1": "77c53926b861059e199dc12f4823ed2fbd4035eb",
+      "local_sha256": "70f7a7698db0798da32e2cf344c4a2da6c57b068eff7d8a6df13652d3fa19ed5",
+      "mode": "100644",
+      "reason": "Retain generic profile-scoped authorization regression using the inert synthetic WhatsApp-shaped transport; this is not a production channel or network adapter."
+    },
+    {
+      "path": "tests/gateway/test_plain_audio_not_voice_note.py",
+      "upstream_git_blob_sha1": "4321821b6c34ec44454e7471b2cea10cdf665aad",
+      "local_sha256": "688e2d398b7995074c7e7f0763623448baf826389d6210eea62992f4b79cf3eb",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_profile_routing.py",
+      "upstream_git_blob_sha1": "6adb47cf04ffa621a36772690b2002221f481cd3",
+      "local_sha256": "f639562bf78ee20f42fde5873becee29f29b6e0aab9cc2316557efa9d0ef9eca",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_profile_signature_during_connect.py",
+      "upstream_git_blob_sha1": "823f591577a585d57ecf08de90dbdceb7ec5ada0",
+      "local_sha256": "95a0f4a4b57282973b22020ee067106f6f569007090f15c0a45e7283ba7cd140",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_scale_to_zero.py",
+      "upstream_git_blob_sha1": "3a80775b7bbc06df287b1543fe569470636693a6",
+      "local_sha256": "b55aecd108ce0c15711a2a4fdca56b75cc09217e4c10fc3d52fcffdc83c979ea",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_send_retry_hooks.py",
+      "upstream_git_blob_sha1": "976d13c6979d78a5e62bf671e00ccca561aeed5d",
+      "local_sha256": "ba3e491423411cda6dcae4631ffb41d170547852c855c74545d5af5103690b90",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_session.py",
+      "upstream_git_blob_sha1": "7d10dc15724471cda0a45a4c14936aec7d4d7d02",
+      "local_sha256": "9781cd48d8ec5ca061f7203fbd36af080a680ad177f6688ee63204e14afba3be",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_session_client_env.py",
+      "upstream_git_blob_sha1": "7ff892c4a49e9db0788b24aaea7fc238bfa0ba81",
+      "local_sha256": "bbc0d4bcb163042acaddf16b88cd0d0e1dcc26717fed86027572d3b4a02cb4ec",
+      "mode": "100644",
+      "reason": "Make environment tests assert client/daemon isolation while allowing the managed launcher PATH prefix; stub LaunchAgent side effects."
+    },
+    {
+      "path": "tests/gateway/test_session_memory_review.py",
+      "upstream_git_blob_sha1": "0c503856a10465e2a3ebe8684e5ac1e1d8de0656",
+      "local_sha256": "9cf80fc39ac42b7b7ba38ef0bf6f1945263ae74ff256b93327d7af29eededb08",
+      "mode": "100644",
+      "reason": "Tests that approved-memory synchronization is disabled outside the explicit local operator profile and rejects non-local channels."
+    },
+    {
+      "path": "tests/gateway/test_shared_adapter_utils.py",
+      "upstream_git_blob_sha1": "a51daa7324c94d3353eb0e3ccf57916fe3f7281a",
+      "local_sha256": "2b2563b31960409cb42f21d3ef91209705c5c2fc9d49c33ca45fd3c74235bab4",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_shared_platform_boilerplate.py",
+      "upstream_git_blob_sha1": "862e0fc290433059a2e03d47dfc822ef2266e59e",
+      "local_sha256": "df30014f2ea4e5bacd7664c429a9f0103965f7650eba00abbe68f99f8bfbe291",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_slash_access_dispatch.py",
+      "upstream_git_blob_sha1": "ce1ab9d005b2e3c9d5ad93b9bf96a2bd5f2946d8",
+      "local_sha256": "365e72234b901fb1b24d0a2a4af43f4f42a06a5bc54f9e13bd17352aec53de41",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_spoken_wake_word_gate.py",
+      "upstream_git_blob_sha1": "b715561db770f855754d35a6656ee33024d9d641",
+      "local_sha256": "a5ae8911eb15b2f869fe6325eb3d1f9e4a411e21a14fbab6d4301697b7b37a9c",
+      "mode": "100644",
+      "reason": "Remove WhatsApp/Photon adapter-specific coverage that no longer corresponds to included integrations."
+    },
+    {
+      "path": "tests/gateway/test_stop_waits_for_admissions_in_flight.py",
+      "upstream_git_blob_sha1": "88d44ef8190418b882e8a2aa290a85ef71b49846",
+      "local_sha256": "c445a1928060faf0bfce4590f46929f1668ca611da7334cb13cbd803280fbce5",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_stream_consumer.py",
+      "upstream_git_blob_sha1": "81201cbeaa8c80f5d73592c7ee55d0bf25f463f6",
+      "local_sha256": "6ca7dde4b85891e404d7a3afc0a6881a2bb19c4e184bcfb2dfc1ed9d44fa91a2",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_systemd_boot_extend_timeout.py",
+      "upstream_git_blob_sha1": "bcc3f6f557ce72f785e539f2df922d3da89c6d7f",
+      "local_sha256": "b446202b42dc807d0455758d91d8e5b552d1ee0f8544e2216e9149a643916b69",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/gateway/test_text_batch_delay_defaults.py",
+      "upstream_git_blob_sha1": "3673231ba538ade8f06072d6356af793f244250f",
+      "local_sha256": "868a201e89c94653936fa5688c98c121be5a86a25d8548216e6f2ae2fdb23157",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_unauthorized_dm_behavior.py",
+      "upstream_git_blob_sha1": "cf593bff39589b254812bfe5853cf788c2a398b0",
+      "local_sha256": "4c25b99d4e794ff6afd7c819c2f21756657c68117f8af437abad0350d07c3c4b",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_update_streaming.py",
+      "upstream_git_blob_sha1": "c68b10c02a7e4ded74043f8983f650777bf6d8d9",
+      "local_sha256": "35c230c6d023efe47b807caa78a9d9a169f03dbb650276974aa5220ce63530e2",
+      "mode": "100644",
+      "reason": "Protect the update-streaming test fixture from pytest CLI arguments that could retarget the install under test; keep the filesystem effect scoped to a temporary fixture."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_formatting.py",
+      "upstream_git_blob_sha1": "58bec33ad979cfa545ebc1903ebb21d404233d37",
+      "local_sha256": "e1cd7f17b364c8810524dbf23c5e927c2adb8b9cf3b8259cfac7694b33ccc1d2",
+      "mode": "100644",
+      "reason": "Preserve generic gateway/profile-scope regression coverage with the test-only synthetic WhatsApp transport after removing Baileys; no production alias or network transport is introduced."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_group_gating.py",
+      "upstream_git_blob_sha1": "47e905cac37f1b13f12dd1d103dcc3853f7f51d1",
+      "local_sha256": "387d8f557f44553df0551ad23d65a6df5d06d5b6e516ece7cf3cc3d063d313c5",
+      "mode": "100644",
+      "reason": "Exercise the shared gateway group-policy mixin using synthetic fixtures; no WhatsApp transport is included or enabled."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_identity.py",
+      "upstream_git_blob_sha1": "978ad319b31ecfa5f3782af6405899b8e9ed7d58",
+      "local_sha256": "c8ad2fd28987e46606942a7512d26b0c032ed1f1acb1a0bb351b482884d79afa",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_multiplex_secret_scope.py",
+      "upstream_git_blob_sha1": "6215f0884ebe9d50e651f97f2e1e4b8df069f6f1",
+      "local_sha256": "0859d5ce58182293fb8961977121e8cc271e637d908972a627dcf8dae1d94da3",
+      "mode": "100644",
+      "reason": "Exercise profile-scoped gateway settings through a synthetic fixture; no WhatsApp bridge is included or enabled."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_reply_prefix.py",
+      "upstream_git_blob_sha1": "1784fbca6a41c2e5fbcc5b69941df7ca060031a6",
+      "local_sha256": "b5b2fa27c608ce957f42fbc2da8f7dc7c5342ff98c7f5efcb30024824dd25c07",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_text_batching.py",
+      "upstream_git_blob_sha1": "83208c1d487a9e51a0324587eff7f366263eaf9b",
+      "local_sha256": "b98b71cd34e86f0c0877ea887493e933a5aa96f5c461525c61611ba06b805d09",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_whatsapp_to_jid.py",
+      "upstream_git_blob_sha1": "99354ade7ca38264d8e54f71a641c7dca9884059",
+      "local_sha256": "97bab5e1d97345293305abefae9fbe1d2caf081694ee70850405ef6ae0a6f308",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "tests/gateway/test_zaur_gateway_surface.py",
@@ -329,7 +1673,42 @@
       "upstream_git_blob_sha1": null,
       "local_sha256": "f8f0a60e29c2a78aab988e597b9665c1a8c63a024f2b46572b7178dcb68ca2be",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "tests/hermes_cli/test_breakaway_denied_spawn_windows_live.py",
+      "upstream_git_blob_sha1": "f2975c04bb91a672b6950430b4a91d6d743eaa36",
+      "local_sha256": "a45c1d0557adb23b4238ea0f8fcdba7be2572349066c3924794d54cf4cfc7ea7",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/hermes_cli/test_credential_store_dirs.py",
+      "upstream_git_blob_sha1": "023c01811972bfdbe19d59cf9949d2455c17f669",
+      "local_sha256": "dbf4c6e8e9d5510d6e4be9caf2c88cc9d7689201115813437051d235d2668cea",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/hermes_cli/test_credential_store_lists.py",
+      "upstream_git_blob_sha1": "b592b2f9a69c2ba1ecdf457b2450284c782a9df1",
+      "local_sha256": "e5faaf144e2d675bfab34de2a8608891a5a48ef626bbd9fbe44883f061237afa",
+      "mode": "100644",
+      "reason": "Remove Photon sidecar credential-store claims after retiring Photon; retain generic credential-store coverage."
+    },
+    {
+      "path": "tests/hermes_cli/test_discard_lockfile_churn.py",
+      "upstream_git_blob_sha1": "169cbfd50cc5c01cfcf4032a73513a6542ee65a0",
+      "local_sha256": "a58122216031d2394f7174199d7f21a15b59a632236e7b28996967c99a1ae6c5",
+      "mode": "100644",
+      "reason": "Remove references to the deleted Photon sidecar lockfile from package-manager churn coverage."
+    },
+    {
+      "path": "tests/hermes_cli/test_doctor_audit_remedy.py",
+      "upstream_git_blob_sha1": "60cecb39be206e7bc05a85f3726f22d305c9f93b",
+      "local_sha256": "29fa21e3a46a03c84cf1bfb92d43fffbfe2c11ed4d6d48d53bf284aff3b9dfbb",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "tests/hermes_cli/test_gateway_chat.py",
@@ -339,11 +1718,32 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/hermes_cli/test_owned_agent_subprocs.py",
+      "upstream_git_blob_sha1": "26553a4527ebeb2e8559f900e6ef177c2d925512",
+      "local_sha256": "4db1fb1b3396799db8aa824261ebf0e92d73b887768c2af9d0b8a605b134e80b",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/hermes_cli/test_plugins_cmd_activation_keys.py",
+      "upstream_git_blob_sha1": "800d357e3a0952c60a1ecc8d68ea2cc851f067ad",
+      "local_sha256": "e66d1e98f4325f01b40e4a2e99497854a054a86084c369349f80b04f692cc07a",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
       "path": "tests/hermes_cli/test_relay_shared_metrics_runtime.py",
       "upstream_git_blob_sha1": "5f1f90b40e11f43eb0cbb115ab1559d44d91b0fa",
       "local_sha256": "87d442569e819e53d0de264dbcb432db7250a4075650b47a54af6a99988976c8",
       "mode": "100644",
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+    },
+    {
+      "path": "tests/hermes_cli/test_send_cmd.py",
+      "upstream_git_blob_sha1": "c48f03aaa2773eefa64a6ee91c5057cfbe6e459f",
+      "local_sha256": "09a556ff20ebbacc0e95475a508aed3f0e566c41140903489548d769ba6c2432",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
       "path": "tests/hermes_cli/test_setup_telemetry.py",
@@ -360,6 +1760,34 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/hermes_cli/test_startup_plugin_gating.py",
+      "upstream_git_blob_sha1": "99d6c6525beaa48ca27ffdc42bbe068b5e0f7297",
+      "local_sha256": "9602bd0cbe433dc1e1069e79bb61d08ece095222396694c7bea3aefaa49b2aa6",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/hermes_cli/test_update_zip_release_preserve.py",
+      "upstream_git_blob_sha1": "367e434cc7727675e5ea029f8ef1635393939ae4",
+      "local_sha256": "80d7402e14a06ea60de36be2fb72fa6bfb674e1cb8984343d04139545b59f0df",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/hermes_cli/test_web_server.py",
+      "upstream_git_blob_sha1": "fbac1c3336c3ef9e1cf99407484de592298fdc36",
+      "local_sha256": "ffb67a9698ae822c8441045733f6280502e6d8c24857de37aefee2d3a9d92e14",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/hermes_cli/test_web_server_messaging_profiles.py",
+      "upstream_git_blob_sha1": "dd4b155c57c8dedcab9e6bc020b3b6b4a9ea6927",
+      "local_sha256": "d21f1d668bb80242e1a69f5667c2480a0e46ab960adc7182ae5f53c6e6f236c4",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
       "path": "tests/hermes_cli/test_zaur_cli_launchers.py",
       "upstream_git_blob_sha1": null,
       "local_sha256": "c1ae85d38c43d2bfeb70556e5b6f5f0db46eef3f961a4c92f99650c9642eaa9b",
@@ -369,23 +1797,142 @@
     {
       "path": "tests/hermes_cli/test_zaur_plugin_policy.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "33548446d6a9e0a37f00dcf378a9a892b03cc1fc6c412d441dfe56b330d4303d",
+      "local_sha256": "e59dc1705d99d892cc4fe974674fff55711f7a8a696052424d0cf6dda1879ff7",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "Regresiones ZAUR de plugins/proveedores; ajustes Ruff de imports y factory vacía equivalentes (sin cambio de comportamiento de las pruebas)."
     },
     {
       "path": "tests/hermes_cli/test_zaur_policy.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b4f445055c828d74f16a2782eec6a09c39157ecae4d746b40accba94a69752a2",
+      "local_sha256": "6fde8256111aae58015afa4352cdbf1c4d1739eae957c9412f4229ed9b7bc7dd",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "ZAUR regression tests for locked local inference, context/output limits, and Relay enforcement."
+    },
+    {
+      "path": "tests/persistence_sqlite/admin/test_recovery_parity.py",
+      "upstream_git_blob_sha1": "0e22cac95ce6cd369a7aaea4c9fa09a49c3d8f8b",
+      "local_sha256": "06aeeae9a5e875f9e15ad4e4912e7fa48e5724915e626a2cf24a644384c600d3",
+      "mode": "100644",
+      "reason": "Normalize only generated per-output identity metadata while retaining recovery parity assertions."
+    },
+    {
+      "path": "tests/persistence_sqlite/core/test_cross_vm_fs_wal_refusal.py",
+      "upstream_git_blob_sha1": "4f6ad400d4a7a5cabac2a327bc12cff55815c224",
+      "local_sha256": "82d78acd801348d1af01ae7ba64b687b206d812ec948d8eab99dee305e89b6f2",
+      "mode": "100644",
+      "reason": "Run synthetic Linux mountinfo parser fixtures under an explicit Linux platform without changing the product platform gate."
+    },
+    {
+      "path": "tests/persistence_sqlite/core/test_guest_durability_barriers.py",
+      "upstream_git_blob_sha1": "a09323b73c451c24d544c26bda7bba2b01eaaece",
+      "local_sha256": "e1b9937ca7cbbd9556b19c1544855ba51056646d26aa38ab160ad9d6644fbc6e",
+      "mode": "100644",
+      "reason": "Assert the documented Darwin FULL synchronous floor and preserve Linux behavior."
+    },
+    {
+      "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "5fe7f651a3753c4e9efa2fa78fbf14fc31cbc4b4f540975c58be9047a8e004bb",
+      "mode": "100644",
+      "reason": "Test the platform-bound scope and deny-by-default approved-write bridge behavior."
+    },
+    {
+      "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
+      "upstream_git_blob_sha1": "9c5d66e9724128020b2affe6cf5acea3681f8b3d",
+      "local_sha256": "f41c148a3d83615272d58b6f9cfd7991c0e7b47914750fcc4c088dc6ef69f2bb",
+      "mode": "100644",
+      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/plugins/platforms/test_checkout_root_sys_path.py",
+      "upstream_git_blob_sha1": "8590a4564012a78ce7b8d9585a251bc1e52cd9e8",
+      "local_sha256": "c67ab38444440fe889f62aa650f148089bf9e33a856a66ab5bc7754da8a27c07",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/plugins/test_plugin_paths_follow_profile.py",
+      "upstream_git_blob_sha1": "d9e7f6fbd3b5310d5efc757720439a5cb64f96fe",
+      "local_sha256": "8a296f655b6c677ff1e17a72f3047f6fad77dabe566e58c13238c6c03e6be758",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/pm/test_node_resolution.py",
+      "upstream_git_blob_sha1": "9a3caf71de1edf40e937502fa359da2e7d7b22f6",
+      "local_sha256": "132fdcc9657b7514030abbd1789f9c63c39585692f53cecc92bc0dd85eaf08d9",
+      "mode": "100644",
+      "reason": "Remove package-manager tests for the deleted Photon/WhatsApp installers while preserving generic node resolution and install safety tests."
+    },
+    {
+      "path": "tests/scripts/test_bundle_payload.py",
+      "upstream_git_blob_sha1": "0371abb8914afc6e088687751d9757633683d5ac",
+      "local_sha256": "f3b4cb468228d89ae991ea4c21615d1995bd649f3e88b9c79faa5e29b6f18467",
+      "mode": "100644",
+      "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/tools/test_memory_tool.py",
+      "upstream_git_blob_sha1": "d970906c2f6b9c25ebf98356ff183861a60385e2",
+      "local_sha256": "06fc753d6696cea2d33999bbd4aa994ec6607bb11d3eb21948cc9f8cda769981",
+      "mode": "100644",
+      "reason": "Regresión ZAUR: una indisponibilidad sintética del módulo de aprobación no debe permitir persistir una escritura de memoria."
+    },
+    {
+      "path": "tests/tools/test_sudo_password_redaction.py",
+      "upstream_git_blob_sha1": "e25ee5e921c26afdc1abf218a742cc04aa1ac394",
+      "local_sha256": "250223c87d5bd84c41326b560f69b64325378421db18b5c71a2383f4360bdf41",
+      "mode": "100644",
+      "reason": "Route the test through a synthetic sudo executable and limit signal-guard bypass to a test-owned child process."
+    },
+    {
+      "path": "tests/tools/test_write_approval.py",
+      "upstream_git_blob_sha1": "86c371924fc3b6bc569ea7265bdb541b97fdbbaf",
+      "local_sha256": "398050631d7b11ee82ad6a545ca3599a28cb8046bde5a55497905f3576b84807",
+      "mode": "100644",
+      "reason": "Covers reviewed digest and memory approval behavior, bounded pending reads/listing, and symlink-safe descriptor-relative deletion."
+    },
+    {
+      "path": "tests/tools/test_zaur_test_calculator_profile.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "72925cd1d518c944c539948945c78078ea8894623a44f1ea4cc5a6ae0e60ccc6",
+      "mode": "100644",
+      "reason": "ZAUR tests for exact calculator test grants, bridge authorization, argument validation, and rejection of dynamically registered extra tools."
+    },
+    {
+      "path": "tests/tui_gateway/test_telegram_botmode_surfacing.py",
+      "upstream_git_blob_sha1": "feef9f5e6fca093ac436dee9d09a91c2ec2bdf53",
+      "local_sha256": "e22cbb1fd4a008979a95cc69e110fc65519712f0ed150c4994dcc86c09864e1e",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "tests/tui_gateway/test_tools_readback_scope.py",
+      "upstream_git_blob_sha1": "0ac47e67436ce5fbe8b9e38ac8b80937e6ac04b0",
+      "local_sha256": "e1c4e30c6bce64d55cfee9b9c14dc423bf38871cdc3ea2cb67c735d59656fb70",
+      "mode": "100644",
+      "reason": "ZAUR regression coverage for the operator-only calculator profile and fail-closed lazy toolset readback."
     },
     {
       "path": "tests/tui_gateway/test_tui_gateway_ws.py",
       "upstream_git_blob_sha1": "36f151ae9040538624b0639a98af74b9d93e6bed",
-      "local_sha256": "b7c67f42e98a8612ae6856147648da6052db2672f5c22102d9e731d1a6de77a4",
+      "local_sha256": "0e05aad6d4e36fcdab2964690ed6f12ed7123b482b727fedb9cbd86def0552cc",
       "mode": "100644",
-      "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
+      "reason": "Regresiones ZAUR JSON-RPC/WebSocket; ajustes Ruff de factories vacías y retorno redundante (sin cambio funcional)."
+    },
+    {
+      "path": "tests/tui_gateway/test_zaur_calculator_agent_profile.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "6a9192e75abe44e6b33f3d6b340c1de08b3ac4268bc9eee498c8a18d3e5ca1ad",
+      "mode": "100644",
+      "reason": "ZAUR regression coverage for post-onboarding enforcement of the operator-only calculator tool grant."
+    },
+    {
+      "path": "tools/calls.py",
+      "upstream_git_blob_sha1": "07a074875784d772c0415057605d33241a5596c8",
+      "local_sha256": "11dba7c4a11f0d67c38c91843322ca753884f66e0d2c3a1ed0df02480e5df12c",
+      "mode": "100644",
+      "reason": "Propagates the verified exact calculator tool grant through the three fixed Tool Search bridge dispatches."
     },
     {
       "path": "tools/mcp/discovery.py",
@@ -393,6 +1940,41 @@
       "local_sha256": "5d6d451bcc95466cc6004e71425446334d9ab0d0b5e75d3e777ab29050ac12ea",
       "mode": "100644",
       "reason": "Bloquea descubrimiento, registro y reconciliación MCP en locked-v1."
+    },
+    {
+      "path": "tools/memory_tool.py",
+      "upstream_git_blob_sha1": "c3756355fd74217dcd58144dd0d934bb945af263",
+      "local_sha256": "4fe0d10e61e9be163de2a05bc3e09cb26ee756c4377216ccff3e8711c3d38364",
+      "mode": "100644",
+      "reason": "Falla cerrada si el gate nativo de aprobación de memoria no se puede importar; añade una denegación y regresión de escritura sintética."
+    },
+    {
+      "path": "tools/registry.py",
+      "upstream_git_blob_sha1": "08da17c560915a1ed5a620c4988c2dd0c1427748",
+      "local_sha256": "7c8dc1ea322527a50aafd97d350de6ba64bc81878c48820fef4435db7ae45825",
+      "mode": "100644",
+      "reason": "Locks operator calculator test profile dispatch to the calculator and three fixed Tool Search bridges; denies late registered tools."
+    },
+    {
+      "path": "tools/toolsets.py",
+      "upstream_git_blob_sha1": "772bf04e96834f30c44117094e7e8e378564fb5a",
+      "local_sha256": "84a111b4588a97bdf81b920bd61d9fff87e7ed860bafdd5dfc52417dcd7b3209",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "tools/zaur_test_calculator.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "bbf5173a6b582ab24c7c263c8c453f215baea5c4350ed51b4773e8d84ee6d762",
+      "mode": "100644",
+      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+    },
+    {
+      "path": "tui_gateway/agent_factory.py",
+      "upstream_git_blob_sha1": "1e75215c3977e2deedaf9642f5bf69f8c379ca8f",
+      "local_sha256": "615da77e9084bb76e83b50732d68d957447d0dc98e97b6554dbeda23f3941e18",
+      "mode": "100644",
+      "reason": "Apply the server-stamped ZAUR calculator toolset after onboarding fold-in only when the locked operator test profile is enabled; ordinary profiles retain configured toolsets."
     },
     {
       "path": "tui_gateway/methods_complete.py",
@@ -418,9 +2000,9 @@
     {
       "path": "tui_gateway/methods_tools.py",
       "upstream_git_blob_sha1": "82b9fb2d2d0602f9eeacc0ebd0288a578c1906d4",
-      "local_sha256": "8a6ca5e1d087657ad1da0669ddac9dc18a8308b97d5bde09de77e1586bd3b16c",
+      "local_sha256": "7641cff54be4790845ce0c1c99e4804ae18c0f925c0e92f73049aa8b6b21c598",
       "mode": "100644",
-      "reason": "Restringe enumeración y ejecución de herramientas por RPC."
+      "reason": "Restricts RPC tool enumeration and execution; lazy session readback reapplies the explicit locked test calculator grant."
     },
     {
       "path": "tui_gateway/rpc_dispatch.py",
@@ -435,8 +2017,306 @@
       "local_sha256": "e701b4784f0a7f964b65532b4501fbfdf44669ebe0dfd382de1ec5b79c189e74",
       "mode": "100644",
       "reason": "Valida envelopes JSON-RPC de WebSocket antes del despacho al gateway."
+    },
+    {
+      "path": "uv.lock",
+      "upstream_git_blob_sha1": "0d75c397564bb61dcfa12b51030d8458fa9625ac",
+      "local_sha256": "100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457",
+      "mode": "100644",
+      "reason": "Actualiza únicamente filelock y semver a versiones corregidas para avisos OSV; sus locks se regeneraron con uv y el escaneo posterior confirmó que ambos avisos desaparecieron."
+    },
+    {
+      "path": "web/src/lib/api-messaging.ts",
+      "upstream_git_blob_sha1": "c3af26bc5860c8c16e3b7224ca5bbd6ba4db0ec4",
+      "local_sha256": "76a0de13a85297ca7b2c4c94f1d3a99028efdfc924d245d6e21081cdce07cb57",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "web/src/lib/api-request-scope.ts",
+      "upstream_git_blob_sha1": "e889cc35142b3b705b73c6375e2bd4539c2c0d79",
+      "local_sha256": "1454b77c7c74116ca0345f6c2333d88969285c26f818cd4a64987b0b350fd62d",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "web/src/lib/api.test.ts",
+      "upstream_git_blob_sha1": "4385403b9e45a737b9880cb2bdaa746a3d06bbae",
+      "local_sha256": "93b9f723b86ea920f0a1c70e7efb318841aa17866b19fc2b4ec69093fac618e6",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "web/src/lib/api.ts",
+      "upstream_git_blob_sha1": "5d7fd30672b17047805e85994217697f8e3dea56",
+      "local_sha256": "566bae66af0f9d66fa185f5240bb6ff868fc96f82a154166cf5245808d0a32b9",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "web/src/pages/ChannelsPage.tsx",
+      "upstream_git_blob_sha1": "433274a685965a6eb5ffa201489e861314ae04e3",
+      "local_sha256": "ba0c493f24219ad5fff847fe581bd71f94da208fdecf96173dd9fcad49019d60",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "web/src/pages/SessionsPage_sources.tsx",
+      "upstream_git_blob_sha1": "bca9578e941017d27a1faab55c804e4b1c74b5bf",
+      "local_sha256": "436793b6e8d092e6db3c23b988b8cdf75a8ac680c564227cbc5317b2fa15a2da",
+      "mode": "100644",
+      "reason": "Remove the retired WhatsApp source badge while preserving the shared session renderer."
+    },
+    {
+      "path": "website/.npmrc",
+      "upstream_git_blob_sha1": "adc852ebcc1a52d1b4333c5834bc7db8b410a956",
+      "local_sha256": "5aa1ca1fabff8587629737e3e29a9a73c48eafee038d4dcd61cf6393d4c7549e",
+      "mode": "100644",
+      "reason": "Añade excepciones temporales de release-age específicas a websocket-driver (override SockJS 0.8.3) y cross-spawn (override 7.1.1); mantiene min-release-age=14 días. Retirar al vencer los plazos del 15 dic 19:39 UTC y 12 dic 23:09 UTC."
+    },
+    {
+      "path": "website/docs/developer-guide/architecture.md",
+      "upstream_git_blob_sha1": "d258b993ad235675491c45f939c582a5203b03b8",
+      "local_sha256": "737334909aaa50f9cfe64734971135c0f44e53274f30b4fd3ab26b312ced93f7",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/docs/developer-guide/cli-internals.md",
+      "upstream_git_blob_sha1": "510507aa2bf296c9000b7d27fa0fc308c7f9d601",
+      "local_sha256": "d3b9f50af0bf311e00352cc5a40567b5420ce92740428ee5ff161c6fdee4cd20",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/docs/developer-guide/contributing.md",
+      "upstream_git_blob_sha1": "21db9dd6cce94e96180c96f8f324fe3d2a545780",
+      "local_sha256": "e62d54803f11bc1073c373e29732dfbd953297ef42590b4648df142f0b775840",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/docs/developer-guide/gateway-internals.md",
+      "upstream_git_blob_sha1": "a2dbd3569b98278ef9f9024af4d383d335ffd7dc",
+      "local_sha256": "8182f7d2e2dba66f807f1327b82bebab1bcf8b09875c7b89b151e4b4a8720ba4",
+      "mode": "100644",
+      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
+    },
+    {
+      "path": "website/docs/developer-guide/relay-connector-contract.md",
+      "upstream_git_blob_sha1": "38e7cd1a55dbf60cc089a080319fd2275293af61",
+      "local_sha256": "8e2820ebe8f87d0efee8efef3272abd255d5eb4dbf94e9612be7816a6824fae2",
+      "mode": "100644",
+      "reason": "Update dependent source or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/docs/developer-guide/shared-bundle-builds.md",
+      "upstream_git_blob_sha1": "e78306e8784020cfbe4a8d7c73a8176057881acb",
+      "local_sha256": "4e1aade00e3defc714d6ed56c8aabf2681837332c6bf9f1f71cdc73d055bfae4",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/docs/getting-started/nix-setup.md",
+      "upstream_git_blob_sha1": "366a10354b6e478c389bf0f2c42b529248c11147",
+      "local_sha256": "5377b9297f75f0c82316157a8cce288c0d060adb3a12bad2cbd6c7939ce70ec8",
+      "mode": "100644",
+      "reason": "Update upstream Nix setup guidance after ZAUR removes the Desktop/Electron product output."
+    },
+    {
+      "path": "website/docs/guides/migrate-from-openclaw.md",
+      "upstream_git_blob_sha1": "3dd52799ff3159d91c861703b05ea9c73a26cf56",
+      "local_sha256": "d19672e0050751b75ee93e50ec49683ffe8bf9e27d525743380efcbb98e3a8c2",
+      "mode": "100644",
+      "reason": "Remove WhatsApp migration instructions because ZAUR will not support WhatsApp."
+    },
+    {
+      "path": "website/docs/reference/cli-commands.md",
+      "upstream_git_blob_sha1": "b048bc1905dc5279a8f93735cd654480cee28f99",
+      "local_sha256": "b0e0903f16009d873dc98bd54bc6551e6d712ccbe773d69ba76cc781376364e2",
+      "mode": "100644",
+      "reason": "Remove documentation for the retired WhatsApp Cloud command."
+    },
+    {
+      "path": "website/docs/reference/environment-variables.md",
+      "upstream_git_blob_sha1": "403ac68318332fec759904eda622e830d8987da2",
+      "local_sha256": "759915b7fc52a274bfd335c86d7236f0d96a27f79f21f034b1a28f63e8ac9bbd",
+      "mode": "100644",
+      "reason": "Remove retired WhatsApp Cloud configuration variables from reference docs."
+    },
+    {
+      "path": "website/docs/reference/faq.md",
+      "upstream_git_blob_sha1": "9561066de46934b79211aec81089375815aaa79d",
+      "local_sha256": "54e8c8804973faa2ee1497d64c129b2e4668af59e6cc9d03588b5bfbecb419b9",
+      "mode": "100644",
+      "reason": "Remove product-specific WhatsApp guidance because ZAUR will not support WhatsApp."
+    },
+    {
+      "path": "website/docs/user-guide/configuration.md",
+      "upstream_git_blob_sha1": "12b6973a5e8ff7ece1b738a4c393d49a3122842b",
+      "local_sha256": "604d61575d098061d1f99e21f6049d6cafb34a8d817d0c0a1d5f86830d03bdd4",
+      "mode": "100644",
+      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
+    },
+    {
+      "path": "website/docs/user-guide/docker.md",
+      "upstream_git_blob_sha1": "187b6f925b5b00a41b6a98f8204f9caa0c4ab369",
+      "local_sha256": "663dedf982b34180688307393d9cc5806697ebce5172a3898d8aaa8b0ab4217e",
+      "mode": "100644",
+      "reason": "Update dependent source or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/docs/user-guide/features/plugins.md",
+      "upstream_git_blob_sha1": "83355f7129e0ae2c10c138d3301ce426d71149c4",
+      "local_sha256": "4c4e9932c06917cbe907181233c8544429a855c491438fd7c0d3e31df1d852a0",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/docs/user-guide/messaging/index.md",
+      "upstream_git_blob_sha1": "2a5c235aa3c806e5cee38bbf529f9e60640b4cef",
+      "local_sha256": "693c12c1755a097809d910881ea43e70764f00b048d9e68d14e2e5f567037213",
+      "mode": "100644",
+      "reason": "Remove WhatsApp-specific platform claims and setup links while preserving generic messaging documentation."
+    },
+    {
+      "path": "website/docs/user-guide/multi-profile-gateways.md",
+      "upstream_git_blob_sha1": "068ae07b8139c6a8472d49e4a76dd34cc0c108ff",
+      "local_sha256": "9336b1b351fc16264f4672ada2d438d5d5a2cf687f2ba48d265f21d6fe6e129e",
+      "mode": "100644",
+      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
+    },
+    {
+      "path": "website/docs/user-guide/profiles.md",
+      "upstream_git_blob_sha1": "9cbe6877e3af3abdad81b7960d299591290fe685",
+      "local_sha256": "72392e19393f7caf08e1ab9c805a02233c8a83621ccefa79205ab5dc377f7cfb",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/docs/user-guide/security.md",
+      "upstream_git_blob_sha1": "a9b25bc3ca81e65fefc7412056d4d2272e52f18c",
+      "local_sha256": "8e69f5b2304e4a0ad1b01ec3d69ec1c724b735810d932ec8519d43c39eea35a9",
+      "mode": "100644",
+      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/developer-guide/gateway-internals.md",
+      "upstream_git_blob_sha1": "0d880197f50f8fb3d9006980eb1c0f09ab666cf4",
+      "local_sha256": "d0f37cb0eb7cebe5bca2e6a1a32d8a88a185f786bf839ff3f3f1587bdb1f8def",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/migrate-from-openclaw.md",
+      "upstream_git_blob_sha1": "2ebbbb5d82aa7f849ef1d10689bca58c6cc48ee1",
+      "local_sha256": "67c72e2782fcdb60e9c3626cea745051c2c5fe49b54a8d8d3160547225ea0529",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/cli-commands.md",
+      "upstream_git_blob_sha1": "2313044f0df85e2e13bab24e3fe312dbd08b09bc",
+      "local_sha256": "cfc76fb3f0ab151c479063571eb6468b28dab6d6edb52c1fcb5c8d8fe8da74d5",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/environment-variables.md",
+      "upstream_git_blob_sha1": "7a10825c49c0431644115c66af42387cf5920c5e",
+      "local_sha256": "40d8d23609dbb5a684daddf97a54560e2d6413dc271df15e790a2493ac2139c6",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/faq.md",
+      "upstream_git_blob_sha1": "a9eba9598162810c39deb3681f3e3eb33af346b8",
+      "local_sha256": "5f9e58bf1bfa24edd533c9ce606aa49e35a98f0d865fb109eafe7af598ccc627",
+      "mode": "100644",
+      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/docker.md",
+      "upstream_git_blob_sha1": "98eac3da9166b626892f3d6c6d7fdd826886ccf3",
+      "local_sha256": "1e7cf91b617f990f0c545910c6dd6c605f3df9155e2c02c49ee3aa42e7a44f51",
+      "mode": "100644",
+      "reason": "Update dependent source or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+    },
+    {
+      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/messaging/index.md",
+      "upstream_git_blob_sha1": "ee7ccb469a9bb4938f636cd7fa537a7965726ef0",
+      "local_sha256": "73629b21472f4c7cb02e9706654dd1e8478e90184520db87e45032961e8f4472",
+      "mode": "100644",
+      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "website/package-lock.json",
+      "upstream_git_blob_sha1": "3c8137aba241aef79336354e82e037fab0c55fd2",
+      "local_sha256": "43242b41c5325592623f3ef25b57b8b7d32b469996039d12e793cfccb27c866d",
+      "mode": "100644",
+      "reason": "Regenerado con npm fijado; reemplaza cross-spawn 7.0.6 por 7.1.1 y websocket-driver 0.7.5 por 0.8.3 (websocket-extensions 0.2.0) bajo el website; npm ci, typecheck, build:fast y smoke SockJS/Faye pasaron."
+    },
+    {
+      "path": "website/package.json",
+      "upstream_git_blob_sha1": "50228a3e717e8f2fee16c08d4822c37fa3d732e0",
+      "local_sha256": "3bd07fff9e29ed728e7aae293d82992063dad6a3a20c6e412dcd78e0829cece7",
+      "mode": "100644",
+      "reason": "Añade override npm cross-spawn 7.1.1 para los advisories Windows y override anidado SockJS→websocket-driver 0.8.3 para ocho advisories del servidor de desarrollo Docusaurus. Ambos se probaron con npm ci/typecheck/build y smoke SockJS/Faye."
+    },
+    {
+      "path": "website/sidebars.ts",
+      "upstream_git_blob_sha1": "e4cc531dec459847b1efe990df44d6a7c18a8447",
+      "local_sha256": "0406e0cb7ab4c7295916991e2161d0edcafaea2671e7015c5f1611146edc18df",
+      "mode": "100644",
+      "reason": "Remove navigation entry for the retired WhatsApp Cloud guide."
     }
   ],
-  "verified_on": "2026-12-06",
-  "verification_method": "Recursively compare every local engine file with the GitHub Git Trees API entry for the pinned commit. Compare Git blob SHA-1 IDs after normalizing CRLF to LF only when the effective Git eol attribute is lf or crlf, and compare executable modes separately; allow only the listed ZAUR exclusions. Intentional local modifications and additions must appear in local_deltas with the pinned upstream blob ID when applicable, the exact local SHA-256 and Git mode, and a reason. The verifier rejects unlisted changes, stale hashes or modes, and deletions. GitHub reported that the commit signature was not verified. This verifies content correspondence to the returned upstream tree, not authorship or a signed provenance attestation."
+  "verified_on": "2026-12-08",
+  "verification_method": "On 2026-12-08 the current tracked engine worktree at HEAD 62a2bcd was copied into a clean snapshot, preserving all tracked modifications and excluding ignored/untracked build artifacts. The verifier compared the snapshot to the published pinned Git tree: 28,323 upstream files, 78 intentional exclusions, 92 exact local deltas (9 additions and 83 modifications), 44 EOL normalizations, zero unexpected path/content/mode differences. Snapshot and verifier evidence are in .zaur/dev-evidence/20261208T184929Z-vendor-verification-head-62a2/. This establishes correspondence to upstream Git objects, not authorship. The pinned tag/commit has no verifiable signature.",
+  "current_checkout_followup": "Tracked and non-ignored untracked engine files, including digest-bound operator review and its regression tests, passed provenance verification from a clean source snapshot on 2026-12-09. Ignored build/test artifacts were preserved and excluded. See latest_tracked_worktree_verification and the persistent verification artifact.",
+  "latest_tracked_worktree_verification": {
+    "verified_on_utc": "2026-12-09",
+    "branch": "Fase_1C-Inferencia_local_real",
+    "head": "0140ec68e30d00a1de921f35f41a2888b139c1db",
+    "working_tree_snapshot_sha256": "c34233072a3c2024e25e9b2bf09a4ede786df550ca6d4b3c7176673f6fa77da9",
+    "snapshot_method": "copied every tracked and non-ignored untracked worktree path under engine/ into a clean TemporaryDirectory snapshot using git ls-files -c -o --exclude-standard; ignored build/cache/install/state artifacts were preserved outside the snapshot; SHA-256 covers sorted JSONL path/mode/size/content-hash inventory",
+    "tracked_engine_files": 28225,
+    "authorized_local_additions": 22,
+    "checkout_eol_normalized_files": 44,
+    "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+    "excluded_upstream_files": 198,
+    "verified_bytes": 275374124,
+    "verified_files": 28225,
+    "verified_local_deltas": 303,
+    "verified_upstream_files": 28203,
+    "unexpected_differences": 0,
+    "result": "PASS",
+    "signature_verified": false,
+    "note": "Exact current engine snapshot contents and modes match the pinned public Git tree plus the reviewed deltas. This verifies file correspondence, not authorship; the upstream commit signature is unavailable."
+  },
+  "post_verification_delta": "The current engine source snapshot is verified against the pinned Hermes Git tree plus exact path/hash/mode declarations. Future engine edits require updating local_deltas and rerunning verification against a clean source snapshot.",
+  "exclusion_notes": {
+    "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
+    "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",
+    "nix/node-gyp-11-4-0.nix": "Derivación de node-gyp usada únicamente por Desktop/Electron retirado; el NixOS/Home Manager service se conserva.",
+    "nix/tests/desktop-backend.py": "Prueba exclusiva del backend Desktop/Electron retirado.",
+    "plugins/platforms/photon/**": "ZAUR deliberately removes the optional Photon integration because the exact pinned npm SDK tarballs lacked a verified root license; its adapter, sidecar, tests, and source-specific SBOM are pruned. Preserve unrelated renderer/Webapp components. The current clean source snapshot confirms this exclusion.",
+    "plugins/platforms/whatsapp/**": "ZAUR removes the Baileys implementation; WhatsApp is outside product scope. Generic gateway helpers and Telegram remain.",
+    "scripts/whatsapp-bridge/**": "ZAUR removes the Baileys bridge, npm manifest/lock, passkey adaptation, and bridge-only tests because this unofficial integration is outside product scope.",
+    "tests/gateway/test_whatsapp_*.py": "Baileys and WhatsApp Cloud implementation-specific tests are removed; generic gateway authorization and transport contracts remain covered separately.",
+    "website/docs/user-guide/messaging/whatsapp.md": "Removed the Baileys setup guide together with the adapter; the official Cloud guide is retained and updated.",
+    "plugins/platforms/whatsapp_cloud/**": "ZAUR removes the official WhatsApp Cloud adapter because no WhatsApp integration is in product scope; Telegram is the planned channel. The generic renderer and gateway contracts remain. The current clean source snapshot confirms this exclusion.",
+    "tests/gateway/test_whatsapp_cloud.py": "Deleted adapter-specific tests with the removed WhatsApp Cloud implementation; generic gateway contracts are covered separately by platform-neutral or synthetic transport tests.",
+    "tests/gateway/test_whatsapp_cloud_allowed_users.py": "Deleted allowlist tests specific to the removed WhatsApp Cloud adapter; generic authorization coverage remains in gateway tests.",
+    "tests/hermes_cli/test_whatsapp_cloud_setup.py": "Deleted onboarding tests together with the unsupported WhatsApp Cloud setup wizard.",
+    "website/docs/user-guide/messaging/whatsapp-cloud.md": "Removed WhatsApp Cloud onboarding guide because ZAUR will not support WhatsApp; Telegram remains the planned messaging channel.",
+    "hermes_cli/subcommands/whatsapp.py": "Removed the WhatsApp CLI parser after removing all WhatsApp support from ZAUR.",
+    "plugin-catalog/go-whatsapp.yaml": "Removed because ZAUR will not ship or offer WhatsApp plugins; Telegram is the planned channel. This catalog manifest is channel-specific; generic Hermes renderer/runtime source is retained.",
+    "plugin-catalog/hermes-whatsapp-voice.yaml": "Removed because ZAUR will not ship or offer WhatsApp plugins; Telegram is the planned channel. This catalog manifest is channel-specific; generic Hermes renderer/runtime source is retained.",
+    "plugin-catalog/kaption-whatsapp.yaml": "Removed because ZAUR will not ship or offer WhatsApp plugins; Telegram is the planned channel. This catalog manifest is channel-specific; generic Hermes renderer/runtime source is retained.",
+    "plugin-catalog/timelinesai-whatsapp.yaml": "Removed because ZAUR will not ship or offer WhatsApp plugins; Telegram is the planned channel. This catalog manifest is channel-specific; generic Hermes renderer/runtime source is retained.",
+    "plugin-catalog/whatsapp-agent-platform.yaml": "Removed because ZAUR will not ship or offer WhatsApp plugins; Telegram is the planned channel. This catalog manifest is channel-specific; generic Hermes renderer/runtime source is retained.",
+    "tests/gateway/test_whatsapp_allowlist_lid_resolution.py": "Removed adapter-specific allowlist test with the WhatsApp channel outside ZAUR product scope; shared authorization and synthetic platform contracts remain covered by platform-neutral tests."
+  }
 }

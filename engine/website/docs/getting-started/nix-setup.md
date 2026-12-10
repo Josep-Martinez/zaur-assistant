@@ -59,15 +59,9 @@ repair a Nix store path with pip.
 
 ## Quick Start (Any Nix User)
 
-No clone needed. Nix fetches, builds, and runs everything:
+No clone needed. Nix fetches, builds, and runs the CLI:
 
 ```bash
-# Run the desktop app
-nix run github:NousResearch/hermes-agent#desktop
-
-# Or install persistently
-nix profile install github:NousResearch/hermes-agent#desktop
-
 # run the tui
 nix run github:NousResearch/hermes-agent -- setup
 nix run github:NousResearch/hermes-agent -- --tui
@@ -366,7 +360,7 @@ Quick reference for the most common things Nix users want to customize:
 | Add API keys | `environmentFiles` | `[ config.sops.secrets."hermes-env".path ]` |
 | Give the agent an identity | `hermesHomeFiles."SOUL.md"` | `"You are a terse ops assistant."` |
 | Add project context to the workspace | `documents."AGENTS.md"` | `./documents/AGENTS.md` |
-| Run the backend for the desktop app or the dashboard | `backend.mode` | `"serve"` or `"dashboard"` |
+| Run the backend for the Webapp or dashboard | `backend.mode` | `"serve"` or `"dashboard"` |
 | Add MCP tool servers | `mcpServers.<name>` | See [MCP Servers](#mcp-servers) |
 | Add an optional extra the package does not ship | `extraDependencyGroups` | `[ "mistral" ]` |
 | Mount host directories into container | `container.extraVolumes` | `[ "/data:/data:rw" ]` |
@@ -626,7 +620,6 @@ The option set is the same set that the NixOS module uses. It is `services.herme
 | State directory | `stateDir` and `/.hermes` | `hermesHome`, set directly. The default is `~/.hermes`. |
 | Service | `systemd.services` | `systemd.user.services` on Linux, `launchd.agents` on macOS |
 | CLI on the PATH | `addToSystemPackages`, which exports `HERMES_HOME` for the full system | `programs.hermes-agent.enable`, which exports it for your session only |
-| Desktop application | not supported, because a system service cannot own a user session | `programs.hermes-agent.desktop.enable` |
 | Container mode | supported | not supported, because it needs root and the Docker socket |
 
 ### Add the Flake Input
@@ -757,7 +750,6 @@ Check it with `hermes webapp --status` (a gateway that has just restarted takes 
 
 - **Sign-in.** Keep the sign-in the backend used, in `environmentFiles` (`HERMES_DASHBOARD_BASIC_AUTH_*`, `HERMES_DASHBOARD_OAUTH_CLIENT_ID`, `HERMES_DASHBOARD_OIDC_*`) or in `settings.dashboard`: the Webapp signs in with the same providers, and a non-loopback `host` needs one.
 - **The address.** `settings.webapp.host` takes `127.0.0.1`, `::1`, `localhost`, `0.0.0.0`, `::` or one IP address of this machine, not a hostname. A backend bound to a name (such as a Tailscale MagicDNS name) moves to that name's IP address. `settings.webapp` has no counterpart to `backend.waitFor` or `backend.interfaceName`: the gateway service waits up to 20 seconds for the address to be assigned to an interface, then keeps running without the Webapp until it restarts.
-- **Desktop.** With `backend.mode = "none"`, the `programs.hermes-agent.desktop` wrapper no longer points the app at the backend (`HERMES_DESKTOP_REMOTE_URL`), and `backend.sessionTokenFile` has no effect. The app attaches to the gateway on this machine instead.
 
 See [What clients notice after the move](../user-guide/features/web-dashboard.md#after-the-move).
 
@@ -1024,7 +1016,7 @@ nix run .#update-pnpm-lockfile
 
 It brings `pnpm-lock.yaml` up to date with the manifests, rebuilds `.#pnpm-deps`
 to take the new hash, writes `nix/pnpm-deps-hash`, and builds `.#tui`, `.#web`,
-`.#webapp` and `.#desktop`. Without Nix, copy the hash the `nix` CI workflow's
+`.#webapp`. Without Nix, copy the hash the `nix` CI workflow's
 `pnpm-deps-hash` job prints.
 
 ### Flake Checks
@@ -1156,32 +1148,16 @@ daemons. `programs.hermes-agent` installs what you use, and reads
 |---|---|---|---|
 | `enable` | `bool` | `false` | Add the `hermes` CLI to `home.packages`, and export `HERMES_HOME` for your shells |
 | `package` | `package` | `services.hermes-agent.package` | The package to install. The default applies `extraPythonPackages` and `extraDependencyGroups` from the services, so both are one build. |
-| `desktop.enable` | `bool` | `false` | Add the Hermes Desktop application, with a launcher entry on Linux |
-| `desktop.package` | `package` | `package.hermesDesktop` | The desktop package. The default follows `package`, so the application and the services run one Hermes runtime. |
 
 ```nix
-programs.hermes-agent = {
-  enable = true;
-  desktop.enable = true;
-};
+programs.hermes-agent.enable = true;
 
 services.hermes-agent = {
   enable = true;
   backend.mode = "serve";
-  backend.sessionTokenFile = config.sops.secrets."hermes/desktop-token".path;
+  backend.sessionTokenFile = config.sops.secrets."hermes/webapp-token".path;
 };
 ```
-
-The launcher carries `HERMES_HOME` itself. A desktop menu reads no shell
-profile, so the value that `programs.hermes-agent.enable` exports with
-`home.sessionVariables` reaches an interactive shell only. Without the
-value in the launcher, the application opens `~/.hermes` while the
-services use `hermesHome`, and you see no sessions and no keys.
-
-With `backend.sessionTokenFile`, the application connects to the backend
-of the service instead of starting one of its own. Both sides read the
-file at start time, so the token enters no Nix store path. Without the
-option, each side runs its own backend.
 
 `services.hermes-agent.installPackage` was removed by this split. A
 configuration that still sets it gets an error that names the

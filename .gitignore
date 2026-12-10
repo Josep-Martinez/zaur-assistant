@@ -2,6 +2,8 @@
 .env.*
 !.env.example
 .zaur/
+# Local-only run evidence; contains sanitized command outputs and must not be committed.
+.zaur/dev-evidence/
 backups/
 *.age
 __pycache__/

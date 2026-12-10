@@ -82,6 +82,27 @@ os.replace(exit_code_path + ".tmp", exit_code_path)
 """.strip()
 
 
+def _approved_memory_sqlite_mirror_for_event(event: MessageEvent):
+    """Return the opt-in approved-add SQLite mirror, or None when sync is disabled.
+
+    The storage root is the runtime's explicit XDG state directory, which the ZAUR
+    launcher pins inside the persistent state volume. Never let an unset/relative path
+    silently resolve to the process working directory.
+    """
+    if os.environ.get("ZAUR_TEST_MEMORY_PROFILE") != "sqlite-approved":
+        return None
+    source = event.source
+    platform_value = getattr(getattr(source, "platform", None), "value", "")
+    if platform_value not in {"cli", "tui", "desktop"}:
+        raise ValueError("ZAUR SQLite memory approval is restricted to local operator sessions")
+    from plugins.memory.zaur_sqlite.approval_bridge import build_runtime_approved_add_mirror
+
+    return build_runtime_approved_add_mirror(
+        platform=platform_value,
+        user_id=getattr(source, "user_id", None),
+    )
+
+
 def _nested_dict(root: dict, *keys: str) -> dict:
     """Walk/create ``root[k1][k2]...`` as dicts, replacing any non-dict value on the path."""
     for k in keys:
@@ -990,11 +1011,29 @@ class GatewaySlashCommandsMixin(
         from hermes_cli.write_approval_commands import handle_pending_subcommand
         from approval import write_approval as wa
         from tools.memory_tool import load_on_disk_store
+        args = event.get_command_args().strip().split()
+        mirror_callback = None
+        # ZAUR's operator-only sqlite-approved profile enables a SQLite mirror. The native
+        # pending approval remains the authorization point; this callback only runs after
+        # Hermes commits an approved add.
+        if (
+            len(args) > 0
+            and args[0].lower() in {"approve", "apply"}
+            and os.environ.get("ZAUR_TEST_MEMORY_PROFILE") == "sqlite-approved"
+        ):
+            try:
+                mirror_callback = _approved_memory_sqlite_mirror_for_event(event)
+                if mirror_callback is None:
+                    raise ValueError("ZAUR approved memory mirror is disabled")
+            except Exception:
+                logger.warning("ZAUR memory approval sync unavailable; approval was not applied")
+                return "ZAUR memory sync is unavailable for this authenticated profile; nothing was applied."
         # Apply approved writes against a fresh on-disk store (the gateway has no long-lived agent;
         # the store persists to the same MEMORY/USER.md and honors the configured char limits).
         out = handle_pending_subcommand(
-            wa.MEMORY, event.get_command_args().strip().split(), memory_store=load_on_disk_store(),
-            set_mode_fn=self._write_approval_setter("memory", event))
+            wa.MEMORY, args, memory_store=load_on_disk_store(),
+            set_mode_fn=self._write_approval_setter("memory", event),
+            on_approved_memory_write=mirror_callback)
         return out if out is not None else t("gateway.memory.unknown_subcommand")
 
     async def _handle_skills_command(self, event: MessageEvent) -> str:

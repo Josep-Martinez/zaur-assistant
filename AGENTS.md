@@ -120,6 +120,7 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Nombres de rama: `<tipo>/<alcance>-<resumen>`; commits Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `security:`, `build:`).
 - Revisa `git status` antes de cambiar. No reviertas trabajo del usuario.
 - Sin push, merge, PR, cambio de visibilidad ni publicación sin instrucción explícita.
+- El usuario ha autorizado commits locales durante la ejecución de la Fase 1A/1C. Haz commits pequeños, coherentes e independientes con Conventional Commits en inglés; antes de cada commit revisa el diff, ejecuta las pruebas afectadas, busca secretos y artefactos temporales, conserva evidencia y verifica la procedencia. Si cambia `engine/`, actualiza y valida el manifiesto de deltas de Hermes. No uses `git add -A`, no reescribas el historial y no hagas push, merge, force push ni publiques releases sin autorización específica.
 
 ## Autonomía y delegación autorizadas por el usuario
 
@@ -128,4 +129,4 @@ El repositorio contiene una infraestructura experimental de instalación, config
 - Ejecuta las pruebas y builds solicitados, corrige fallos y vuelve a comprobarlos. No declares una comprobación aprobada por un análisis estático, un mock o un informe de agente cuando el criterio requiera ejecución real.
 - Persiste en el trabajo autorizado aunque aparezcan bloqueos que puedan resolverse con permisos del entorno. Si la política o las herramientas impiden solicitar esos permisos, explica el comando, el directorio, el bloqueo y el resultado esperado; pide al usuario que ejecute comandos solo cuando no exista otra alternativa.
 - No accedas a datos personales ajenos al proyecto ni uses cuentas o contenido real en pruebas. La autorización del entorno de desarrollo no se transfiere al runtime de ZAUR; conserva para producción el mínimo privilegio y el confinamiento independiente.
-- No hagas commit, push ni merge sin autorización explícita.
+- No hagas push, merge ni publicación sin autorización explícita. Los commits locales están autorizados según la regla anterior.

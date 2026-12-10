@@ -64,7 +64,7 @@ orphans) and the developer-guide page for the prose walkthrough.
 two transport modes the user picks between — unofficial vs official
 APIs, polling vs websocket, library A vs library B — the right
 structure is two adapters that share a behavior mixin. WhatsApp does
-this: `plugins/platforms/whatsapp/adapter.py` (Baileys bridge) and
+this: `plugins/platforms/whatsapp_cloud/adapter.py` (official Cloud API) and
 `plugins/platforms/whatsapp_cloud/adapter.py` (Meta Cloud API) both inherit
 from `WhatsAppBehaviorMixin` in `gateway/platforms/whatsapp_common.py`.
 The mixin owns gating, allow-lists, mention parsing, broadcast

@@ -126,7 +126,7 @@ hermes-agent/
 ├── plugins/platforms/        # Bundled platform plugins: telegram, discord, slack,
 │                             #   whatsapp, matrix, mattermost, email, sms,
 │                             #   feishu, irc, line, teams, google_chat,
-│                             #   buzz, ntfy, photon, raft, simplex, whatsapp_cloud,
+│                             #   buzz, ntfy, raft, simplex, whatsapp_cloud,
 │                             #   signal, weixin, bluebubbles
 │                             #   (Home Assistant: `homeassistant` catalog plugin;
 │                             #    QQ Bot: official `qqbot` plugin, installed by default;

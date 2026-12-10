@@ -40,8 +40,6 @@ connected. An enabled platform can correctly show **Messaging gateway stopped**.
 | Discord | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Slack | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Google Chat | — | ✅ | ✅ | ✅ | — | ✅ | — |
-| WhatsApp | — | ✅ | ✅ | — | — | ✅ | ✅ |
-| WhatsApp Cloud API | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | Signal | — | ✅ | ✅ | — | — | ✅ | — |
 | SMS | — | — | — | — | — | — | — |
 | Email | — | ✅ | ✅ | ✅ | — | — | — |
@@ -54,7 +52,6 @@ connected. An enabled platform can correctly show **Messaging gateway stopped**.
 | WeCom Callback (Labs plugin) | — | — | — | — | — | — | — |
 | Weixin (plugin) | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | BlueBubbles | — | ✅ | ✅ | — | ✅ | ✅ | — |
-| Photon (iMessage) | ✅ | ✅ | ✅ | — | ✅ | ✅ | — |
 | QQ (plugin) | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | Yuanbao (Labs plugin) | ✅ | ✅ | ✅ | — | — | ✅ | ✅ |
 | Microsoft Teams | — | ✅ | — | ✅ | — | ✅ | — |
@@ -775,7 +772,7 @@ tail -f ~/.hermes/logs/gateway.log   # View logs
 
 The generated plist lives at `~/Library/LaunchAgents/ai.hermes.gateway.plist`. It includes three environment variables:
 
-- **PATH** — your full shell PATH at install time, with the venv `bin/` and `node_modules/.bin` prepended. This ensures user-installed tools (Node.js, ffmpeg, etc.) are available to gateway subprocesses like the WhatsApp bridge.
+- **PATH** — your full shell PATH at install time, with the venv `bin/` and `node_modules/.bin` prepended. This ensures user-installed tools (Node.js, ffmpeg, etc.) are available to configured gateway subprocesses.
 - **VIRTUAL_ENV** — points to the Python virtualenv so tools can resolve packages correctly.
 - **HERMES_HOME** — scopes the gateway to your Hermes installation.
 
@@ -838,7 +835,6 @@ Each platform has its own toolset:
 | Telegram | `hermes-telegram` | Full tools including terminal |
 | Discord | `hermes-discord` | Full tools including terminal |
 | WhatsApp | `hermes-whatsapp` | Full tools including terminal |
-| WhatsApp Cloud API | `hermes-whatsapp` | Full tools including terminal (shares toolset with the Baileys bridge) |
 | Slack | `hermes-slack` | Full tools including terminal |
 | Google Chat | `hermes-google_chat` | Full tools including terminal |
 | Signal | `hermes-signal` | Full tools including terminal |
@@ -893,7 +889,7 @@ platforms:
 ```
 
 Earlier releases let the mere presence of credentials re-enable twelve
-platforms (Weixin, WhatsApp Cloud, Home Assistant, Email, SMS, DingTalk, Feishu,
+platforms (Weixin, Home Assistant, Email, SMS, DingTalk, Feishu,
 WeCom, WeCom callback, BlueBubbles, QQ Bot, Yuanbao) regardless of that key. If
 you relied on that, the gateway now logs one WARNING per affected platform at
 startup so it does not just go dark:
@@ -1097,8 +1093,6 @@ Defaults to `false`. Only platforms whose adapter implements `delete_message` ho
 - [Discord Setup](discord.md)
 - [Slack Setup](slack.md)
 - [Google Chat Setup](google_chat.md)
-- [WhatsApp Setup](whatsapp.md)
-- [WhatsApp Business Cloud API Setup](whatsapp-cloud.md)
 - [Signal Setup](signal.md)
 - [SMS Setup (Twilio)](sms.md)
 - [Email Setup](email.md)
@@ -1111,7 +1105,6 @@ Defaults to `false`. Only platforms whose adapter implements `delete_message` ho
 - [WeCom Callback](wecom-callback.md) (Hermes Labs plugin)
 - [Weixin (WeChat)](weixin.md) (official plugin, installed by default)
 - [BlueBubbles Setup (iMessage)](bluebubbles.md)
-- [Photon Setup (iMessage)](photon.md)
 - [QQ Bot](qqbot.md) (official plugin, installed by default)
 - [Yuanbao](yuanbao.md) (Hermes Labs plugin)
 - [Microsoft Teams Setup](teams.md)

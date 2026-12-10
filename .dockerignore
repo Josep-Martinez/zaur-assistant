@@ -20,6 +20,10 @@ __pycache__
 # Docker build context. These are excluded by engine/.gitignore but Docker uses
 # this root-level file when it receives the engine/ tree.
 engine/.venv/
+**/.venv
+**/.venv/**
+engine/website/node_modules/
+engine/ui-tui/node_modules/
 engine/venv/
 engine/venv.old/
 engine/venv.stale.runtime-*/
@@ -45,3 +49,19 @@ engine/.act-sandbox-agent.*/
 engine/logs/
 engine/tmp/
 engine/temp_vision_images/
+
+# Keep generated development installs, caches, test fixtures and built websites
+# out of the runtime image context. These trees can contain nested package
+# metadata such as .gitmodules and must never be treated as vendored source.
+/engine/**/node_modules/
+/engine/**/node_modules/**
+/engine/node_modules/**
+/engine/website/node_modules/**
+/engine/apps/desktop/node_modules/**
+/engine/apps/shared/node_modules/**
+/engine/tests-js/node_modules/**
+/engine/.venv/**
+/engine/website/build/**
+/engine/tests/**
+**/__pycache__/**
+**/*.py[cod]

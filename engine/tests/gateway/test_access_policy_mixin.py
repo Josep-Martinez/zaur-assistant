@@ -28,16 +28,13 @@ def _scope(secrets):
 
 
 def _hosts():
-    """One bare instance per own-policy class, attributes set exactly as the adapters do."""
-    from plugins.platforms.whatsapp_cloud.adapter import WhatsAppCloudAdapter
+    """Use a test-only behavior host; no production WhatsApp adapter is loaded."""
     from gateway.platforms.whatsapp_common import WhatsAppBehaviorMixin
 
     hosts = {
         "whatsapp": WhatsAppBehaviorMixin(),
-        "whatsapp_cloud": object.__new__(WhatsAppCloudAdapter),
     }
     hosts["whatsapp"]._dm_allowlist_source = "config"
-    hosts["whatsapp_cloud"]._dm_allowlist_source = "config"
     return hosts
 
 
@@ -56,10 +53,8 @@ def _verdicts(host, name, dm_policy, group_policy):
 
 # Per-host opt-in var (the one ``hermes gateway setup`` writes). Setting only GATEWAY_ALLOW_ALL_USERS
 # would pass with a host whose prefix is missing — that is exactly how an adapter regressed once.
-PLATFORM_OPT_IN = {"whatsapp": "WHATSAPP_ALLOW_ALL_USERS",
-                   "whatsapp_cloud": "WHATSAPP_CLOUD_ALLOW_ALL_USERS"}
-# Hosts whose allowlists document ``*``.
-WILDCARD_HOSTS = ("whatsapp", "whatsapp_cloud")
+PLATFORM_OPT_IN = {"whatsapp": "WHATSAPP_ALLOW_ALL_USERS"}
+WILDCARD_HOSTS = ("whatsapp",)
 
 
 def _all_agree(hosts, opt_in_for, label):

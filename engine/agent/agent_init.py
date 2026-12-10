@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import sys
 import threading
 import time
@@ -19,7 +18,7 @@ from collections import deque
 from contextlib import suppress
 from datetime import datetime
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, urlparse, urlunparse
 
 from agent.context_compressor import ContextCompressor
@@ -997,8 +996,25 @@ def _load_tools(agent, enabled_toolsets, disabled_toolsets):
         disabled_toolsets, getattr(agent, "platform", None), oneshot=agent_is_oneshot(agent))  # pin restore reads both
     agent.disabled_toolsets = disabled_toolsets  # so the tool_search bridge and delegate children drop them too
     agent._tool_snapshot_selection = tool_selection_key(enabled_toolsets, disabled_toolsets)  # tools[] freeze gate
+    skip_test_tool_deferral = False
+    try:
+        from hermes_cli.zaur_policy import (
+            TEST_TOOLSET,
+            locked_test_tool_call_allowed,
+        )
+
+        skip_test_tool_deferral = (
+            enabled_toolsets == [TEST_TOOLSET]
+            and locked_test_tool_call_allowed(enabled_toolsets, disabled_toolsets)
+        )
+    except Exception:
+        skip_test_tool_deferral = False
     agent.tools = agent_tool_surface(agent, tool_schemas.get_tool_definitions(
-        enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets, quiet_mode=agent.quiet_mode) or [])
+        enabled_toolsets=enabled_toolsets,
+        disabled_toolsets=disabled_toolsets,
+        quiet_mode=agent.quiet_mode,
+        skip_tool_search_assembly=skip_test_tool_deferral,
+    ) or [])
     agent.valid_tool_names = {tool["function"]["name"] for tool in agent.tools} if agent.tools else set()
     # Kanban guidance is session-static for the dispatcher-owned worker only. Profiles may
     # expose kanban_show interactively, and children/cron runs inherit the env var, without
@@ -1130,6 +1146,20 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
     if safe_worker_enabled() or not host_feature_enabled("builtin_memory"):  # hosted: not the agent's memory
         agent._memory_manager = None
         return
+    # These process-start opt-ins attach only ZAUR's bundled read-only SQLite retriever,
+    # and only while locked policy is active. The approved-write test profile also keeps
+    # Hermes' native proposal store available; writes still require /memory approval.
+    memory_profile = os.environ.get("ZAUR_TEST_MEMORY_PROFILE", "")
+    zaur_sqlite_test_requested = memory_profile in {"sqlite-readonly", "sqlite-approved"}
+    zaur_sqlite_readonly_profile = memory_profile == "sqlite-readonly"
+    zaur_sqlite_test_enabled = False
+    if zaur_sqlite_test_requested:
+        try:
+            from hermes_cli.zaur_policy import is_locked_mode
+
+            zaur_sqlite_test_enabled = bool(is_locked_mode())
+        except Exception:
+            zaur_sqlite_test_enabled = False
     # skip_memory skips the external *provider*; enabled_toolsets=["memory"] still gets the
     # built-in store so the memory tool never sees store=None.
     # Flush/background agents can still pass enabled_toolsets=["memory"] so the built-in file store exists
@@ -1141,7 +1171,7 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
         "memory" in (agent.enabled_toolsets or [])
         and "memory" not in (agent.disabled_toolsets or [])
     )
-    if not skip_memory or _memory_toolset_requested:
+    if not zaur_sqlite_readonly_profile and (not skip_memory or _memory_toolset_requested or memory_profile == "sqlite-approved"):
         # Memory is optional — don't break agent init
         with suppress(Exception):
             from tools.memory_tool import (
@@ -1167,15 +1197,43 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
                 agent._memory_store.load_from_disk()
 
     agent._memory_manager = None  # external memory provider plugin (one at a time, alongside built-in)
-    if memory_manager is not None and not skip_memory:
+    if zaur_sqlite_test_requested and not zaur_sqlite_test_enabled:
+        # An explicit test-profile request outside locked-v1 must not fall through to generic
+        # provider discovery. Existing built-in-store behavior above remains unchanged.
+        return
+    if zaur_sqlite_test_enabled:
+        # Operator-only test profile: override skip_memory and any supplied provider manager,
+        # but instantiate precisely the bundled, read-only ZAUR provider.
+        try:
+            from agent.agent_init_memory_provider import _memory_provider_init_kwargs
+            from agent.memory_manager import MemoryManager
+            from plugins.memory.zaur_sqlite import ZaurSQLiteMemoryProvider
+
+            manager = MemoryManager()
+            manager.add_provider(ZaurSQLiteMemoryProvider())
+            provider_kwargs = _memory_provider_init_kwargs(agent, platform)
+            provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
+            if manager.initialize_for_agent(
+                say=agent._emit_startup_warning, **provider_kwargs
+            ):
+                agent._memory_manager = manager
+        except Exception as error:
+            _ra().logger.warning(
+                "ZAUR SQLite test memory is unavailable (%s)", type(error).__name__
+            )
+            agent._memory_manager = None
+    elif memory_manager is not None and not skip_memory:
         # A caller rebuilding the agent per turn (gateway api_server) hands back the session's initialized
         # manager: providers keep prefetch/retain state across turns, no initialize_all (#120116).
         agent._memory_manager = memory_manager
     elif not skip_memory:
         try:
+            from agent.agent_init_memory_provider import _memory_provider_init_kwargs
+
             _mem_provider_name = mem_config.get("provider", "") if mem_config else ""
             if not is_core_memory_provider(_mem_provider_name):
                 from agent.memory_manager import MemoryManager as _MemoryManager
+
                 agent._memory_manager = _MemoryManager()
                 _mp = resolve_memory_provider(_mem_provider_name, say=agent._emit_startup_warning, agent=agent)
                 if _mp is not None:
@@ -1868,10 +1926,51 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
     agent.compression_idle_compact_after_seconds = cs.idle_compact_after_seconds
 
 
-def _enforce_minimum_context(agent):
+def _zaur_test_calculator_context_surface_matches(
+    agent, raw_tools, expected_selection
+) -> bool:
+    """Match only the sole direct synthetic calculator allowed by the stdio relay."""
+    expected_raw = {
+        "type": "function",
+        "function": {
+            "name": "zaur_test_add",
+            "description": "Add two bounded integers (ZAUR test profile only).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "a": {
+                        "type": "integer",
+                        "minimum": -1_000_000_000,
+                        "maximum": 1_000_000_000,
+                    },
+                    "b": {
+                        "type": "integer",
+                        "minimum": -1_000_000_000,
+                        "maximum": 1_000_000_000,
+                    },
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+        },
+    }
+    if raw_tools != [expected_raw]:
+        return False
+    return (
+        agent._tool_snapshot_selection == expected_selection
+        and agent.tools == raw_tools
+        and agent.valid_tool_names == {"zaur_test_add"}
+    )
+
+
+def _enforce_minimum_context(agent, config=None):
     # Reject windows below the 64K floor needed for reliable tool-calling; an explicit
     # positive model.context_length on LM Studio is allowed below the floor.
     _ctx = getattr(agent.context_compressor, "context_length", 0)
+    # The conversation-loop preflight has its own legacy 64K guard. Set this
+    # capability only after the locked route and exact tool surface below have
+    # been verified; the preflight consumes it to avoid a second, broader gate.
+    agent._zaur_locked_small_context_allowed = False
     # A local Ollama server serves num_ctx, not the GGUF's advertised window: a Modelfile or
     # model.ollama_num_ctx at 64K+ is a usable window even when the metadata says 40K (#100437).
     # Only a local endpoint can honour num_ctx, so a stale override never admits a hosted model.
@@ -1883,7 +1982,76 @@ def _enforce_minimum_context(agent):
         and not isinstance(agent._config_context_length, bool)
         and agent._config_context_length > 0
     )
-    if _ctx and _ctx < MINIMUM_CONTEXT_LENGTH and not _allow_lmstudio_explicit_below_floor:
+    # ZAUR's locked profile may expose no tools, or the exact bounded synthetic calculator
+    # under an operator-only test profile. Hermes' general tool-call floor is unnecessary for
+    # that schema; permit a canonical local loopback window from 4K upward. Any other tool or
+    # route retains the 64K floor. is_local_server() is deliberately too broad here because it
+    # also accepts LAN/private hosts.
+    _allow_locked_local_chat_below_floor = False
+    if _ctx >= 4096:
+        try:
+            from hermes_cli.zaur_policy import (
+                TEST_TOOLSET,
+                is_locked_mode,
+                locked_test_tool_call_allowed,
+                locked_test_tool_profile_enabled,
+                locked_local_model_config_problem,
+            )
+
+            _model_config = config.get("model") if isinstance(config, dict) else None
+            _locked_local_route = bool(
+                is_locked_mode(config)
+                and locked_local_model_config_problem(config) is None
+                and isinstance(_model_config, dict)
+                and str(agent.provider or "").strip().lower() == "custom"
+                and agent.model == _model_config.get("default")
+                and agent.base_url == _model_config.get("base_url")
+            )
+            _calculator_schema_only = False
+            if (
+                _locked_local_route
+                and locked_test_tool_profile_enabled()
+                and locked_test_tool_call_allowed(
+                    getattr(agent, "enabled_toolsets", None),
+                    getattr(agent, "disabled_toolsets", None),
+                )
+                and getattr(agent, "enabled_toolsets", None) == [TEST_TOOLSET]
+                and isinstance(getattr(agent, "tools", None), list)
+            ):
+                from tools.schemas import get_tool_definitions
+                from tools.toolsets import agent_tool_surface, tool_selection_key
+
+                _disabled = getattr(agent, "disabled_toolsets", None)
+                _expected_selection = tool_selection_key([TEST_TOOLSET], _disabled)
+                _raw_tools = get_tool_definitions(
+                    enabled_toolsets=[TEST_TOOLSET],
+                    disabled_toolsets=_disabled,
+                    quiet_mode=True,
+                    skip_tool_search_assembly=True,
+                )
+                _calculator_schema_only = _zaur_test_calculator_context_surface_matches(
+                    agent, _raw_tools, _expected_selection
+                )
+            _allow_locked_local_chat_below_floor = bool(
+                _locked_local_route
+                and (
+                    not getattr(agent, "tools", None)
+                    or _calculator_schema_only
+                )
+            )
+        except Exception as exc:
+            if os.environ.get("ZAUR_TEST_TOOL_PROFILE") == "calculator":
+                logger.warning(
+                    "ZAUR calculator context gate failed closed (%s)",
+                    type(exc).__name__,
+                )
+            _allow_locked_local_chat_below_floor = False
+    if (
+        _ctx
+        and _ctx < MINIMUM_CONTEXT_LENGTH
+        and not _allow_lmstudio_explicit_below_floor
+        and not _allow_locked_local_chat_below_floor
+    ):
         floor_k = MINIMUM_CONTEXT_LENGTH // 1000
         if is_local_server(agent.base_url, agent.provider):
             # Any OpenAI-compatible local server (llama.cpp, vLLM, Ollama, ...) — the window is the
@@ -1907,6 +2075,9 @@ def _enforce_minimum_context(agent):
             f"which is below the minimum {MINIMUM_CONTEXT_LENGTH:,} required "
             f"by Hermes Agent.  {remedy}"
         )
+    agent._zaur_locked_small_context_allowed = bool(
+        _ctx >= 4096 and _allow_locked_local_chat_below_floor
+    )
 
 
 def _warn_nonagentic_hermes_model(agent):
@@ -2157,6 +2328,15 @@ def init_agent(
         )
         _agent_cfg = {}
 
+    # ZAUR's locked local relay has a finite output budget. Apply it to the first
+    # request as well as truncation retries; otherwise Hermes can retry at its
+    # generic 4K+ defaults and the relay must reject a request it cannot serve.
+    from hermes_cli.zaur_policy import apply_locked_output_token_limit
+    try:
+        apply_locked_output_token_limit(agent, _agent_cfg)
+    except ValueError as exc:
+        raise RuntimeError("ZAUR locked profile has an invalid output token limit") from exc
+
     _apply_display_config(agent, _agent_cfg, platform)
     _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=memory_manager)
     _apply_agent_section(agent, _agent_cfg)
@@ -2167,9 +2347,9 @@ def init_agent(
     _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_context_length, session_db,
                           persistence=persistence)
     _configure_ollama_num_ctx(agent, _model_cfg, _config_context_length)
-    _enforce_minimum_context(agent)
     _warn_nonagentic_hermes_model(agent)
     _inject_context_engine_tools(agent)
+    _enforce_minimum_context(agent, _agent_cfg)
     _init_usage_state(agent)
     _clamp_compressor_to_ollama_num_ctx(agent)
     _emit_compression_summary(agent, cs)

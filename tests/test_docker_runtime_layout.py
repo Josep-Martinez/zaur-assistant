@@ -39,6 +39,8 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             if line.strip() and not line.lstrip().startswith("#")
         ]
         self.assertIn("engine/.venv/", patterns)
+        self.assertIn("engine/website/node_modules/", patterns)
+        self.assertIn("/engine/**/node_modules/", patterns)
 
         def is_ignored(relative_path: str) -> bool:
             ignored = False
@@ -55,9 +57,21 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             is_ignored("engine/.venv/bin/python"),
             "the local engine virtualenv must be excluded from the Docker context",
         )
+        self.assertTrue(
+            is_ignored("engine/website/node_modules/.bin/docusaurus"),
+            "locally installed website dependencies, including symlinks, must be excluded",
+        )
+        self.assertTrue(
+            is_ignored("engine/ui-tui/node_modules/undici"),
+            "all nested installed Node dependencies, including unlisted workspaces, must be excluded",
+        )
         self.assertFalse(
             is_ignored("engine/gateway/run.py"),
             "runtime source files must remain in the Docker context",
+        )
+        self.assertFalse(
+            is_ignored("engine/website/package-lock.json"),
+            "the upstream website source and lock must remain available for provenance",
         )
 
     def test_runtime_stage_copies_filtered_install_without_source_tree(self) -> None:
@@ -73,6 +87,11 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "ENV UV_PYTHON_INSTALL_DIR=/var/lib/zaur/hermes/tools/uv-bootstrap-python",
             builder,
             "the PM runtime Python target must survive builder-stage removal and volume seeding",
+        )
+        self.assertIn(
+            "UV_CACHE_DIR=/var/lib/zaur/cache/uv",
+            builder,
+            "uv bootstrap cache must use writable ZAUR builder state, not the service home",
         )
         self.assertNotIn("UV_PYTHON_INSTALL_DIR", runtime)
         self.assertIn(
@@ -102,9 +121,56 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             runtime,
         )
         self.assertIn("scripts/check_hermes_runtime_artifacts.py", runtime)
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/macos/stdio_ollama_bridge.py /opt/zaur/scripts/macos/stdio_ollama_bridge.py",
+            runtime,
+        )
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/macos/isolated_gateway_supervisor.py /opt/zaur/scripts/macos/isolated_gateway_supervisor.py",
+            runtime,
+        )
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/zaur_live_chat.py /opt/zaur/scripts/zaur_live_chat.py",
+            runtime,
+        )
+        self.assertIn(
+            "COPY --chown=10001:10001 scripts/macos/zaur_memory_admin.py /opt/zaur/scripts/zaur_memory_admin.py",
+            runtime,
+        )
         self.assertNotIn(
             "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/ /var/lib/zaur/hermes/",
             runtime,
+        )
+
+    def test_container_entrypoint_tightens_private_runtime_state_permissions(
+        self,
+    ) -> None:
+        entrypoint = (ROOT / "scripts/container-entrypoint.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"$HERMES_HOME/pending/memory"', entrypoint)
+        self.assertIn("chmod 0700", entrypoint)
+        self.assertIn(
+            "find \"$HERMES_HOME/pending\" -type f -name '*.json'", entrypoint
+        )
+        self.assertIn("chmod 0600", entrypoint)
+        self.assertIn('"$XDG_STATE_HOME" != "$HERMES_HOME/state"', entrypoint)
+
+    def test_locked_runtime_does_not_build_or_ship_the_hermes_webapp(self) -> None:
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        staging = (ROOT / "scripts/stage_hermes_payload.py").read_text(encoding="utf-8")
+        config = (ROOT / "config/hermes.yaml").read_text(encoding="utf-8")
+        policy = (ROOT / "engine/hermes_cli/main.py").read_text(encoding="utf-8")
+
+        self.assertNotIn("webapp_build", dockerfile)
+        self.assertNotIn("apps/desktop/dist-webapp", dockerfile)
+        self.assertIn('"apps/desktop"', staging)
+        self.assertIn("webapp:\n  enabled: false", config)
+        self.assertIn("compression:\n  enabled: false", config)
+        self.assertIn('command in {"serve", "webapp", "desktop", "gui"}', policy)
+        self.assertIn(
+            "test ! -e /opt/hermes-agent/apps/desktop/dist-webapp",
+            (ROOT / "scripts/compose-smoke.sh").read_text(encoding="utf-8"),
         )
 
     def test_compose_smoke_checks_filtered_runtime_image(self) -> None:
@@ -114,6 +180,8 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "test -f /opt/hermes-agent/zaur-runtime-payload.json",
             "test ! -e /opt/hermes-agent/apps/desktop",
             "test ! -e /opt/hermes-agent/apps/shared",
+            "test ! -e /opt/hermes-agent/plugins/platforms/photon",
+            "test ! -e /opt/hermes-agent/scripts/whatsapp-bridge",
             "test ! -e /opt/hermes-agent/ui-tui",
             "test ! -e /opt/hermes-agent/web",
             "test ! -e /opt/hermes-agent/website",
@@ -124,7 +192,6 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "python3 /opt/zaur/scripts/check_hermes_runtime_artifacts.py",
         ):
             self.assertIn(expected, smoke)
-
         preflight = smoke.index("scripts/check_compose_smoke_preflight.py")
         network_preflight = smoke.index(
             'docker network ls --filter "label=com.docker.compose.project=${PROJECT_NAME}"'
@@ -157,6 +224,12 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         )[0]
         self.assertIn("without reading logs", startup_failure)
         self.assertNotIn("preflight refused", startup_failure)
+
+    def test_hermes_runtime_recipe_does_not_package_photon_sidecar(self) -> None:
+        """The optional Photon SDKs stay in source and out of runtime layers."""
+        dockerfile = (ROOT / "engine/Dockerfile").read_text(encoding="utf-8")
+        self.assertNotIn("plugins/platforms/photon/sidecar/", dockerfile)
+        self.assertNotIn("npm ci --no-audit --fetch-retries=5", dockerfile)
 
     def test_smoke_preflight_accepts_only_an_empty_generated_project(self) -> None:
         project = "zaur-smoke-fixture"

@@ -3,16 +3,33 @@
 zaur:
   # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.
   security_profile: locked-v1
+  # Bound output generation independently from the model's total context window.
+  max_output_tokens: "${ZAUR_MODEL_MAX_OUTPUT_TOKENS}"
 
 model:
   provider: custom
   default: "${ZAUR_MODEL_NAME}"
   base_url: "${ZAUR_LLM_BASE_URL}"
+  # Must match the context window actually served by the fixed local inference endpoint.
+  # The macOS isolated development profile is fixed at 4096; raise it only together with
+  # server configuration and a runtime check of Ollama's effective context (`ollama ps`).
+  context_length: "${ZAUR_MODEL_CONTEXT}"
+  ollama_num_ctx: "${ZAUR_MODEL_CONTEXT}"
+
+# The bundled Hermes summarizer requires a 64K auxiliary window, which is not
+# available under ZAUR's current 4K development budget. Keep automatic
+# summarization off until ZAUR has an explicitly validated local strategy; the
+# runtime still rejects turns that exceed its context/output budget.
+compression:
+  enabled: false
 
 # Empty is explicit: local inference failure must stop the turn.
 fallback_providers: []
 
 agent:
+  # Ollama's OpenAI-compatible endpoint uses this value to disable Qwen's default
+  # thinking mode and preserve tokens for the user-visible answer.
+  reasoning_effort: none
   # Apply across CLI sessions and every gateway platform preset.
   # In locked-v1, the gateway scheduler, cron routes, and agent-managed jobs are all disabled.
   disabled_toolsets:

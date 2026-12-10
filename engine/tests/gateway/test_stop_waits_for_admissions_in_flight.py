@@ -20,12 +20,12 @@ X = '15551234567@s.whatsapp.net'
 @pytest.mark.asyncio
 async def test_stop_cancels_an_input_that_passed_the_fence_and_waits_on_the_writer(tmp_path, monkeypatch):
     from gateway.session_ingress import admit_message
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
+    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)  # no drain: rows stay as admitted
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    runner.adapters = {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='stop-wait')
     source = adapter.build_source(chat_id=X, user_id=X, chat_type='dm')
     route = runner._session_key_for_source(source)

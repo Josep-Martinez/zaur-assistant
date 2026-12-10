@@ -7,6 +7,7 @@ this module is cheap; the configuration loader is imported only when a policy ch
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Mapping
 from ipaddress import ip_address
@@ -15,10 +16,44 @@ from urllib.parse import urlsplit
 
 
 LOCKED_PROFILE = "locked-v1"
+TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
+TEST_TOOL_PROFILE_NAME = "calculator"
+TEST_TOOLSET = "zaur-test-calculator"
+
+
+def locked_test_tool_profile_enabled() -> bool:
+    """Whether this process was explicitly started with the calculator-only test profile.
+
+    This is an operator launch setting, not a session-create field. It is intentionally valid
+    only for an identified locked ZAUR runtime; setting it on a general Hermes process does not
+    expose the test tool.
+    """
+    return (
+        os.environ.get(TEST_TOOL_PROFILE_ENV) == TEST_TOOL_PROFILE_NAME
+        and is_locked_mode()
+    )
+
+
+def locked_test_toolsets() -> list[str]:
+    """The server-derived toolset selection for the explicitly enabled synthetic test profile."""
+    return [TEST_TOOLSET] if locked_test_tool_profile_enabled() else []
+
+
+def locked_test_tool_call_allowed(enabled_toolsets: Any, disabled_toolsets: Any = None) -> bool:
+    """Require both explicit process opt-in and the exact frozen session grant at dispatch."""
+    return (
+        locked_test_tool_profile_enabled()
+        and isinstance(enabled_toolsets, list)
+        and enabled_toolsets == [TEST_TOOLSET]
+        and (disabled_toolsets is None or
+             isinstance(disabled_toolsets, list) and TEST_TOOLSET not in disabled_toolsets)
+    )
 
 # These are informational or stop controls with no tool, connector, configuration, or host-write
 # effect. ZAUR surfaces use this exact allowlist in addition to hiding unsupported commands.
-LOCKED_SLASH_COMMANDS = frozenset({"help", "status", "context", "version", "whoami", "stop"})
+LOCKED_SLASH_COMMANDS = frozenset(
+    {"help", "status", "context", "version", "whoami", "stop"}
+)
 
 # The only remote turn entry under locked-v1 is a fresh, local CLI/one-shot session. Creation
 # options come from the server's config, never from a renderer, shell environment, or RPC caller.
@@ -26,34 +61,91 @@ _LOCKED_CREATE_FIELDS = frozenset({"request_id", "source"})
 _LOCKED_INTERNAL_CREATE_FIELDS = frozenset({"ignore_rules", "toolsets"})
 _LOCKED_CREATE_SOURCES = frozenset({"cli", "oneshot"})
 
-_LOCKED_RPC_METHODS = frozenset({
-    # Chat and transport lifecycle.
-    "ping", "gateway.capabilities", "client.capabilities", "client.activity",
-    "prompt.submit", "prompt.receipt", "prompt.cancel", "prompt.resolve_unknown",
-    "approval.pending", "approval.respond", "clarify.respond", "clarify.lock",
-    # Session read, navigation and preservation.
-    "runtime.describe", "session.create", "session.branch_stored", "session.list", "session.most_recent",
-    "session.active_list", "session.info", "session.title",
-    "session.archive", "session.set_hidden", "session.events.since", "session.events.stats",
-    "session.usage", "session.context_breakdown", "session.stats", "session.account_usage",
-    "session.history", "session.status", "session.export", "session.close", "session.detach",
-    "session.interrupt", "session.steer", "session.redirect", "session.undo", "message.react",
-    "session.foreign.list", "session.foreign.preview", "session.control.read",
-    # Read-only capabilities that do not enumerate disabled commands or host paths.
-    "plugins.list", "tools.show", "i18n.languages",
-    "i18n.catalog", "setup.status",
-})
+_LOCKED_RPC_METHODS = frozenset(
+    {
+        # Chat and transport lifecycle.
+        "ping",
+        "gateway.capabilities",
+        "client.capabilities",
+        "client.activity",
+        "prompt.submit",
+        "prompt.receipt",
+        "prompt.cancel",
+        "prompt.resolve_unknown",
+        "approval.pending",
+        "approval.respond",
+        "clarify.respond",
+        "clarify.lock",
+        # Session read, navigation and preservation.
+        "runtime.describe",
+        "session.create",
+        "session.branch_stored",
+        "session.list",
+        "session.most_recent",
+        "session.active_list",
+        "session.info",
+        "session.title",
+        "session.archive",
+        "session.set_hidden",
+        "session.events.since",
+        "session.events.stats",
+        "session.usage",
+        "session.context_breakdown",
+        "session.stats",
+        "session.account_usage",
+        "session.history",
+        "session.status",
+        "session.export",
+        "session.close",
+        "session.detach",
+        "session.interrupt",
+        "session.steer",
+        "session.redirect",
+        "session.undo",
+        "message.react",
+        "session.foreign.list",
+        "session.foreign.preview",
+        "session.control.read",
+        # Read-only capabilities that do not enumerate disabled commands or host paths.
+        "plugins.list",
+        "tools.show",
+        "i18n.languages",
+        "i18n.catalog",
+        "setup.status",
+    }
+)
 
-_LOCKED_RPC_DENY = frozenset({
-    "session.delete", "session.prune", "session.workspace.move", "session.cwd.set",
-    "session.automation", "session.control", "session.foreign.import", "shell.exec",
-    "complete.path", "llm.oneshot", "cron.submit", "cron.recover", "cron.cancel",
-    "a2a.forward", "kanban.run",
-})
+_LOCKED_RPC_DENY = frozenset(
+    {
+        "session.delete",
+        "session.prune",
+        "session.workspace.move",
+        "session.cwd.set",
+        "session.automation",
+        "session.control",
+        "session.foreign.import",
+        "shell.exec",
+        "complete.path",
+        "llm.oneshot",
+        "cron.submit",
+        "cron.recover",
+        "cron.cancel",
+        "a2a.forward",
+        "kanban.run",
+    }
+)
 
-_LOCKED_SESSION_MUTATIONS = frozenset({
-    "rename", "archive", "sidebar", "branch", "rewind", "reset", "compress",
-})
+_LOCKED_SESSION_MUTATIONS = frozenset(
+    {
+        "rename",
+        "archive",
+        "sidebar",
+        "branch",
+        "rewind",
+        "reset",
+        "compress",
+    }
+)
 
 
 def refuse_locked_launcher(operation: str) -> None:
@@ -68,21 +160,32 @@ def refuse_locked_launcher(operation: str) -> None:
 
 def _runtime_identifies_zaur() -> bool:
     """Whether an installed/runtime launcher has explicitly identified itself as ZAUR."""
-    return any(os.environ.get(key, "").strip() for key in (
-        "ZAUR_CONFIG_FILE",
-        "ZAUR_DEFAULT_CONFIG_FILE",
-    ))
+    return any(
+        os.environ.get(key, "").strip()
+        for key in (
+            "ZAUR_CONFIG_FILE",
+            "ZAUR_DEFAULT_CONFIG_FILE",
+        )
+    )
 
 
-def _read_config(config: dict[str, Any] | None) -> tuple[Mapping[str, Any] | None, bool]:
+def _read_config(
+    config: dict[str, Any] | None,
+) -> tuple[Mapping[str, Any] | None, bool]:
     """Return ``(config, failed)``; import/load lazily so plain Hermes does not pay for this module."""
+    from hermes_cli.config_read_errors import FailedConfigRead
+
     if config is not None:
+        if isinstance(config, FailedConfigRead):
+            return None, True
         return (config, False) if isinstance(config, Mapping) else (None, True)
     try:
         from hermes_cli.config import load_config
 
         loaded = load_config()
     except (Exception, SystemExit):
+        return None, True
+    if isinstance(loaded, FailedConfigRead):
         return None, True
     return (loaded, False) if isinstance(loaded, Mapping) else (None, True)
 
@@ -107,6 +210,82 @@ def is_locked_mode(config: dict | None = None) -> bool:
     return isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE
 
 
+def locked_output_token_limit(config: dict | None = None) -> int | None:
+    """Return ZAUR's validated response-token ceiling, or fail closed for bad locked config."""
+    runtime_zaur = _runtime_identifies_zaur()
+    resolved, failed = _read_config(config)
+    zaur = resolved.get("zaur") if isinstance(resolved, Mapping) else None
+    locked = runtime_zaur or (
+        isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE
+    )
+    if not locked:
+        return None
+    if failed or not isinstance(zaur, Mapping):
+        raise ValueError("locked ZAUR configuration is unavailable")
+
+    raw = zaur.get("max_output_tokens")
+    if type(raw) is int:
+        limit = raw
+    elif isinstance(raw, str) and re.fullmatch(r"[1-9][0-9]{0,4}", raw):
+        limit = int(raw)
+    else:
+        raise ValueError("locked ZAUR output token limit is missing or invalid")
+    if not 16 <= limit <= 8192:
+        raise ValueError("locked ZAUR output token limit is outside policy")
+    return limit
+
+
+def apply_locked_output_token_limit(agent: Any, config: dict | None = None) -> int | None:
+    """Bind the locked profile's output ceiling to every primary request and retry."""
+    limit = locked_output_token_limit(config)
+    if limit is None:
+        return None
+
+    current = getattr(agent, "max_tokens", None)
+    effective = min(current, limit) if type(current) is int and current > 0 else limit
+    agent._zaur_output_token_limit = limit
+    agent.max_tokens = effective
+    session_config = getattr(agent, "_session_init_model_config", None)
+    if isinstance(session_config, dict):
+        session_config["max_tokens"] = effective
+    return effective
+
+
+def clamp_locked_output_tokens(agent: Any, request: dict[str, Any]) -> dict[str, Any]:
+    """Clamp the final provider payload after request overrides have been applied."""
+    limit = getattr(agent, "_zaur_output_token_limit", None)
+    if limit is None:
+        return request
+    return clamp_output_token_budget(
+        limit,
+        request,
+        default=getattr(agent, "max_tokens", None),
+    )
+
+
+def clamp_output_token_budget(
+    limit: int, request: dict[str, Any], *, default: int | None = None
+) -> dict[str, Any]:
+    """Clamp a payload using a validated output ceiling carried across Relay middleware."""
+    if type(limit) is not int or not 16 <= limit <= 8192:
+        raise ValueError("locked ZAUR output token limit is invalid")
+    if not isinstance(request, dict):
+        raise ValueError("locked ZAUR request payload is invalid")
+
+    result = dict(request)
+    output_fields = ("max_tokens", "max_completion_tokens", "max_output_tokens")
+    present = [field for field in output_fields if field in result]
+    if not present:
+        result["max_tokens"] = min(default, limit) if type(default) is int and default > 0 else limit
+        present = ["max_tokens"]
+    for field in present:
+        value = result[field]
+        if type(value) is not int or value < 1:
+            raise ValueError("locked ZAUR request output limit is invalid")
+        result[field] = min(value, limit)
+    return result
+
+
 def plugin_is_allowed(name: str, config: dict | None = None) -> bool:
     """Apply ZAUR's exact plugin allowlist while leaving upstream plugin policy untouched otherwise.
 
@@ -118,7 +297,9 @@ def plugin_is_allowed(name: str, config: dict | None = None) -> bool:
     if failed or resolved is None:
         return not runtime_zaur
     zaur = resolved.get("zaur")
-    locked = runtime_zaur or (isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE)
+    locked = runtime_zaur or (
+        isinstance(zaur, Mapping) and zaur.get("security_profile") == LOCKED_PROFILE
+    )
     if not locked:
         return True
     if not isinstance(name, str) or not name:
@@ -128,8 +309,12 @@ def plugin_is_allowed(name: str, config: dict | None = None) -> bool:
         return False
     enabled = plugins.get("enabled")
     disabled = plugins.get("disabled", [])
-    if (not isinstance(enabled, list) or not all(isinstance(item, str) for item in enabled)
-            or not isinstance(disabled, list) or not all(isinstance(item, str) for item in disabled)):
+    if (
+        not isinstance(enabled, list)
+        or not all(isinstance(item, str) for item in enabled)
+        or not isinstance(disabled, list)
+        or not all(isinstance(item, str) for item in disabled)
+    ):
         return False
     return name not in disabled and name in enabled
 
@@ -138,18 +323,25 @@ def is_slash_command_allowed(name: str, config: dict | None = None) -> bool:
     """Return whether a slash command can execute under the locked ZAUR profile."""
     if not is_locked_mode(config):
         return True
-    return isinstance(name, str) and name.strip().lstrip("/").lower() in LOCKED_SLASH_COMMANDS
+    return (
+        isinstance(name, str)
+        and name.strip().lstrip("/").lower() in LOCKED_SLASH_COMMANDS
+    )
 
 
 def locked_session_create_problem(params: Any, *, internal: bool = False) -> str | None:
     """Explain why a session.create request is outside the locked-v1 chat contract.
 
     ``internal`` is only for the gateway's deterministic policy builder, which adds the safe
-    ``ignore_rules`` and empty ``toolsets`` values after validating the wire request.
+    ``ignore_rules`` and server-derived toolsets after validating the wire request. The only
+    non-empty locked selection is the single synthetic calculator toolset, and only when its
+    process-start test profile is explicitly enabled.
     """
     if not isinstance(params, Mapping):
         return "creation parameters must be an object"
-    allowed = _LOCKED_CREATE_FIELDS | (_LOCKED_INTERNAL_CREATE_FIELDS if internal else frozenset())
+    allowed = _LOCKED_CREATE_FIELDS | (
+        _LOCKED_INTERNAL_CREATE_FIELDS if internal else frozenset()
+    )
     unknown = sorted(set(params) - allowed)
     if unknown:
         return f"creation field {unknown[0]!r} is disabled"
@@ -157,13 +349,15 @@ def locked_session_create_problem(params: Any, *, internal: bool = False) -> str
     if not isinstance(source, str) or source not in _LOCKED_CREATE_SOURCES:
         return "only local cli/oneshot sessions are enabled"
     request_id = params.get("request_id")
-    if request_id is not None and (not isinstance(request_id, str) or not request_id or len(request_id) > 256):
+    if request_id is not None and (
+        not isinstance(request_id, str) or not request_id or len(request_id) > 256
+    ):
         return "request_id must be a non-empty string of at most 256 characters"
     if internal:
         if "ignore_rules" in params and params["ignore_rules"] is not True:
             return "ignore_rules is fixed on for locked sessions"
-        if "toolsets" in params and params["toolsets"] != []:
-            return "locked sessions cannot enable toolsets"
+        if "toolsets" in params and params["toolsets"] != locked_test_toolsets():
+            return "locked sessions cannot enable caller-selected toolsets"
     return None
 
 
@@ -184,6 +378,15 @@ def locked_local_model_config_problem(config: Any) -> str | None:
     raw_url = model.get("base_url")
     if not isinstance(raw_url, str) or not raw_url.strip():
         return "model.base_url is missing"
+    inference_profile = os.environ.get("ZAUR_INFERENCE_PROFILE", "")
+    if inference_profile == "":
+        expected_port = 11434
+    elif inference_profile == "macos-isolated-docker":
+        # This fixed profile is injected only by ZAUR's network-none macOS test
+        # container; its loopback relay is fed through the host's docker-exec stdio broker.
+        expected_port = 11435
+    else:
+        return "ZAUR_INFERENCE_PROFILE is not an authorized locked profile"
     parsed = None
     try:
         parsed = urlsplit(raw_url.strip())
@@ -192,9 +395,17 @@ def locked_local_model_config_problem(config: Any) -> str | None:
         port = parsed.port
     except (ValueError, TypeError):
         local, port = False, None
-    if (parsed is None or parsed.scheme != "http" or not local or parsed.username or parsed.password
-            or parsed.query or parsed.fragment or port != 11434):
-        return "model.base_url must use the loopback Ollama endpoint on port 11434"
+    if (
+        parsed is None
+        or parsed.scheme != "http"
+        or not local
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or port != expected_port
+    ):
+        return f"model.base_url must use the locked loopback inference endpoint on port {expected_port}"
     if config.get("fallback_providers") != []:
         return "fallback_providers must be explicitly empty"
     plugins = config.get("plugins")
@@ -205,7 +416,9 @@ def locked_local_model_config_problem(config: Any) -> str | None:
     return None
 
 
-def is_rpc_method_allowed(name: str, params: dict | None = None, config: dict | None = None) -> bool:
+def is_rpc_method_allowed(
+    name: str, params: dict | None = None, config: dict | None = None
+) -> bool:
     """Apply a deny-by-default method policy to both JSON-RPC transports in locked mode.
 
     Session persistence/navigation and the primary chat admission path stay usable. Host access,
@@ -223,11 +436,18 @@ def is_rpc_method_allowed(name: str, params: dict | None = None, config: dict | 
     if name == "session.create":
         return locked_session_create_problem(params) is None
     if name == "session.resume":
+        session_id = params.get("session_id")
         return (
             set(params) <= {"session_id", "omit_messages", "display_projection"}
-            and isinstance(params.get("session_id"), str)
-            and bool(params["session_id"].strip())
-            and all(type(params[key]) is bool for key in ("omit_messages", "display_projection") if key in params)
+            and isinstance(session_id, str)
+            and bool(session_id.strip())
+            and len(session_id) <= 256
+            and "\0" not in session_id
+            and all(
+                type(params[key]) is bool
+                for key in ("omit_messages", "display_projection")
+                if key in params
+            )
         )
     if name == "session.branch_stored":
         return False

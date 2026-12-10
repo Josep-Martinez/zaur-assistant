@@ -249,7 +249,15 @@ def _session_toolsets(session) -> tuple:
     if agent is not None:
         return getattr(agent, "enabled_toolsets", None), getattr(agent, "disabled_toolsets", None)
     with _session_profile_runtime_scope(session or {}):
-        return _load_enabled_toolsets(_resolve_agent_platform(_session_source(session))), _load_disabled_toolsets()
+        enabled = _load_enabled_toolsets(_resolve_agent_platform(_session_source(session)))
+        disabled = _load_disabled_toolsets()
+        # A lazy session has no agent to carry the locked operator grant. Reapply the same
+        # process-scoped calculator profile used by agent_factory, inside its own profile scope.
+        from hermes_cli.zaur_policy import locked_test_toolsets
+
+        if test_toolsets := locked_test_toolsets():
+            enabled = test_toolsets
+        return enabled, disabled
 
 
 def _toolset_rows(params: dict, *, with_tools: bool) -> list[dict]:

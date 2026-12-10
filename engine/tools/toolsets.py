@@ -16,6 +16,7 @@ from typing import Dict, List, Any, Set, Optional, Tuple
 
 from hermes_cli.config import get_env_value
 from hermes_cli.platforms import PLATFORMS as _PLATFORMS_REGISTRY
+from hermes_cli.zaur_policy import locked_test_tool_profile_enabled
 from hermes_cli.toolset_scope import (
     _TOOLSET_PLATFORM_RESTRICTIONS, toolset_allowed_for_platform as _toolset_allowed_for_platform)
 from hermes_cli.toolset_validation import parse_platform_toolsets_value
@@ -242,6 +243,16 @@ TOOLSETS = {
         ],
     ),
 }
+
+# The calculator toolset exists only in a process explicitly launched with the
+# locked ZAUR test profile. The profile is operator-controlled at process start;
+# RPC/session input cannot add it. Ordinary locked runtimes therefore retain the
+# empty toolset inventory used by the product profile.
+if locked_test_tool_profile_enabled():
+    TOOLSETS["zaur-test-calculator"] = _ts(
+        "Synthetic deterministic calculator; test profile only",
+        ["zaur_test_add"],
+    )
 
 # Core-tools-only ``hermes-<platform>`` bundles of platforms that left core (their plugin registers no toolset).
 # A saved selection naming one (a cron job's ``enabled_toolsets``, a ``platform_toolsets`` row, delegation) still
@@ -624,6 +635,10 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
         _apply_toolset_selection(tools, enabled, quiet_mode, disable=False)
     else:
         for ts_name in get_all_toolsets():
+            # Test-only grants are never inherited from an unrestricted/default selection;
+            # the locked gateway must name the exact test toolset on its frozen session.
+            if ts_name == "zaur-test-calculator":
+                continue
             if ts_name not in TOOLSET_SESSION_PLATFORMS:
                 tools.update(resolve_toolset(ts_name))
     # Disabled toolsets are always subtracted LAST, so a tool in a disabled

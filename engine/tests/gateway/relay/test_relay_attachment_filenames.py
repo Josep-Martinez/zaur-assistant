@@ -297,13 +297,13 @@ async def test_native_admission_envelope_round_trips_the_names(tmp_path, monkeyp
     from gateway.session_authority import initialize_session_authority
     from gateway.session_envelope import restore_native, snapshot_native
     from persistence.core.errors import AuthorityRefusal
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
 
     chat = "15551234567@s.whatsapp.net"
-    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "15551234567")
+    monkeypatch.setenv("WHATSAPP_CLOUD_ALLOWED_USERS", "15551234567")
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / "sessions"))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={"session_path": str(tmp_path / "wa")}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    runner.adapters = {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id="default", instance_id="names")
     files = []
     for stem in ("one", "two"):

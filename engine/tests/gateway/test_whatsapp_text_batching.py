@@ -11,7 +11,7 @@ Batch delays are read from ``config.extra`` (config.yaml), not env vars.
 
 from gateway.config import Platform, PlatformConfig
 from gateway.platforms.event import MessageEvent, MessageType
-from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
 from gateway.session import SessionSource
 
 
@@ -23,7 +23,7 @@ def _make_adapter(**extra):
 
 def _event(text):
     src = SessionSource(
-        platform=Platform.WHATSAPP,
+        platform=Platform.WHATSAPP_CLOUD,
         chat_id="chat123",
         chat_type="dm",
         user_id="user1",

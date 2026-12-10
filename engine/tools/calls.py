@@ -236,11 +236,21 @@ def _approval_observability(ids: CallIds):
 
 
 def _execute_tool(function_name: str, function_args: dict[str, Any], original_args: dict[str, Any], ids: CallIds,
-                  *, user_task: Optional[str], enabled_tools: Optional[list[str]], skip_tool_execution_middleware: bool) -> Any:
+                  *, user_task: Optional[str], enabled_tools: Optional[list[str]],
+                  enabled_toolsets: Optional[list[str]], disabled_toolsets: Optional[list[str]],
+                  skip_tool_execution_middleware: bool) -> Any:
     """Run the registry handler (through tool-execution middleware unless skipped)
     with the approval observability context bound for the duration."""
     dispatch_kwargs: dict[str, Any] = {
         "task_id": ids.task_id, "session_id": ids.session_id, "conversation_id": ids.conversation_id}
+    if function_name in {
+        "zaur_test_add",
+        "tool_search",
+        "tool_describe",
+        "tool_call",
+    }:
+        dispatch_kwargs["enabled_toolsets"] = enabled_toolsets
+        dispatch_kwargs["disabled_toolsets"] = disabled_toolsets
     if function_name == "execute_code":
         dispatch_kwargs["turn_id"] = ids.turn_id
         # Prefer the caller's list so subagents can't overwrite the parent's
@@ -316,6 +326,10 @@ def handle_function_call(
     function_name = _LEGACY_TOOL_ALIASES.get(function_name, function_name)
     ids = CallIds(task_id, session_id, tool_call_id, turn_id, api_request_id, conversation_id)
     start = time.monotonic()
+    if function_name == "zaur_test_add":
+        from hermes_cli.zaur_policy import locked_test_tool_call_allowed
+        if not locked_test_tool_call_allowed(enabled_toolsets, disabled_toolsets):
+            return tool_error("The ZAUR calculator test tool is not authorized for this session.")
     if refusal := tool_context.hosted_tool_refusal(function_name):
         # Callers outside the agent loop (execute_code RPC, the session kernel, the MCP bridge,
         # connector batches) meet the same allowlist before bridges, connectors or the registry.
@@ -387,7 +401,9 @@ def handle_function_call(
         if function_name == "execute_code" and enabled_tools is not None:
             enabled_tools = _execute_code_tool_names(enabled_tools, enabled_toolsets, disabled_toolsets)
         result = _execute_tool(function_name, function_args, original_args, ids, user_task=user_task,
-                               enabled_tools=enabled_tools, skip_tool_execution_middleware=skip_tool_execution_middleware)
+                               enabled_tools=enabled_tools, enabled_toolsets=enabled_toolsets,
+                               disabled_toolsets=disabled_toolsets,
+                               skip_tool_execution_middleware=skip_tool_execution_middleware)
         duration_ms = _elapsed_ms(start)
         _emit(result, duration_ms=duration_ms)
         return _apply_transform_tool_result_hook(function_name, function_args, result, duration_ms, ids)

@@ -32,12 +32,12 @@ class _RunningAgent:
 
 
 async def _busy_rig(tmp_path, monkeypatch):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
+    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='busy-voice')
     runner._wire_adapter_handlers(adapter)
     sent = []
@@ -138,7 +138,7 @@ async def test_same_clip_forwarded_to_another_chat_still_echoes_there(tmp_path, 
     runner, authority, source, _agent, sent = await _busy_rig(tmp_path, monkeypatch)
     clip = tmp_path / 'note.ogg'
     clip.write_bytes(b'OggS forwarded clip')
-    other = runner.adapters[Platform.WHATSAPP].build_source(
+    other = runner.adapters[Platform.WHATSAPP_CLOUD].build_source(
         chat_id='15557654321@s.whatsapp.net', user_id=CHAT, chat_type='dm')
     try:
         restored = await _admit_busy_voice(runner, authority, source, clip)
@@ -167,7 +167,7 @@ async def test_a_forwarded_copy_never_takes_the_busy_messages_transcript(tmp_pat
     runner, authority, source, agent, sent = await _busy_rig(tmp_path, monkeypatch)
     clip = tmp_path / 'note.ogg'
     clip.write_bytes(b'OggS forwarded busy clip')
-    other = runner.adapters[Platform.WHATSAPP].build_source(
+    other = runner.adapters[Platform.WHATSAPP_CLOUD].build_source(
         chat_id='15557654321@s.whatsapp.net', user_id=CHAT, chat_type='dm')
     try:
         restored = await _admit_busy_voice(runner, authority, source, clip)
@@ -220,7 +220,7 @@ async def test_a_refused_busy_echo_is_sent_by_the_turn(tmp_path, monkeypatch):
         shown.append(content)
         return SendResult(success=True, message_id='s')
 
-    monkeypatch.setattr(runner.adapters[Platform.WHATSAPP], 'send', send)
+    monkeypatch.setattr(runner.adapters[Platform.WHATSAPP_CLOUD], 'send', send)
     clip = tmp_path / 'note.ogg'
     clip.write_bytes(b'OggS refused echo')
     try:
@@ -250,7 +250,7 @@ async def test_a_partly_refused_busy_echo_repeats_no_shown_clip(tmp_path, monkey
         shown.append(content)
         return SendResult(success=True, message_id='s')
 
-    monkeypatch.setattr(runner.adapters[Platform.WHATSAPP], 'send', send)
+    monkeypatch.setattr(runner.adapters[Platform.WHATSAPP_CLOUD], 'send', send)
     clips = []
     for name in words:
         clips.append(tmp_path / name)

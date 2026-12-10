@@ -83,11 +83,13 @@ def _pin_matched_entries(store: MemoryStore, payload: dict[str, Any]) -> Optiona
 
 def _gate_or_stage(store: MemoryStore, summary: str, detail: str, payload: dict[str, Any]) -> Optional[str]:
     """JSON tool-result string when the write must NOT proceed (blocked or staged
-    for approval), None to proceed. Fails open if the gate module can't load."""
+    for approval), None to proceed. Fails closed if the gate module can't load."""
     try:
         from approval import write_approval as wa
     except Exception:
-        return None
+        logger.warning("Memory write refused because approval controls are unavailable")
+        FAILURE_CLASS.set("gate_refused")
+        return tool_error("Memory write refused because approval controls are unavailable.", success=False)
     decision = wa.evaluate_gate(wa.MEMORY, inline_summary=summary, inline_detail=detail)
     if decision.allow:
         return None

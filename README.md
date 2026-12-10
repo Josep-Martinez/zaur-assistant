@@ -6,22 +6,22 @@
 
 <p align="center"><strong>Asistente personal local y autohospedado</strong></p>
 
-ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y diseñado para inferencia local. Esta versión prepara su configuración, instalación, servicios Linux, entorno Compose de pruebas y copias cifradas. No incluye conectores personales ni una aplicación web propia.
+ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y diseñado para inferencia local. Esta versión prepara configuración, instalación, servicios Linux, entorno Compose de pruebas y copias cifradas. No incluye conectores personales ni una aplicación web propia.
 
 ## Estado de esta versión
 
-- Hermes Agent estable `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
-- La Fase 1B se completó para el alcance de infraestructura de desarrollo el 7 de diciembre. El runner canónico Hermes pasó 138 regresiones de gates y RPC y 116 pruebas de telemetría; la suite raíz pasó 71/71. El gateway arrancó en Compose con `locked-v1`; el CLI clásico se denegó, el `PluginManager` descubrió 55 manifests sin importar ni inicializar plugins generales y la resolución efectiva produjo cero schemas CLI. El subsistema de proveedores cargó solo la excepción local `custom`.
-- El staging de fuente limpia medido contiene 11.588 archivos seleccionados para runtime y 97.874.220 bytes de código/contenido fuente. El árbol staged ocupa 99.557.527 bytes en 11.590 archivos físicos al incluir `zaur-runtime-payload.json` (1.683.078 bytes) y `.zaur-vendor.json` (229 bytes). La fuente medida contiene 28.336 archivos y 277.048.110 bytes. Estas cifras no representan dependencias instaladas ni tamaño de imagen. El manifiesto de la imagen runtime construida contiene 11.594 archivos. La fuente permanece en el repo; no se redujo el extra Python `all` ni se midió el tamaño de las dependencias instaladas o del disco ocupado.
-- Ollama fijado en `v0.40.21` para instalaciones Linux; no se instala ni actualiza Ollama en macOS.
-- El build real ARM64 creó `zaur-hermes:dev`, `zaur-llm-gateway:dev` y `zaur-backup:dev`; `ZAUR_COMPOSE_START=true scripts/compose-smoke.sh` pasó health, usuario 10001, rootfs de solo lectura, capacidades, límites, red interna, ausencia de puertos y mounts de host, relay mock y persistencia sintética. Se corrigió el destino del Python bootstrap de uv para conservar la generación PM en el volumen de runtime. La inferencia local directa con el modelo ya instalado `qwen3.5:4b` respondió `4` con `OLLAMA_NO_CLOUD=1`; Hermes→Ollama no se probó y la Fase 1C permanece sin iniciar, pendiente de revisión del usuario.
-- La Webapp actual de Hermes está desactivada. Se revisó el renderer de Desktop/Webapp y no se extrajo UI: sus componentes dependen del workspace compartido, del estado y API del Desktop y de bridges de host; no hay una frontera reutilizable revisada para ZAUR. El Dashboard legacy tampoco es una base adecuada. La futura web requiere un API allowlist propio en servidor.
-- El gateway se ejecutó dentro de la imagen construida. En una inspección aislada, con red desactivada y rootfs de solo lectura, el proveedor efectivo fue `custom`, `openai` no se descubrió, el endpoint fue `127.0.0.1:11434`, el fallback quedó vacío y no se configuraron MCP ni toolsets CLI.
-- Hermes está presente en `engine/` con un manifiesto de procedencia y un verificador. El 7 de diciembre el verificador oficial pasó en una copia limpia temporal contra GitHub: 28.327 archivos upstream, 57 deltas ZAUR (9 adiciones), 44 finales CRLF normalizados y 28.336 archivos / 277.048.110 bytes verificados. El checkout vivo contiene archivos ignorados de entorno que impiden usarlo directamente como staging/verificación limpia; no se borraron. Esto tampoco verifica la autoría criptográfica del commit, que GitHub marca como no verificada.
-- El primer smoke posterior al build encontró que el Python PM seleccionado apuntaba a `/tmp`, ruta que no sobrevivía al builder. Se movió `UV_PYTHON_INSTALL_DIR` a `/var/lib/zaur/hermes/tools/uv-bootstrap-python` y se añadió una regresión; el segundo build y smoke pasaron. Esto no valida instalación nativa Linux/macOS, hardware AMD64 ni el confinamiento del sistema operativo.
-- CodeRabbit y las automatizaciones GitHub de Hermes no forman parte de ZAUR. `engine/.github/` se eliminó; toda la infraestructura GitHub se administra en `.github/` de la raíz. El workflow unificado ya está preparado, pero no se ha ejecutado en GitHub. Hermes aún contiene rutas y código de revisión/webhook, por lo que no se configurarán credenciales hasta bloquear y probar esas rutas en runtime.
-- ZAUR Web será una interfaz administrativa solo local. Frontend, backend, gateway administrativo y Ollama escucharán únicamente en loopback o sockets Unix. No habrá acceso desde LAN/Internet, túneles, proxies inversos externos ni Tailscale. Las conexiones salientes de conectores autorizados no abren acceso al panel; los canales de mensajería tienen controles de identidad independientes.
-- La seguridad se trabaja desde el inicio. La publicación y el uso de cuentas personales requieren además completar la Fase 9 del roadmap con pruebas de ejecución, pentest controlado, confinamiento efectivo, recuperación y al menos 72 horas de operación continua.
+- Hermes Agent `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`; la comparación de contenido upstream pasa en snapshot limpio actual. La firma del tag no es verificable.
+- Hermes Desktop/Electron y Nix node-gyp innecesarios se quitaron; el renderer Webapp upstream se conserva para su evaluación futura. Ningún frontend Hermes ni asset de marca se reutiliza como interfaz ZAUR.
+- ZAUR Web será exclusivamente local: sin LAN/Internet, túneles, proxies externos ni Tailscale. La auditoría integral y el periodo de validación de 72 horas siguen bloqueantes antes de producción/publicación.
+- Evidencia, comandos y límites exactos en [testing-and-ci.md](docs/testing-and-ci.md); procedencia, riesgos y licencias en los documentos de investigación.
+- Revisión actual: rama `Fase_1C-Inferencia_local_real`, HEAD base `a55617169fd27fb0a278ba158290bb10661ed98f` más cambios locales. Evidencias técnicas persistentes en `.zaur/dev-evidence/20261209T-session-memory-tools-streaming/`.
+- Fase 1B — Simplificación del motor completada para infraestructura de desarrollo. En el snapshot de trabajo, suite raíz **296 pruebas y 172 subpruebas**; pruebas dirigidas de bridge y aprobación/memoria también pasaron. La ejecución hosted `48131939372` corresponde a un commit anterior; los cambios actuales no se han publicado ni validado en GitHub Actions.
+- Fase 1C — Inferencia local real continúa parcial. La imagen `sha256:21df3d36…3370ffdf` aisló el Engine (UID 10001, rootfs RO, red `none`, 4 GiB, 2 CPU, 128 PID). Qwen 3.5 4B respondió mediante ZAUR; el contexto efectivo fue 4096. La respuesta textual se transmitió en vivo (21 deltas; primer texto 2,228 s; fin 3,034 s). Se validó el tool call sintético `zaur_test_add(17,25) → 42` y una respuesta auxiliar de Hermes validada por JSON Schema live con Qwen.
+- La memoria sintética se añade a SQLite solo tras aprobación nativa del operador, persiste tras reinicio y se recupera mediante FTS5 léxico; no es búsqueda semántica. Update/delete no se exponen en el runtime. El esquema live validado corresponde a la llamada auxiliar de auto-título; aún no existe una API pública de salida estructurada y la matriz completa de recuperación está pendiente.
+- OSV posterior a regenerar SPDX PNPM: 12 ocurrencias/11 grupos; diez del placeholder local `hermes-agent==0.0.0` y un advisory real bajo en `minimatch@11.0.9`. `11.0.10` queda bajo cuarentena PNPM hasta 2026-12-14 19:39 UTC. Licencias, assets y SBOM de distribución siguen pendientes; la redistribución general no está aprobada.
+- Fase 1A — Incorporación de Hermes sigue parcial por avisos, licencias, inventario de distribución y CI hosted. Fase 2 — Confinamiento y operación no iniciada.
+- ZAUR no incorporará WhatsApp; Telegram sigue previsto para la Fase 4. Fase 2 no se ha iniciado formalmente. La auditoría integral y la validación de 72 horas siguen bloqueantes antes de producción/publicación.
+- Evidencia, comandos y límites exactos en [testing-and-ci.md](docs/testing-and-ci.md); procedencia, riesgos y licencias en los documentos de investigación.
 
 ## Requisitos
 
@@ -31,11 +31,11 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 | Docker de desarrollo | Docker Engine/Desktop y Compose v2; Ubuntu 24.04 fijado, ARM64 o AMD64 |
 | Linux nativo experimental | Ubuntu 24.04 o Linux Mint 22.3, systemd, AMD64 o ARM64; requiere privilegios para instalar servicios |
 
-En esta ejecución (7 de diciembre) pasaron la suite raíz (71/71), 138 regresiones Hermes canónicas, 116 pruebas de telemetría compartida, 10 pruebas de layout Docker, 1 de limpieza de instalación y 6 de payload. El build creó las tres imágenes ARM64 y el smoke Compose pasó después de corregir el intérprete PM que faltaba en el volumen inicial. El gateway inició; la auditoría dinámica de la imagen confirmó cero plugins importados/inicializados/habilitados, cero schemas CLI efectivos, `custom` como proveedor y endpoint loopback sin fallback. La inferencia directa con `qwen3.5:4b` y `OLLAMA_NO_CLOUD=1` respondió `4`; no se descargó ningún modelo. La Fase 1C sigue sin iniciar. La revisión de Webapp concluye que no hay una frontera reutilizable de componentes segura; no se reutilizó UI upstream. La licencia de assets y el SBOM exacto de distribución siguen pendientes antes de distribuir, y el aislamiento nativo Linux/macOS sigue fuera de esta validación. Consulta [testing-and-ci.md](docs/testing-and-ci.md) para evidencia, comandos y límites.
+Las pruebas, comandos y limitaciones están en [testing-and-ci.md](docs/testing-and-ci.md). La conversación actual ZAUR→Ollama está demostrada; no confundir sus resultados con la suite Compose mock ni con validación Linux nativa.
 
 ## Uso en Docker
 
-El Dockerfile instala Hermes en `hermes-builder`; la imagen final copia el runtime y sus artefactos fijados, no el árbol fuente ni las interfaces excluidas. Se construyeron las tres imágenes ARM64 y el smoke Compose pasó tras corregir la ubicación del Python PM para volúmenes nuevos. Necesita acceso a los paquetes fijados; no clona Hermes upstream. El smoke es de desarrollo en Docker Desktop y no valida Linux nativo ni el aislamiento del sistema operativo.
+El Dockerfile instala Hermes en `hermes-builder`; la imagen final copia el runtime y sus artefactos fijados, no el árbol fuente ni las interfaces excluidas. Build y smoke de las tres imágenes pasaron en ARM64 y AMD64 emulado. El modo `mock` no ejecuta modelo; el intento con Ollama real falló en health 503 por loopback del host. Es prueba Docker Desktop de desarrollo, no Linux nativo, AMD64 físico ni aislamiento del host.
 
 ```bash
 ./zaur dev up mock       # proxy de inferencia simulado; no ejecuta un modelo
@@ -49,24 +49,27 @@ El Dockerfile instala Hermes en `hermes-builder`; la imagen final copia el runti
 ./zaur dev audit-tools   # muestra herramientas efectivas de Hermes
 ```
 
-La Fase 1C aún no se ha iniciado. Hermes no ha completado una conversación mediante Ollama desde Compose; el modo Ollama del relay devolvió HTTP 503 en evidencia anterior. No abras el bind del servidor a LAN para sortearlo. La inferencia local directa de esta ejecución usó solo el modelo existente `qwen3.5:4b` con `OLLAMA_NO_CLOUD=1`.
+`./zaur dev` sigue siendo el perfil Compose de compatibilidad/mock y su chat ordinario permanece cerrado. Para inferencia experimental por ZAUR Engine en macOS, usa `./zaur macos`; no abras el bind de Ollama a la LAN.
 
 ## Instalación nativa
 
-En macOS, primero se puede validar la detección sin modificar el sistema:
+El runtime experimental de macOS usa Docker para aislar Hermes y un broker stdio de host hacia Ollama loopback; no instala Hermes globalmente ni modifica el inicio automático del sistema. En este entorno de desarrollo:
 
 ```bash
-./install.sh --dry-run
+./zaur macos install
+./zaur macos start
+./zaur macos status
+./zaur macos ollama-check
+./zaur macos health
+./zaur macos chat --prompt 'Responde brevemente en español.' --metrics-json
+./zaur macos logs
+./zaur macos restart
+./zaur macos stop
 ```
 
-La instalación experimental guarda el código y los datos en `~/Library/Application Support/ZAUR`. El instalador consume el árbol local y su staging filtrado; no se ha validado una instalación limpia nativa de macOS. No necesita descargar el repositorio Hermes, pero la preparación de Python y dependencias puede descargar paquetes fijados. No se instalaron modelos ni se conectaron cuentas:
+El ciclo completo se ejecutó en una imagen experimental identificada en `docs/testing-and-ci.md`; los volúmenes de prueba contienen datos sintéticos y deben eliminarse al cerrar una ejecución. El contexto actual es 4096 y el modelo permitido es `qwen3.5:4b`. El modo requiere Ollama nativo local y Docker Desktop. No equivale a una instalación nativa de Linux, aislamiento completo del anfitrión ni producción. No conectes cuentas o datos personales.
 
-```bash
-./install.sh
-ZAUR_MODEL_NAME=qwen3.5:4b ./zaur macos chat
-```
-
-El registro en `launchd` es opcional y requiere indicar un modelo que ya esté instalado en Ollama: `ZAUR_MODEL_NAME=qwen3.5:4b ./install.sh --enable-launchd`. ZAUR no descarga el modelo. Eso inicia un gateway sin canales y sin Webapp; el proceso corre como el usuario macOS y **no es un límite de seguridad suficiente para contenido personal hostil**.
+El perfil `calculator` y las escrituras sintéticas de memoria son opt-in de operador para pruebas; ambos permanecen desactivados en el perfil normal. La revisión de memoria se hace con `./zaur macos memory pending`, `preview ID`, `approve ID SHA256` o `reject ID`. No uses un perfil de prueba con datos reales.
 
 En Ubuntu/Mint, el instalador nativo configura un usuario de servicio, permisos, Ollama en loopback y systemd. No lo ejecutes sobre este Mac:
 
@@ -120,4 +123,4 @@ La restauración reemplaza estado/configuración/credenciales tras crear antes u
 
 ## Licencia
 
-ZAUR conserva su licencia MIT para el código propio. Hermes está incorporado en `engine/`; conserva su licencia raíz MIT y avisos anidados detectados. La identidad exacta del árbol, fonts y algunos assets aún requieren verificación antes de redistribuirlos. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), la [auditoría local](docs/research/hermes-local-audit.md) y el [ADR 0007](docs/adr/0007-vendor-hermes-source.md). ZAUR es independiente y no es un producto oficial de Nous Research.
+ZAUR conserva su licencia MIT para el código propio. Hermes está incorporado en `engine/`; su correspondencia de archivos con los objetos Git oficiales se verificó en copia limpia, pero el tag/commit no tienen firma verificable. Los avisos anidados se conservan; licencias de algunos assets/dependencias y el SBOM del artefacto distribuible siguen pendientes. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), la [auditoría local](docs/research/hermes-local-audit.md) y el [ADR 0007](docs/adr/0007-vendor-hermes-source.md). ZAUR es independiente y no es un producto oficial de Nous Research.

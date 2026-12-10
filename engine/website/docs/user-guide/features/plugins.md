@@ -439,7 +439,7 @@ hermes plugins remove my-plugin              # uninstall; also drops it from plu
                                              # and resets memory.provider when it was the live provider
 hermes plugins enable my-plugin              # add to allow-list
 hermes plugins disable my-plugin             # remove from allow-list + add to disabled (bundled platforms:
-                                             # either spelling works, e.g. photon-platform or platforms/photon)
+                                             # either spelling works, e.g. line-platform or platforms/line)
 hermes plugins capabilities [my-plugin]      # declared vs granted capabilities
 hermes plugins config my-plugin              # view and edit the plugin's settings (interactive editor);
                                              # a terminal install also lists them and asks "Edit these now?"

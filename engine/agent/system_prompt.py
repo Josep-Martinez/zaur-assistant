@@ -629,12 +629,26 @@ def _alibaba_identity_part(agent: Any) -> list[str]:
     ]
 
 
+def _canonical_workspace_key(value: Any) -> str:
+    """Normalize equivalent filesystem spellings before comparing workspace identity.
+
+    macOS commonly exposes the same temporary directory through both ``/var/tmp`` and
+    ``/private/var/tmp``.  A resumed session may therefore carry a different lexical path
+    from the one returned by ``os.getcwd()`` even though it is still in the same workspace.
+    """
+    try:
+        raw = str(value).strip() if value is not None else ""
+        return str(Path(raw).expanduser().resolve()) if raw else ""
+    except (OSError, RuntimeError, TypeError, ValueError):  # deleted cwd, symlink loop, or malformed value
+        return ""
+
+
 def _workspace_pin_key() -> str:
     """The directory the workspace probe inspects, which is also the prompt's ``Current working
     directory``: a build with no cwd bound (launch dir) and a later one binding that same dir
     (TUI ``/compress``) are one workspace, not two."""
     try:
-        return str(resolve_context_cwd() or resolve_agent_cwd())
+        return _canonical_workspace_key(resolve_context_cwd() or resolve_agent_cwd())
     except OSError:  # deleted cwd
         return ""
 
@@ -690,8 +704,10 @@ def _seed_workspace_pin(agent: Any, key: str) -> None:
     if not prompt:
         return
     stored_cwd = runtime_host_value(prompt, "Current working directory")
-    if stored_cwd and stored_cwd != key:
-        return
+    if stored_cwd:
+        stored_key = _canonical_workspace_key(stored_cwd)
+        if not stored_key or stored_key != key:
+            return
     block = _persisted_workspace_block(prompt, key)
     # Only a real snapshot is adopted: a prompt without one (built on a surface without the
     # coding posture, or with tools off) leaves the pin open so this build captures one.

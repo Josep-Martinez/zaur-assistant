@@ -39,22 +39,19 @@ def _exec_py(image: str, py: str) -> str:
 
 
 
-def test_photon_baked_dependencies_load_without_writes_or_network(built_image: str) -> None:
-    """The non-root runtime uses the baked sidecar, including its npm patch."""
+def test_photon_source_and_sidecar_dependencies_are_absent(built_image: str) -> None:
+    """The runtime image must not distribute Photon sources or sidecar deps."""
     py = '''
-import subprocess
-from plugins.platforms.photon.sidecar_paths import SOURCE_SIDECAR_DIR, resolve_sidecar_dir, dir_writable
-sidecar = resolve_sidecar_dir()
-assert sidecar == SOURCE_SIDECAR_DIR, sidecar
-assert not dir_writable(sidecar / 'node_modules')
-child = subprocess.run(['node', '--input-type=module', '-e',
-    "import {patchSpectrumTs} from './patch-spectrum-mixed-attachments.mjs'; "
-    "patchSpectrumTs(); await import('spectrum-ts'); console.log('PHOTON_LOADED')"],
-    cwd=sidecar, capture_output=True, text=True, timeout=30)
-assert child.returncode == 0, child.stderr
-print(child.stdout.strip())
+from pathlib import Path
+root = Path('/opt/hermes')
+for path in (
+    root / 'plugins/platforms/photon',
+    root / 'scripts/whatsapp-bridge',
+):
+    assert not path.exists(), f'optional integration leaked into runtime image: {path}'
+print('OPTIONAL_INTEGRATIONS_ABSENT')
 '''
-    assert _exec_py(built_image, py).endswith('PHOTON_LOADED')
+    assert _exec_py(built_image, py).endswith('OPTIONAL_INTEGRATIONS_ABSENT')
 
 
 def test_prebuilt_bundle_present_and_no_runtime_install(built_image: str) -> None:

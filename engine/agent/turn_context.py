@@ -602,6 +602,7 @@ def _publish_runtime_main(agent: Any) -> None:
                 "requested_provider", "base_url", "api_key", "api_mode", "auth_mode", "session_id"
             )},
             cache_scope=_cache_scope,
+            zaur_output_token_limit=getattr(agent, "_zaur_output_token_limit", None),
         )
 
 

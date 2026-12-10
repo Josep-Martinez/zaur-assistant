@@ -2,15 +2,15 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "annotations": [
     {
-      "annotationDate": "2026-12-06T20:43:01Z",
+      "annotationDate": "2026-12-07T23:17:11Z",
       "annotationType": "OTHER",
       "annotator": "Tool: ZAUR generate_python_lock_sbom.py",
       "comment": "The lockfile contains package identities and artifact SHA-256 values, but no license declarations. Dependency license fields are therefore NOASSERTION; this inventory is not a legal approval or an installed-runtime SBOM."
     }
   ],
   "creationInfo": {
-    "comment": "Input lockfile SHA-256: e46a7b030a9b4b7c3a5e2194fb77c69a70877a5539e7bb62d9a063ef5809e8be",
-    "created": "2026-12-06T20:43:01Z",
+    "comment": "Input lockfile SHA-256: 100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457",
+    "created": "2026-12-07T23:17:11Z",
     "creators": [
       "Tool: ZAUR generate_python_lock_sbom.py"
     ]
@@ -19,7 +19,7 @@
   "documentDescribes": [
     "SPDXRef-RootPackage"
   ],
-  "documentNamespace": "https://spdx.org/spdxdocs/zaur-1ca9c1f5-ab51-569c-9a7a-c72df09b3da8",
+  "documentNamespace": "https://spdx.org/spdxdocs/zaur-3cbf10fc-b1b2-5b45-a37f-7dfaf0977e37",
   "name": "Hermes Agent Python lock inventory",
   "packages": [
     {
@@ -4905,23 +4905,23 @@
       "versionInfo": "0.4.0"
     },
     {
-      "SPDXID": "SPDXRef-Package-c2a72890915b1af95b852bce",
+      "SPDXID": "SPDXRef-Package-fd1cce25e2c81ae919ae2fbd",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "ee7af8ede36dcaf12e1016d9f7c3a63ecd5497d46f85dab21b8c779b8f944e97"
+          "checksumValue": "91d2427a74e2a5e78a1c94fc348dc8803b5f3f64dc5d6e6bab10bad29278650f"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "fd7d4fca497bf3e3d0945a13261f8e684f2aef12ce7cf76aef26e13bf7388b88"
+          "checksumValue": "a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3"
         }
       ],
       "copyrightText": "NOASSERTION",
-      "downloadLocation": "https://files.pythonhosted.org/packages/35/6c/730b340182f1fd74d4ef8d3f35431ce84f8f97b1a1f2afd145174b7bb047/filelock-4.2.6.tar.gz",
+      "downloadLocation": "https://files.pythonhosted.org/packages/40/b8/a74f3f881abc18a1c5a79db682eeaef2913703dc9c1b7abb39b880285f5b/filelock-4.3.3.tar.gz",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:pypi/filelock@4.2.6",
+          "referenceLocator": "pkg:pypi/filelock@4.3.3",
           "referenceType": "purl"
         }
       ],
@@ -4930,7 +4930,7 @@
       "licenseDeclared": "NOASSERTION",
       "name": "filelock",
       "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/uv.lock; source metadata: {\"registry\": \"https://pypi.org/simple\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
-      "versionInfo": "4.2.6"
+      "versionInfo": "4.3.3"
     },
     {
       "SPDXID": "SPDXRef-Package-5f59a5f8b339a6dcd63e7033",
@@ -16391,23 +16391,23 @@
       "versionInfo": "2.4.0"
     },
     {
-      "SPDXID": "SPDXRef-Package-22a1d2fde98331b314a30d28",
+      "SPDXID": "SPDXRef-Package-e34aa2093e062e03b14a8962",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "14bc073439513d7773662a338f4db9829cf16c12b74b9568e2d2689975fbd7fc"
+          "checksumValue": "7a90434311f2d9914b1902490439d2c37b9477cd27958ff5f67021afa3e5db0b"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "6e4998f8b4762acdfea85f9bfd5b4032e0bb50038dc04bf82011b42d5d1145c5"
+          "checksumValue": "adf2c822d2d8908a1dce0121da7da6511851fbd33080e61da8d2ba1e0677e8f3"
         }
       ],
       "copyrightText": "NOASSERTION",
-      "downloadLocation": "https://files.pythonhosted.org/packages/92/f5/e1dfe8e1d91c54ce212fd93916eb01fd1c590f413be0a0978c39a97aa1bb/semver-3.1.0.tar.gz",
+      "downloadLocation": "https://files.pythonhosted.org/packages/00/72/8b815ec1af19017aa9eacebb242715017d9950490a43319087af7758b19d/semver-3.2.0.tar.gz",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:pypi/semver@3.1.0",
+          "referenceLocator": "pkg:pypi/semver@3.2.0",
           "referenceType": "purl"
         }
       ],
@@ -16416,7 +16416,7 @@
       "licenseDeclared": "NOASSERTION",
       "name": "semver",
       "sourceInfo": "Inventory record from /Users/josep/Projects/zaur-assistant/engine/uv.lock; source metadata: {\"registry\": \"https://pypi.org/simple\"}. Python lock entries may cover optional extras and mutually exclusive platform artifacts; this is not an installed-environment inventory.",
-      "versionInfo": "3.1.0"
+      "versionInfo": "3.2.0"
     },
     {
       "SPDXID": "SPDXRef-Package-e243114a9eaa39a07dfb04da",

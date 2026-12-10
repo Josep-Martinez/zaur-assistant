@@ -15,6 +15,7 @@ import pytest
 
 from tui_gateway import server
 from tui_gateway.methods_profiles import _save_toolset_pin
+from hermes_cli.zaur_policy import TEST_TOOLSET
 
 LAUNCH_PIN = ["web", "browser", "terminal"]
 WORKER_PIN = ["file", "clarify"]
@@ -23,8 +24,13 @@ WORKER_PIN = ["file", "clarify"]
 def _pin(home, names):
     """Write the pin the way ``profiles.configure`` does (its writer, into that home's config.yaml)."""
     home.mkdir(parents=True, exist_ok=True)
-    _save_toolset_pin({}, names, save_config=lambda cfg: (home / "config.yaml").write_text(
-        yaml.safe_dump(cfg), encoding="utf-8"))
+    _save_toolset_pin(
+        {},
+        names,
+        save_config=lambda cfg: (home / "config.yaml").write_text(
+            yaml.safe_dump(cfg), encoding="utf-8"
+        ),
+    )
 
 
 @pytest.fixture
@@ -39,11 +45,22 @@ def two_homes(tmp_path, monkeypatch):
     monkeypatch.delenv("HERMES_TUI_TOOLSETS", raising=False)
     monkeypatch.setattr(server, "_hermes_home", root)
     from agent import secret_scope
+
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
     server._cfg_cache = server._cfg_mtime = server._cfg_path = None
     sessions = {
-        "launch": {"agent": None, "profile_home": None, "cwd": str(tmp_path), "source": "tui"},
-        "work": {"agent": None, "profile_home": str(worker), "cwd": str(tmp_path), "source": "tui"},
+        "launch": {
+            "agent": None,
+            "profile_home": None,
+            "cwd": str(tmp_path),
+            "source": "tui",
+        },
+        "work": {
+            "agent": None,
+            "profile_home": str(worker),
+            "cwd": str(tmp_path),
+            "source": "tui",
+        },
     }
     monkeypatch.setattr(server, "_sessions", sessions)
     return sessions
@@ -79,3 +96,24 @@ def test_tools_show_sections_follow_the_sessions_pin(two_homes):
     work, launch = _sections("work"), _sections("launch")
     assert "file" in work and "terminal" not in work, sorted(work)
     assert "terminal" in launch and "file" not in launch, sorted(launch)
+
+
+def test_lazy_calculator_session_reads_back_exact_operator_toolset(
+    two_homes, monkeypatch
+):
+    monkeypatch.setenv("ZAUR_CONFIG_FILE", "/opt/zaur/config/hermes.yaml")
+    monkeypatch.setenv("ZAUR_TEST_TOOL_PROFILE", "calculator")
+
+    enabled, _disabled = server._session_toolsets(two_homes["work"])
+
+    assert enabled == [TEST_TOOLSET]
+
+
+def test_lazy_ordinary_session_with_empty_config_stays_empty(two_homes, monkeypatch):
+    monkeypatch.setenv("ZAUR_CONFIG_FILE", "/opt/zaur/config/hermes.yaml")
+    monkeypatch.delenv("ZAUR_TEST_TOOL_PROFILE", raising=False)
+    monkeypatch.setattr(server, "_load_enabled_toolsets", lambda _platform: [])
+
+    enabled, _disabled = server._session_toolsets(two_homes["work"])
+
+    assert enabled == []

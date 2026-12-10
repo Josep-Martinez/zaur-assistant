@@ -15,9 +15,18 @@ import unicodedata
 
 from agent.file_safety import SHELL_RC_FILES
 from approval.detection import parser_budget as _parser_budget
-from approval.detection.parser_budget import _scan_backtick_end, _scan_dollar_paren_end, _scan_shell
+from approval.detection.parser_budget import (
+    _scan_backtick_end,
+    _scan_dollar_paren_end,
+    _scan_shell,
+)
 from approval.detection.ansi_c import _is_shell_comment_start, expand_ansi_c_quotes
-from approval.detection.git_options import _GIT, _GIT_PUSH, _GIT_PUSH_ARGS, _join_escaped_word_chars
+from approval.detection.git_options import (
+    _GIT,
+    _GIT_PUSH,
+    _GIT_PUSH_ARGS,
+    _join_escaped_word_chars,
+)
 from approval.detection.config_set import _HERMES_CONFIG_SET_APPROVAL_POLICY
 from approval.detection.env_split import _env_split_payload
 from approval.detection.fetch_exec import (
@@ -26,79 +35,113 @@ from approval.detection.fetch_exec import (
     DownloadThenRunMatcher,
     heredoc_scan_sources,
 )
-from approval.detection.grep_spans import _grep_safe_detection_variant, _quoted_grep_pattern_spans  # re-exported
-from approval.detection.hermes_store import _HERMES_HOME_BARE, _HERMES_STORE_FILE, _HERMES_STORE_PATH, _HERMES_STORE_ROOT
-from approval.detection.home_fold import _rewrite_resolved_hermes_home, _rewrite_resolved_user_home
+from approval.detection.grep_spans import (
+    _grep_safe_detection_variant,
+    _quoted_grep_pattern_spans,
+)  # re-exported
+from approval.detection.hermes_store import (
+    _HERMES_HOME_BARE,
+    _HERMES_STORE_FILE,
+    _HERMES_STORE_PATH,
+    _HERMES_STORE_ROOT,
+)
+from approval.detection.home_fold import (
+    _rewrite_resolved_hermes_home,
+    _rewrite_resolved_user_home,
+)
 from approval.detection.shell_tokens import _shell_tokens_with_spans
-from approval.detection.windows_hardline import whatif_preview_is_real, windows_hardline_patterns, windows_whatif_strict_patterns
-from approval.detection.applescript import OSASCRIPT_OPAQUE_DESCRIPTION, OSASCRIPT_RISKY_DESCRIPTION, classify_osascript
+from approval.detection.windows_hardline import (
+    whatif_preview_is_real,
+    windows_hardline_patterns,
+    windows_whatif_strict_patterns,
+)
+from approval.detection.applescript import (
+    OSASCRIPT_OPAQUE_DESCRIPTION,
+    OSASCRIPT_RISKY_DESCRIPTION,
+    classify_osascript,
+)
 from approval.detection.quoted_newlines import _mask_quoted_newlines
-from approval.detection.variation_selectors import _EMOJI_RANGE, _HIDDEN_VARIATION_SELECTOR_RE
+from approval.detection.variation_selectors import (
+    _EMOJI_RANGE,
+    _HIDDEN_VARIATION_SELECTOR_RE,
+)
 from approval.detection.wmic import WmicShadowDeleteMatcher
 
 
 # Sensitive write targets, matched via ~ / $HOME / $HERMES_HOME spellings. The resolved absolute
 # home is folded into these forms at detection time by _normalize_command_for_detection(), so no
 # import-time path snapshot (stale once HERMES_HOME is set after import) lives in the patterns.
-_SSH_SENSITIVE_PATH = r'(?:~|\$home|\$\{home\})/\.ssh(?:/|$)'
+_SSH_SENSITIVE_PATH = r"(?:~|\$home|\$\{home\})/\.ssh(?:/|$)"
 # A Hermes home: the default root or a named profile under it (profiles/<name>/ has its own config.yaml/.env).
 _HERMES_HOME_DIR = (
-    r'(?:~\/\.hermes/|(?:\$home|\$\{home\})/\.hermes/|(?:\$hermes_home|\$\{hermes_home\})/)'
+    r"(?:~\/\.hermes/|(?:\$home|\$\{home\})/\.hermes/|(?:\$hermes_home|\$\{hermes_home\})/)"
     r'(?:profiles/[^/\s"\'`]+/)?'
 )
-_HERMES_ENV_PATH = (
-    _HERMES_HOME_DIR + r'(?:\.op)?\.env\b'
-)
+_HERMES_ENV_PATH = _HERMES_HOME_DIR + r"(?:\.op)?\.env\b"
 # ~/.hermes/config.yaml IS the security policy (approvals.mode, yolo, allowlist) and the config cache is mtime-keyed,
 # so a write takes effect mid-session. Terminal-side coverage (sed -i, tee, >, cp) pairs the file_tools deny.
-_HERMES_CONFIG_PATH = (
-    _HERMES_HOME_DIR + r'config\.yaml\b'
-)
+_HERMES_CONFIG_PATH = _HERMES_HOME_DIR + r"config\.yaml\b"
 _PROJECT_ENV_PATH = r'(?:(?:/|\.{1,2}/)?(?:[^\s/"\'`]+/)*\.env(?:\.[^/\s"\'`]+)?)'
 _PROJECT_CONFIG_PATH = r'(?:(?:/|\.{1,2}/)?(?:[^\s/"\'`]+/)*config\.yaml)'
-_SHELL_RC_FILES = rf"(?:~|\$home|\$\{{home\}})/(?:{'|'.join(re.escape(f) for f in SHELL_RC_FILES)})\b"
-_CREDENTIAL_FILES = r'(?:~|\$home|\$\{home\})/\.' r'(?:netrc|pgpass|npmrc|pypirc)\b'
-_HOME_PREFIX = r'(?:~|\$home|\$\{home\})/'
-_SECRET_FILE = (
-    rf'(?:{_SSH_SENSITIVE_PATH}|{_HERMES_ENV_PATH}|{_CREDENTIAL_FILES}|{_PROJECT_ENV_PATH}(?![\w-])'
-    rf'|{_HOME_PREFIX}\.(?:aws/credentials|git-credentials|config/gh/hosts\.yml|docker/config\.json|kube/config)\b'
-    r'|/etc/(?:shadow|passwd)\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b)'
+_SHELL_RC_FILES = (
+    rf"(?:~|\$home|\$\{{home\}})/(?:{'|'.join(re.escape(f) for f in SHELL_RC_FILES)})\b"
 )
-_SECRET_VAR = r'\$\{?\w*(?:key|token|secret|passwd|password|credential)\w*\}?'
+_CREDENTIAL_FILES = r"(?:~|\$home|\$\{home\})/\." r"(?:netrc|pgpass|npmrc|pypirc)\b"
+_HOME_PREFIX = r"(?:~|\$home|\$\{home\})/"
+_SECRET_FILE = (
+    rf"(?:{_SSH_SENSITIVE_PATH}|{_HERMES_ENV_PATH}|{_CREDENTIAL_FILES}|{_PROJECT_ENV_PATH}(?![\w-])"
+    rf"|{_HOME_PREFIX}\.(?:aws/credentials|git-credentials|config/gh/hosts\.yml|docker/config\.json|kube/config)\b"
+    r"|/etc/(?:shadow|passwd)\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b)"
+)
+_SECRET_VAR = r"\$\{?\w*(?:key|token|secret|passwd|password|credential)\w*\}?"
 # Flags whose argument becomes a request body / uploaded file. Case-sensitive: curl -D dumps headers, -f fails.
-_UPLOAD_FLAG = (r'(?<!\S)(?:(?-i:-[a-zA-Z]*[dFT])|--data(?:-binary|-raw|-urlencode|-ascii)?|--form(?:-string)?'
-                r'|--upload-file|--json|--post-(?:data|file)|--body-(?:data|file))')
-_INVISIBLE_UNICODE_DESCRIPTION = "invisible or bidirectional Unicode control character (possible obfuscation)"
-_CREDENTIAL_UPLOAD_DESCRIPTION = "upload a secret or credential file via curl/wget (possible exfiltration)"
+_UPLOAD_FLAG = (
+    r"(?<!\S)(?:(?-i:-[a-zA-Z]*[dFT])|--data(?:-binary|-raw|-urlencode|-ascii)?|--form(?:-string)?"
+    r"|--upload-file|--json|--post-(?:data|file)|--body-(?:data|file))"
+)
+_INVISIBLE_UNICODE_DESCRIPTION = (
+    "invisible or bidirectional Unicode control character (possible obfuscation)"
+)
+_CREDENTIAL_UPLOAD_DESCRIPTION = (
+    "upload a secret or credential file via curl/wget (possible exfiltration)"
+)
 # Global flags before a subcommand, each with an optional value. Every flag has one parse ('-' plus
 # its possessive remainder, so '--x' and '--x=v' never split two ways) and a value cannot itself be a
 # flag, so a long run that never reaches the subcommand fails in linear time instead of holding the
 # GIL for minutes (#129281). Whole groups still backtrack to expose the target flag or verb.
-_GLOBAL_FLAGS = r'(?:-\S++(?:\s++(?!-\S)\S++)?\s++)*'
+_GLOBAL_FLAGS = r"(?:-\S++(?:\s++(?!-\S)\S++)?\s++)*"
 # macOS: /etc, /var, /tmp, /home are symlinks to /private/*, so /private/etc/sudoers would bypass a plain
 # "/etc/" check. Match both forms.
-_MACOS_PRIVATE_SYSTEM_PATH = r'/private/(?:etc|var|tmp|home)/'
-_SYSTEM_CONFIG_PATH = rf'(?:/etc/|{_MACOS_PRIVATE_SYSTEM_PATH})'
+# `/private/etc` is the canonical on-disk form of `/etc`.  Do not treat
+# `/private/var/tmp` or `/private/var/folders` as system configuration: pytest,
+# browsers and ordinary applications routinely put user-owned scratch files there.
+# Other `/private/var` paths remain guarded (for example `/private/var/db`).
+_MACOS_PRIVATE_SYSTEM_PATH = r"/private/(?:etc|var(?!/(?:tmp|folders)/)|home)/"
+_SYSTEM_CONFIG_PATH = rf"(?:/etc/|{_MACOS_PRIVATE_SYSTEM_PATH})"
 _SENSITIVE_WRITE_TARGET = (
-    rf'(?:{_SYSTEM_CONFIG_PATH}|/dev/sd|{_SSH_SENSITIVE_PATH}|{_HERMES_ENV_PATH}|{_HERMES_CONFIG_PATH}|'
-    rf'{_SHELL_RC_FILES}|{_CREDENTIAL_FILES})'
+    rf"(?:{_SYSTEM_CONFIG_PATH}|/dev/sd|{_SSH_SENSITIVE_PATH}|{_HERMES_ENV_PATH}|{_HERMES_CONFIG_PATH}|"
+    rf"{_SHELL_RC_FILES}|{_CREDENTIAL_FILES})"
 )
-_USER_SENSITIVE_WRITE_TARGET = rf'(?:{_SSH_SENSITIVE_PATH}|{_SHELL_RC_FILES}|{_CREDENTIAL_FILES})'
+_USER_SENSITIVE_WRITE_TARGET = (
+    rf"(?:{_SSH_SENSITIVE_PATH}|{_SHELL_RC_FILES}|{_CREDENTIAL_FILES})"
+)
 # touch/mkdir/ln: the home-side targets only; /etc is out of their scope (#85321) and admin commands
 # like `mkdir -p /etc/apt/keyrings` would be mislabelled as credential/SSH/shell-rc writes.
-_HOME_SENSITIVE_WRITE_TARGET = rf'(?:{_USER_SENSITIVE_WRITE_TARGET}|{_HERMES_ENV_PATH}|{_HERMES_CONFIG_PATH})'
+_HOME_SENSITIVE_WRITE_TARGET = (
+    rf"(?:{_USER_SENSITIVE_WRITE_TARGET}|{_HERMES_ENV_PATH}|{_HERMES_CONFIG_PATH})"
+)
 # Same set for touch/mkdir/ln, but a named FILE must end the shell word: `ln -s a ~/.bashrc.bak` /
 # `touch ~/.bashrc.d/x` name a sibling, not the startup or credential file (`~/.ssh/` is a directory: any entry;
 # a bare `~/.ssh` operand anywhere in the command names the directory itself, `~/.sshx` does not).
 # A glued redirect (`touch ~/.bashrc>/dev/null`) ends the word too; the ln rule also allows trailing redirects.
 _HOME_SENSITIVE_CREATE_TARGET = (
-    rf'(?:{_SSH_SENSITIVE_PATH}|(?:{_HOME_PREFIX}\.ssh|{_SHELL_RC_FILES}|{_CREDENTIAL_FILES}|{_HERMES_ENV_PATH}|{_HERMES_CONFIG_PATH})'
+    rf"(?:{_SSH_SENSITIVE_PATH}|(?:{_HOME_PREFIX}\.ssh|{_SHELL_RC_FILES}|{_CREDENTIAL_FILES}|{_HERMES_ENV_PATH}|{_HERMES_CONFIG_PATH})"
     r'(?=["\'\s;&|)`<>]|$))'
 )
-_PROJECT_SENSITIVE_WRITE_TARGET = rf'(?:{_PROJECT_ENV_PATH}|{_PROJECT_CONFIG_PATH})'
+_PROJECT_SENSITIVE_WRITE_TARGET = rf"(?:{_PROJECT_ENV_PATH}|{_PROJECT_CONFIG_PATH})"
 # cp/mv/install: the sensitive path is a write target only as the LAST argument (destination), so
 # `cp config.yaml backup.yaml` (config.yaml as SOURCE) stays out.
-_COMMAND_TAIL = r'(?:\s*(?:&&|\|\||;).*)?$'
+_COMMAND_TAIL = r"(?:\s*(?:&&|\|\||;).*)?$"
 # `>`/`>>`/tee: the path is ALWAYS a write target regardless of what follows, so only require a
 # shell word boundary (_COMMAND_TAIL let `echo x > .env extra` / `echo x > .env # note` slip past).
 # `#` is deliberately NOT a boundary: a glued `#` is part of the filename (`.env#backup`).
@@ -122,17 +165,20 @@ _WRITE_TARGET_BOUNDARY = r'(?=[\s;&|<>"\']|$)'
 # match never re-splits a whitespace / path / busybox run (cubic on blank-line runs; re.search holds the GIL), and only
 # the last newline of a whitespace run starts a match (earlier ones reach the same word, rescanning once per newline).
 # A segment holds no `=` / `<` / `>`: `HERMES_HOME=/tmp/x hermes` and `socat>/tmp/log` are not program paths.
-_CMD_PATH = r'(?:/?+(?:[^\s/)=<>]++/)*+)?+'
-_MULTI_CALL_PREFIX = r'(?:' + _CMD_PATH + r'(?:busybox|toybox)\b\s++)?+'
+_CMD_PATH = r"(?:/?+(?:[^\s/)=<>]++/)*+)?+"
+_MULTI_CALL_PREFIX = r"(?:" + _CMD_PATH + r"(?:busybox|toybox)\b\s++)?+"
 
 # Every run is possessive: a failed command-name match must not re-split a whitespace run between the
 # leading and trailing \s (cubic on a long blank-line run, and re.search holds the GIL while it runs).
 # Only the last newline of a whitespace run starts a match: an earlier one consumes the same run and
 # reaches the same command word, so trying each would rescan the run once per newline.
 _CMDPOS = (
-    r'(?:^|\n(?![^\S\n]*+\n)|`|\$\()' r'\s*+'  # start position, optional whitespace
-    r'(?:sudo\s++(?:-[^\s]++\s++)*+)?' r'(?:env\s++(?:\w+=\S*+\s++)*+)?'  # optional sudo with flags, env VAR=VAL pairs
-    r'(?:(?:exec|nohup|setsid|time)\s++)*+' r'\s*+'  # optional wrapper commands
+    r"(?:^|\n(?![^\S\n]*+\n)|`|\$\()"
+    r"\s*+"  # start position, optional whitespace
+    r"(?:sudo\s++(?:-[^\s]++\s++)*+)?"
+    r"(?:env\s++(?:\w+=\S*+\s++)*+)?"  # optional sudo with flags, env VAR=VAL pairs
+    r"(?:(?:exec|nohup|setsid|time)\s++)*+"
+    r"\s*+"  # optional wrapper commands
     + _MULTI_CALL_PREFIX  # other wrappers (nice, timeout, command ...) are peeled by approval.detection.wrappers
     + _CMD_PATH
 )
@@ -145,58 +191,93 @@ _CMDPOS = (
 # may be quoted too (`"$HOME"'/'`, `"/"'./'"/"*`), but a quoted `*` is a literal name, not a glob.
 # Every repeat is possessive: each piece ends at `/` or a quote, so the scan stays linear. Bare dots may
 # also end at a quote whose segment starts the slash (`"/"..'/'` is `/../`), never one that adds dots (`...`).
-_RM_COLLAPSE_SEG = r'(?:(?:\.\.?)?/)*+(?:\.\.?)?'
-_RM_ROOT_COLLAPSE_TAIL = (rf'(?:(?:\.\.?)?/|\.\.?(?=["\']/)|"{_RM_COLLAPSE_SEG}"|\'{_RM_COLLAPSE_SEG}\')*+'
-                          r'(?:\.\.?)?\**+(?=\s|$|[)`;|&])')
+_RM_COLLAPSE_SEG = r"(?:(?:\.\.?)?/)*+(?:\.\.?)?"
+_RM_ROOT_COLLAPSE_TAIL = (
+    rf'(?:(?:\.\.?)?/|\.\.?(?=["\']/)|"{_RM_COLLAPSE_SEG}"|\'{_RM_COLLAPSE_SEG}\')*+'
+    r"(?:\.\.?)?\**+(?=\s|$|[)`;|&])"
+)
 
 
-def _hardline_rm_path(path_alt: str, tail: str = r'(?:\s|$|[)`;|&])') -> str:
+def _hardline_rm_path(path_alt: str, tail: str = r"(?:\s|$|[)`;|&])") -> str:
     return rf'(?:["\'](?:{path_alt})["\']{_RM_ROOT_COLLAPSE_TAIL}|(?:{path_alt}){tail})'
 
 
 # Protected system roots whose recursive deletion has no recovery path.
 # A trailing slash names the same dir (`/etc/`, dequoted `"/etc"/`); `.`/`..` before the glob climb (`/etc/../*` is `/*`).
-_HARDLINE_SYSTEM_DIRS = r'(?:/home|/root|/etc|/usr|/var|/bin|/sbin|/boot|/lib)(?:/++(?:\.\.?+/++)*+\*?)?+'
+_HARDLINE_SYSTEM_DIRS = (
+    r"(?:/home|/root|/etc|/usr|/var|/bin|/sbin|/boot|/lib)(?:/++(?:\.\.?+/++)*+\*?)?+"
+)
 # A quoted root glued to a system dir name is one shell word: `rm -rf "/"etc` deletes /etc, and so do
 # `"/""etc"` / `"/"e"tc"` (quotes in the name are removed). One closing quote: the tail owns `""` pairs (a run was quadratic).
-_QUOTED_ROOT_SYSTEM_DIR = (r'["\']/+["\']["\']*(?:' + '|'.join(r'["\']*'.join(name) for name in (
-    'home', 'root', 'etc', 'usr', 'var', 'bin', 'sbin', 'boot', 'lib')) + r')["\']?' + _RM_ROOT_COLLAPSE_TAIL)
+_QUOTED_ROOT_SYSTEM_DIR = (
+    r'["\']/+["\']["\']*(?:'
+    + "|".join(
+        r'["\']*'.join(name)
+        for name in ("home", "root", "etc", "usr", "var", "bin", "sbin", "boot", "lib")
+    )
+    + r')["\']?'
+    + _RM_ROOT_COLLAPSE_TAIL
+)
 
 # `rm` plus flag group, shared by the rm hardline rules (plain concatenation, not f-string:
 # backslashes in replacement fields are unsupported on the 3.11 floor). _CMDPOS-anchored so `rm`
 # must be an actual command word (Git Bash's `rm.exe` too) — "rm -rf /" as DATA in `git commit -m "…rm -rf /…"` must not trip the floor.
-_RM_FLAG_PREFIX = _CMDPOS + r'rm(?:\.exe)?\s+(-[^\s]*\s+)*'
+_RM_FLAG_PREFIX = _CMDPOS + r"rm(?:\.exe)?\s+(-[^\s]*\s+)*"
 # Vetoes the drive-root rules when THIS PowerShell delete carries a literal -Include that narrows it (`*.tmp`):
 # not after cmd `/s` or GNU `--` (a file name there), not inside quotes/comments, not `*`/`*.*`/a list/`$x`,
 # and never past a `)` that closes rm's own `$(...)`/subshell (`echo $(rm -rf C:/) -Include x` is echo's flag).
 _PS_INCLUDE_NARROWS = r'(?!(?!(?:[^\r\n;&|]*\s)?(?:/s\b|--(?:\s|$)))(?:[^\r\n;&|#"\'`)]|"[^"\n]*"|\'[^\'\n]*\')*[^\S\r\n]-inc[a-z]*(?::|\s+)["\']?(?=[^\s,;&|"\'$`(){}@]*[^\s,;&|"\'$`(){}@*?.])[^\s,;&|"\'$`(){}@]+["\']?(?!\s*,)(?:[\s;&|)]|$))'
 # Package-manager global options, each optionally taking ONE non-dash operand.
-_PKG_OPTS = r'(?:-[^\s]+(?:\s+[^-\s][^\s]*)?\s+)*'
+_PKG_OPTS = r"(?:-[^\s]+(?:\s+[^-\s][^\s]*)?\s+)*"
 
 HARDLINE_PATTERNS = [
     # Root path: any root-anchored path whose components collapse to "/" in the shell ("/", "//",
     # "/.", "/./", "/../..", optional trailing glob). Each inter-slash segment must be exactly "."
     # or "..", so "/tmp", "/.ssh", even "/..." are literal dirs that fall through to the softer
     # DANGEROUS rules. The "/ \*" alt covers `rm -rf / *` (two args: "/" plus the glob).
-    (_RM_FLAG_PREFIX + _hardline_rm_path(r'/(?:(?:\.\.?)?/)*(?:\.\.?)?\**|/ \*'), "recursive delete of root filesystem"),
+    (
+        _RM_FLAG_PREFIX + _hardline_rm_path(r"/(?:(?:\.\.?)?/)*(?:\.\.?)?\**|/ \*"),
+        "recursive delete of root filesystem",
+    ),
     # Drive-letter root (`C:/`, `c:/*`; `C:\` reaches here as `C:/` via the Windows-path variant): same floor as "/".
     # A quoted bare `"C:"` counts only when the next quoted/bare segment starts the root slash (`"C:"'/'`).
     # PowerShell's `rm` alias with a literal narrowing `-Include` (`rm -r C:/* -Include *.tmp`) deletes only matches.
     # Caveat: Hermes runs the bare command through bash, where GNU rm rejects `-Include` unless POSIXLY_CORRECT is
     # set; then getopt stops at the root operand and `-Include` is a file name, so that delete only prompts.
-    (_CMDPOS + r'rm\s+' + _PS_INCLUDE_NARROWS + r'(-[^\s]*\s+)*' + _hardline_rm_path(r'[a-z]:/(?:(?:\.\.?)?/)*(?:\.\.?)?\**|[a-z]:/ \*|[a-z]:(?=["\']["\']?/)'),
-     "recursive delete of drive root"),
-    (_RM_FLAG_PREFIX + '(?:' + _hardline_rm_path(_HARDLINE_SYSTEM_DIRS) + '|' + _QUOTED_ROOT_SYSTEM_DIR + ')',
-     "recursive delete of system directory"),
-    (_RM_FLAG_PREFIX + _hardline_rm_path(r'(?:~|\$\{?HOME\}?)(?:/?|/\*)?'), "recursive delete of home directory"),
+    (
+        _CMDPOS
+        + r"rm\s+"
+        + _PS_INCLUDE_NARROWS
+        + r"(-[^\s]*\s+)*"
+        + _hardline_rm_path(
+            r'[a-z]:/(?:(?:\.\.?)?/)*(?:\.\.?)?\**|[a-z]:/ \*|[a-z]:(?=["\']["\']?/)'
+        ),
+        "recursive delete of drive root",
+    ),
+    (
+        _RM_FLAG_PREFIX
+        + "(?:"
+        + _hardline_rm_path(_HARDLINE_SYSTEM_DIRS)
+        + "|"
+        + _QUOTED_ROOT_SYSTEM_DIR
+        + ")",
+        "recursive delete of system directory",
+    ),
+    (
+        _RM_FLAG_PREFIX + _hardline_rm_path(r"(?:~|\$\{?HOME\}?)(?:/?|/\*)?"),
+        "recursive delete of home directory",
+    ),
     # Command-name rules (mkfs, dd, kill, shutdown...) are _CMDPOS-anchored so quoted prose
     # (`echo "does this use mkfs?"`) cannot trip the floor.
     # See #93392.
-    (_CMDPOS + r'mkfs(\.[a-z0-9]+)?\b', "format filesystem (mkfs)"),
+    (_CMDPOS + r"mkfs(\.[a-z0-9]+)?\b", "format filesystem (mkfs)"),
     # `dd` is a command-name token, so anchor it to command position like mkfs/rm/shutdown (#93392): quoted
     # prose such as `git commit -m "never dd of=/dev/sda"` is an argument, not a command. The argument tail
     # ([^\n]*of=/dev/...) is kept so flag order doesn't matter.
-    (_CMDPOS + r'dd\b[^\n]*\bof=/dev/(sd|nvme|hd|mmcblk|vd|xvd)[a-z0-9]*', "dd to raw block device"),
+    (
+        _CMDPOS + r"dd\b[^\n]*\bof=/dev/(sd|nvme|hd|mmcblk|vd|xvd)[a-z0-9]*",
+        "dd to raw block device",
+    ),
     # Positionless rules (no command-name token: `>` sits mid-command, the fork bomb is a function
     # definition) are matched against a QUOTE-MASKED variant (_QUOTE_MASKED_HARDLINE_DESCRIPTIONS /
     # _mask_quoted_prose) so quoted prose cannot trip them; sh -c / bash -c / eval payloads still scan raw.
@@ -205,15 +286,21 @@ HARDLINE_PATTERNS = [
     # of the command (see _QUOTE_MASKED_HARDLINE / _mask_quoted_strings) so quoted prose (`echo "cat f >
     # /dev/sda"`) cannot trip it, while shell-carrying wrappers (sh -c / bash -c / eval) still surface their
     # payload as a raw detection variant — quoting is not a bypass (#93392).
-    (r'>\s*/dev/(sd|nvme|hd|mmcblk|vd|xvd)[a-z0-9]*\b', "redirect to raw block device"),
-    (r':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:', "fork bomb"),
+    (r">\s*/dev/(sd|nvme|hd|mmcblk|vd|xvd)[a-z0-9]*\b", "redirect to raw block device"),
+    (r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", "fork bomb"),
     # Kill every process on the system — anchor the command-name token so `echo "kill -1 sends SIGHUP to
     # everything"` doesn't trip (#93392).
-    (_CMDPOS + r'kill\s+(-[^\s]+\s+)*-1\b', "kill all processes"),
-    (_CMDPOS + r'(shutdown|reboot|halt|poweroff)\b(?!-|\.(?!exe\b))', "system shutdown/reboot"),
-    (_CMDPOS + r'init\s+[06]\b', "init 0/6 (shutdown/reboot)"),
-    (_CMDPOS + r'systemctl\s+(poweroff|reboot|halt|kexec)\b', "systemctl poweroff/reboot"),
-    (_CMDPOS + r'telinit\s+[06]\b', "telinit 0/6 (shutdown/reboot)"),
+    (_CMDPOS + r"kill\s+(-[^\s]+\s+)*-1\b", "kill all processes"),
+    (
+        _CMDPOS + r"(shutdown|reboot|halt|poweroff)\b(?!-|\.(?!exe\b))",
+        "system shutdown/reboot",
+    ),
+    (_CMDPOS + r"init\s+[06]\b", "init 0/6 (shutdown/reboot)"),
+    (
+        _CMDPOS + r"systemctl\s+(poweroff|reboot|halt|kexec)\b",
+        "systemctl poweroff/reboot",
+    ),
+    (_CMDPOS + r"telinit\s+[06]\b", "telinit 0/6 (shutdown/reboot)"),
     *windows_hardline_patterns(_CMDPOS),
 ]
 
@@ -221,18 +308,25 @@ HARDLINE_PATTERNS = [
 # (re._cache can be evicted by unrelated regex work).
 _RE_FLAGS = re.IGNORECASE | re.DOTALL
 # Positionless hardline rules matched against quote-masked variants (see above).
-_QUOTE_MASKED_HARDLINE_DESCRIPTIONS = frozenset({"redirect to raw block device", "fork bomb"})
+_QUOTE_MASKED_HARDLINE_DESCRIPTIONS = frozenset(
+    {"redirect to raw block device", "fork bomb"}
+)
 HARDLINE_PATTERNS_COMPILED = [
-    (re.compile(p, _RE_FLAGS), d, d in _QUOTE_MASKED_HARDLINE_DESCRIPTIONS) for p, d in HARDLINE_PATTERNS
+    (re.compile(p, _RE_FLAGS), d, d in _QUOTE_MASKED_HARDLINE_DESCRIPTIONS)
+    for p, d in HARDLINE_PATTERNS
 ]
 _WHATIF_STRICT = windows_whatif_strict_patterns(_CMDPOS)
 _HARDLINE_PATTERNS_NO_WHATIF = [
-    (re.compile(_WHATIF_STRICT[d], _RE_FLAGS), d, q) if d in _WHATIF_STRICT else (r, d, q)
+    (re.compile(_WHATIF_STRICT[d], _RE_FLAGS), d, q)
+    if d in _WHATIF_STRICT
+    else (r, d, q)
     for r, d, q in HARDLINE_PATTERNS_COMPILED
 ]
 # Commands that hand a quoted argument to another shell to EXECUTE: quoted text is code, not
 # prose, so quote-masked hardline rules scan the raw string.
-_SHELL_CARRIER_NAMES = frozenset({"eval", "sh", "bash", "zsh", "ksh", "dash", "source", "."})
+_SHELL_CARRIER_NAMES = frozenset(
+    {"eval", "sh", "bash", "zsh", "ksh", "dash", "source", "."}
+)
 # The shell members of _SHELL_CARRIER_NAMES, as one tuple plus alternation shared by every
 # pipe/decode/process-substitution/heredoc pattern and the structural -c payload scan, so
 # the shell-name list cannot drift between them again (the drift let `curl url | zsh` and
@@ -249,9 +343,7 @@ _SHELL_NAMES_RE = "|".join(_SHELL_NAMES)
 # groups, so each token has one parse and the scan stays linear; `sudo -u bash cat` reads `bash`
 # as the user, not the shell.
 _PIPE_SHELL_NAMES_RE = "|".join((*_SHELL_NAMES, "fish", "csh", "tcsh", "ash"))
-_PIPE_SHELL_TOKEN_RE = (
-    rf"['\"]?{_PIPE_PATH_PREFIX_RE}(?:{_PIPE_SHELL_NAMES_RE})(?:\.exe)?(?=['\"\s;&|<>)`]|$)"
-)
+_PIPE_SHELL_TOKEN_RE = rf"['\"]?{_PIPE_PATH_PREFIX_RE}(?:{_PIPE_SHELL_NAMES_RE})(?:\.exe)?(?=['\"\s;&|<>)`]|$)"
 # A stdin-reading interpreter with no script argument (or `-`) runs the piped text as code;
 # `python3 -m json.tool` / `node script.js` name their own program and stay out. Output redirects
 # (`> out.txt`, `2>&1`, `&>> log`) leave stdin alone; an input redirect replaces it and stays out.
@@ -279,11 +371,15 @@ _PIPE_ONLY_OPERATOR_RE = re.compile(r"(?<!\|)\|(?!\|)&?\s*|>\(\s*")
 
 # main's original sink (bare or slash-prefixed shell), scanned on the RAW text: a quoted payload handed
 # to any carrier (su -c, ssh, xargs, docker exec ...) stays flagged exactly as before.
-_PIPE_BARE_SINK_RE = re.compile(rf"\|\s*(?:[/\w]*/)?(?:{_SHELL_NAMES_RE})(?:\s|$|-c)", re.IGNORECASE)
+_PIPE_BARE_SINK_RE = re.compile(
+    rf"\|\s*(?:[/\w]*/)?(?:{_SHELL_NAMES_RE})(?:\s|$|-c)", re.IGNORECASE
+)
 
 
 _WMIC_SHADOW_DELETE_DESCRIPTION = "delete volume shadow copies (wmic)"
 _DOWNLOAD_THEN_RUN_DESCRIPTION = "execute a just-downloaded file"
+
+
 class _PipeRemoteToShellMatcher:
     """Linear stand-in for the pipe-to-shell regex: find the first curl/wget, then try a sink only at
     each later `|` / `>(` (a leading `.*` rescanned the tail from every fetch word: quadratic).
@@ -295,16 +391,28 @@ class _PipeRemoteToShellMatcher:
         fetch = _PIPE_FETCH_RE.search(text)
         if fetch is None:
             return None
-        if match := self._scan(text, fetch.end(), _PIPE_BARE_SINK_RE, _PIPE_OPERATOR_RE, lookup_guard=False):
+        if match := self._scan(
+            text, fetch.end(), _PIPE_BARE_SINK_RE, _PIPE_OPERATOR_RE, lookup_guard=False
+        ):
             return match
         widened = text if _contains_shell_carrier(text) else _mask_quoted_prose(text)
-        return self._scan(widened, fetch.end(), _PIPE_SINK_RE, _PIPE_ONLY_OPERATOR_RE, lookup_guard=True)
+        return self._scan(
+            widened,
+            fetch.end(),
+            _PIPE_SINK_RE,
+            _PIPE_ONLY_OPERATOR_RE,
+            lookup_guard=True,
+        )
 
     @staticmethod
-    def _scan(text: str, pos: int, sink: re.Pattern, operator: re.Pattern, lookup_guard: bool):
+    def _scan(
+        text: str, pos: int, sink: re.Pattern, operator: re.Pattern, lookup_guard: bool
+    ):
         while (op := operator.search(text, pos)) is not None:
             match = sink.match(text, op.start())
-            if match and not (lookup_guard and _PIPE_LOOKUP_ONLY_RE.match(text, op.end())):
+            if match and not (
+                lookup_guard and _PIPE_LOOKUP_ONLY_RE.match(text, op.end())
+            ):
                 return match
             pos = op.end()
         return None
@@ -333,7 +441,8 @@ class _DevSocketRedirectMatcher:
 def _contains_shell_carrier(command: str) -> bool:
     """Return whether any command-position word is a shell-carrying command."""
     return any(
-        os.path.basename(_deobfuscate_shell_word_for_detection(word)).lower() in _SHELL_CARRIER_NAMES
+        os.path.basename(_deobfuscate_shell_word_for_detection(word)).lower()
+        in _SHELL_CARRIER_NAMES
         for _, _, word in _iter_shell_command_word_spans(command)
     )
 
@@ -357,7 +466,9 @@ def _mask_quoted_prose(command: str) -> str:
 def _check_sudo_stdin_guard(command: str) -> tuple:
     """Detect sudo reading a password from stdin without SUDO_PASSWORD configured -> (is_blocked,
     description); see :mod:`approval.detection.sudo_stdin`."""
-    from approval.detection.sudo_stdin import check_sudo_stdin_guard  # health: allow PLC0415 -- the guard module builds on this module's shell parser and the gate imports the guard from here
+    from approval.detection.sudo_stdin import (
+        check_sudo_stdin_guard,
+    )  # health: allow PLC0415 -- the guard module builds on this module's shell parser and the gate imports the guard from here
 
     return check_sudo_stdin_guard(command)
 
@@ -375,7 +486,10 @@ def detect_hardline_command(command: str) -> tuple:
         verdict = (True, _PARSER_LIMIT_DESCRIPTION)
     except _parser_budget.ParserBudgetExceeded:
         fallback = _hardline_fallback(command)
-        verdict, complete = ((True, fallback + _FALLBACK_MATCH_SUFFIX) if fallback else (False, None)), False
+        verdict, complete = (
+            ((True, fallback + _FALLBACK_MATCH_SUFFIX) if fallback else (False, None)),
+            False,
+        )
     _parser_budget.record_scan(command, complete)
     return verdict
 
@@ -384,9 +498,11 @@ def detect_hardline_command(command: str) -> tuple:
 # quotes (so `sh -c "mkfs …"` exposes its payload) and the compound-command keywords. The
 # quote-free variant keeps quotes out (they are deleted) and `${` intact, so `rm -rf ${HOME}` holds.
 _FALLBACK_COMMAND_START_RE = re.compile(
-    r"\$\(|[;&|(){}`'\"\n]|(?<![\w./-])(?:if|then|else|elif|do|while|until|!)(?=\s)")
+    r"\$\(|[;&|(){}`'\"\n]|(?<![\w./-])(?:if|then|else|elif|do|while|until|!)(?=\s)"
+)
 _FALLBACK_UNQUOTED_START_RE = re.compile(
-    r"\$\(|[;&|()`\n]|(?<!\$)\{|\}|(?<![\w./-])(?:if|then|else|elif|do|while|until|!)(?=\s)")
+    r"\$\(|[;&|()`\n]|(?<!\$)\{|\}|(?<![\w./-])(?:if|then|else|elif|do|while|until|!)(?=\s)"
+)
 
 
 def _hardline_fallback(command: str) -> str | None:
@@ -400,11 +516,19 @@ def _hardline_fallback(command: str) -> str | None:
     `"of=/dev/sda"` and `${HOME}` read as the shell reads them). That treats quoted prose as code
     (false refusals) and adds no super-linear pattern. It is not complete: what it misses gets the
     human-only once/deny prompt."""
-    for text in (command, expand_ansi_c_quotes(command), _normalize_command_for_detection(command)):
+    for text in (
+        command,
+        expand_ansi_c_quotes(command),
+        _normalize_command_for_detection(command),
+    ):
         lowered = text.lower()
         unquoted = lowered.replace("'", "").replace('"', "")
-        for variant in (lowered, _FALLBACK_COMMAND_START_RE.sub("\n", lowered),
-                        unquoted, _FALLBACK_UNQUOTED_START_RE.sub("\n", unquoted)):
+        for variant in (
+            lowered,
+            _FALLBACK_COMMAND_START_RE.sub("\n", lowered),
+            unquoted,
+            _FALLBACK_UNQUOTED_START_RE.sub("\n", unquoted),
+        ):
             for pattern_re, description, _quote_masked in HARDLINE_PATTERNS_COMPILED:
                 if pattern_re.search(variant):
                     return description
@@ -430,7 +554,9 @@ def _detect_hardline_command(command: str) -> tuple:
     # Read the floors' sources: the raw command (a body may be a script something runs later) and the
     # body-dropped copies (a body quote can hide a grep after the terminator from the raw read).
     for source in heredoc_scan_sources(command, _SHELL_NAMES_RE, floors=True):
-        if _grep_safe_detection_variant(_mask_quoted_newlines(expand_ansi_c_quotes(source)))[1]:
+        if _grep_safe_detection_variant(
+            _mask_quoted_newlines(expand_ansi_c_quotes(source))
+        )[1]:
             return (True, _MALFORMED_EXEC_DESCRIPTION)
     from approval.detection.wrappers import hardline_detection_variants
 
@@ -449,7 +575,8 @@ def _detect_hardline_command(command: str) -> tuple:
                 # (sh -c, eval, source) whose quoted argument is code — those scan raw. bash -c
                 # payloads also surface as their own raw variants via _execution_flag_findings.
                 masked_lower = (
-                    variant_lower if _contains_shell_carrier(command_variant)
+                    variant_lower
+                    if _contains_shell_carrier(command_variant)
                     else _mask_quoted_prose(command_variant).lower()
                 )
             if pattern_re.search(masked_lower if quote_masked else variant_lower):
@@ -477,40 +604,51 @@ _PS_LAUNCHER_OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|=-][^\s=]*(?!\S))?|\s+\w+=\S*)*"
 _PS_EXE_AT_COMMAND_POSITION = (
     r"(?:^|[;&|({`]|\n(?![^\S\n]*+\n)"
     r"|(?:^|[;&|({`]|\n(?![^\S\n]*+\n))\s*+(?:sudo|doas|env|exec|nohup|start|time|nice|command|xargs|wsl|busybox|timeout\s+\S+)"
-    + _PS_LAUNCHER_OPTIONS + r"\s"
+    + _PS_LAUNCHER_OPTIONS
+    + r"\s"
     r"|\bcmd(?:\.exe)?\s+/[ck]\s+[\"']?"
     r"|(?:^|[;&|({`]|\n(?![^\S\n]*+\n))[^\S\n]*+ssh(?:[^\S\n]+-[^\s;&|]+(?:[^\S\n]+[^\s;&|-][^\s;&|]*)?)*[^\S\n]+[^\s;&|-][^\s;&|]*[^\S\n]+[\"']?)"
     r"\s*+(?:[^\s;&|\"'(){}\x60]*[\\/])?(?:powershell|pwsh)(?:\.exe)?(?=\s)"
 )
 
 # An argument may open with a quote the shell strips (`"-f"`, `'+main'`, `"--force"`).
-_GIT_PUSH_ARG_START = r'''\s["']?'''
+_GIT_PUSH_ARG_START = r"""\s["']?"""
 _DEV_TCP_REDIRECT_DESCRIPTION = "reverse shell via /dev/tcp or /dev/udp redirect"
 # PowerShell verbs/aliases that write a registry key when given a provider path.
-_REG_WRITE_VERB = r'(?:sp|si|ni|set-item|new-item|md|mkdir)'
+_REG_WRITE_VERB = r"(?:sp|si|ni|set-item|new-item|md|mkdir)"
 
 DANGEROUS_PATTERNS = [
     # A drive letter is a root too (`rm X:/f`; `X:\f` arrives as `X:/f` via the Windows-path variant).
     (r'\brm\s+(-[^\s]*\s+)*["\']?(?:[a-z]:)?/', "delete in root path"),
-    (r'\brm\s+-[^\s]*r', "recursive delete"),
-    (r'\brm\s+--recursive\b', "recursive delete (long flag)"),
+    (r"\brm\s+-[^\s]*r", "recursive delete"),
+    (r"\brm\s+--recursive\b", "recursive delete (long flag)"),
     # GNU rm permutes options, so flags may FOLLOW operands (`rm build/ -rf`). The operand run
     # cannot cross a command separator (so `rm foo | grep -r` is not attributed to rm), a quote,
     # or a bare ` -- ` end-of-options (after which `-rf` is a literal filename). The flag token
     # must follow whitespace so the `r` in long options like `--registry` does not count.
-    (r'\brm\s+(?!--(?:\s|$))(?:(?!\s--(?:\s|$))[^\n"\';|&])*\s' r'(?:-[a-z]*r[a-z]*\b|--recursive\b)',
-     # GNU rm permutes options, so a recursive flag group may legally FOLLOW the operands: `rm build/ -rf`,
-     # `rm build/ -r -f`, and `rm build/ --recursive --force` are all equivalent to the flags-first
-     # spellings the two patterns above catch — without this rule they run with no approval prompt at all.
-     # Port of openai/codex#33464 ("recognize force options when they follow operands").
-     "recursive delete (flags after operands)"),
-
+    (
+        r'\brm\s+(?!--(?:\s|$))(?:(?!\s--(?:\s|$))[^\n"\';|&])*\s'
+        r"(?:-[a-z]*r[a-z]*\b|--recursive\b)",
+        # GNU rm permutes options, so a recursive flag group may legally FOLLOW the operands: `rm build/ -rf`,
+        # `rm build/ -r -f`, and `rm build/ --recursive --force` are all equivalent to the flags-first
+        # spellings the two patterns above catch — without this rule they run with no approval prompt at all.
+        # Port of openai/codex#33464 ("recognize force options when they follow operands").
+        "recursive delete (flags after operands)",
+    ),
     # Windows cmd/powershell destructive built-ins: gate only when executed through the shell so
     # prose/filenames containing "del"/"rd" do not trip.
-    (r'\bcmd(?:\.exe)?\s+/(?:c|k)\s+.*\b(?:del|erase|rd|rmdir)\b', "Windows cmd destructive delete"),
+    (
+        r"\bcmd(?:\.exe)?\s+/(?:c|k)\s+.*\b(?:del|erase|rd|rmdir)\b",
+        "Windows cmd destructive delete",
+    ),
     # PowerShell runs the verb as default positional arg (no -Command needed); anchor the verb to command
     # position (after leading -Flag switches and optional -Command/-c) so `-File c:\del-logs\run.ps1` is not caught.
-    (r'\b(?:powershell|pwsh)(?:\.exe)?\b(?:\s+-\S+)*\s+(?:-(?:command|c)\s+)?["\']?' + _PS_DELETE_VERB + r'\b', "Windows PowerShell destructive delete"),
+    (
+        r'\b(?:powershell|pwsh)(?:\.exe)?\b(?:\s+-\S+)*\s+(?:-(?:command|c)\s+)?["\']?'
+        + _PS_DELETE_VERB
+        + r"\b",
+        "Windows PowerShell destructive delete",
+    ),
     # The same delete later in the script: `powershell -NoProfile "gci C:\\data | ri -r -fo"` (Windows
     # PowerShell runs a positional argument as the command) puts the verb after a pipe, `;` or a
     # `{ }` block, where the rule above walks past it. Like that rule, no switch is required:
@@ -519,9 +657,17 @@ DANGEROUS_PATTERNS = [
     # so `echo powershell "gci | ri"`, `pwsh -v; jq ".a | del(.b)"` and `cd ~/powershell-scripts &&
     # git grep "a|rd"` stay quiet, and an outer-shell `powershell -c Get-Date; rm notes.txt` is left
     # to the rm rules. The span runs to the OUTER quote, so a nested `'C:\\work dir'` cannot end it.
-    (_PS_EXE_AT_COMMAND_POSITION + r'(?:\s+-\S+)*\s+(?:"[^"\n]*|\'[^\'\n]*)[|;{(]\s*' + _PS_DELETE_VERB + r'(?![\w-])',
-     "Windows PowerShell destructive delete (later in the script)"),
-    (r'\b(?:powershell|pwsh)(?:\.exe)?\b.*\s-(?:encodedcommand|enc|e)\b', "PowerShell encoded command execution"),
+    (
+        _PS_EXE_AT_COMMAND_POSITION
+        + r'(?:\s+-\S+)*\s+(?:"[^"\n]*|\'[^\'\n]*)[|;{(]\s*'
+        + _PS_DELETE_VERB
+        + r"(?![\w-])",
+        "Windows PowerShell destructive delete (later in the script)",
+    ),
+    (
+        r"\b(?:powershell|pwsh)(?:\.exe)?\b.*\s-(?:encodedcommand|enc|e)\b",
+        "PowerShell encoded command execution",
+    ),
     # ── Windows destructive tier: native Windows EXEs/cmdlets reachable from ANY backend on a
     # Windows host (incl. git-bash). Input is lowercased by the variant loop, so patterns are
     # lowercase. Each requires the destructive flag/verb so benign usage (`taskkill /IM app.exe`,
@@ -530,67 +676,131 @@ DANGEROUS_PATTERNS = [
     # See #69472.
     # PowerShell accepts any unambiguous parameter prefix: `-r`/`-rec`/`-recurs` are -Recurse,
     # `-fo`/`-forc` are -Force (validated on Windows PowerShell 5.1, #144024).
-    (r'\bremove-item\b[^\n;|&]*\s(?:' + _PS_RECURSE + r'|' + _PS_FORCE + r')', "PowerShell destructive delete (Remove-Item)"),
+    (
+        r"\bremove-item\b[^\n;|&]*\s(?:" + _PS_RECURSE + r"|" + _PS_FORCE + r")",
+        "PowerShell destructive delete (Remove-Item)",
+    ),
     # Remove-Item aliases after a pipe — `gci C:\data | ri -r -fo` runs the same recursive forced
     # delete from a positional script whose first command is not itself a delete verb, whether or
     # not a `powershell` prefix precedes it.
-    (r'\|\s*' + _PS_DELETE_VERB + r'(?![\w-])[^\n;|&]*\s(?:' + _PS_RECURSE + r'|' + _PS_FORCE + r')', "PowerShell destructive delete (alias after pipe)"),
+    (
+        r"\|\s*"
+        + _PS_DELETE_VERB
+        + r"(?![\w-])[^\n;|&]*\s(?:"
+        + _PS_RECURSE
+        + r"|"
+        + _PS_FORCE
+        + r")",
+        "PowerShell destructive delete (alias after pipe)",
+    ),
     # Bare cmd builtins with /s (recurse) or /q (quiet); plain `del file.txt` is covered only by the prefixed rule.
-    (r'\b(?:del|erase|rd|rmdir)\s+(?:/[a-z]\s+)*/[sq]\b', "Windows destructive delete (recursive/quiet switch)"),
+    (
+        r"\b(?:del|erase|rd|rmdir)\s+(?:/[a-z]\s+)*/[sq]\b",
+        "Windows destructive delete (recursive/quiet switch)",
+    ),
     # Remote content piped to Invoke-Expression — PowerShell's `curl | sh`.
-    (r'\b(?:iwr|invoke-webrequest|invoke-restmethod|irm|curl|wget)\b[^\n]*\|\s*(?:iex|invoke-expression)\b', "pipe remote content to PowerShell (iwr | iex)"),
-    (r'\b(?:iex|invoke-expression)\s*\(\s*(?:iwr|invoke-webrequest|invoke-restmethod|irm)\b', "execute remote content via Invoke-Expression"),
+    (
+        r"\b(?:iwr|invoke-webrequest|invoke-restmethod|irm|curl|wget)\b[^\n]*\|\s*(?:iex|invoke-expression)\b",
+        "pipe remote content to PowerShell (iwr | iex)",
+    ),
+    (
+        r"\b(?:iex|invoke-expression)\s*\(\s*(?:iwr|invoke-webrequest|invoke-restmethod|irm)\b",
+        "execute remote content via Invoke-Expression",
+    ),
     # Force process kills — Windows analogue of pkill -9.
-    (r'\btaskkill\b[^\n]*\s/f\b', "force kill processes (taskkill /F)"),
-    (r'\bstop-process\b[^\n]*\s' + _PS_FORCE_ONLY_F, "force kill processes (Stop-Process -Force)"),
+    (r"\btaskkill\b[^\n]*\s/f\b", "force kill processes (taskkill /F)"),
+    (
+        r"\bstop-process\b[^\n]*\s" + _PS_FORCE_ONLY_F,
+        "force kill processes (Stop-Process -Force)",
+    ),
     # Volume/disk destruction — Windows analogue of mkfs / dd.
-    (r'\bformat-volume\b', "format filesystem (Format-Volume)"),
-    (r'\bclear-disk\b', "wipe disk (Clear-Disk)"),
-    (r'\bdiskpart\b', "disk partitioning (diskpart)"),
-    (r'\bformat(?:\.com)?\s+[a-z]:', "format drive (format.com)"),
-    (r'\bcipher\s+/w\b', "wipe free space (cipher /w)"),
+    (r"\bformat-volume\b", "format filesystem (Format-Volume)"),
+    (r"\bclear-disk\b", "wipe disk (Clear-Disk)"),
+    (r"\bdiskpart\b", "disk partitioning (diskpart)"),
+    (r"\bformat(?:\.com)?\s+[a-z]:", "format drive (format.com)"),
+    (r"\bcipher\s+/w\b", "wipe free space (cipher /w)"),
     # ACL destruction — Windows analogue of chmod 777.
-    (r'\bicacls\b[^\n]*\s/grant\b[^\n]*\b(?:everyone|todos|jeder|tout\s+le\s+monde|\*s-1-1-0)\b', "grant Everyone access (icacls)"),
-    (r'\bicacls\b[^\n]*\s/reset\b', "reset ACLs recursively (icacls /reset)"),
+    (
+        r"\bicacls\b[^\n]*\s/grant\b[^\n]*\b(?:everyone|todos|jeder|tout\s+le\s+monde|\*s-1-1-0)\b",
+        "grant Everyone access (icacls)",
+    ),
+    (r"\bicacls\b[^\n]*\s/reset\b", "reset ACLs recursively (icacls /reset)"),
     # Backup/recovery destruction — classic ransomware prep.
-    (r'\bvssadmin\b[^\n]*\bdelete\s+shadows\b', "delete volume shadow copies (vssadmin)"),
+    (
+        r"\bvssadmin\b[^\n]*\bdelete\s+shadows\b",
+        "delete volume shadow copies (vssadmin)",
+    ),
     # WMIC twin of the vssadmin rule — same shadow-copy destruction, older spelling. Not compiled:
     # DANGEROUS_PATTERNS_COMPILED swaps in WmicShadowDeleteMatcher (approval/detection/wmic.py), which checks each
     # command-position word (wrappers, full paths, cmd /c, pwsh) instead of an unanchored regex over the whole line.
-    (r'wmic shadowcopy delete', _WMIC_SHADOW_DELETE_DESCRIPTION),
-    (r'\bwbadmin\b[^\n]*\bdelete\b', "delete backups (wbadmin)"),
-    (r'\bbcdedit\b[^\n]*\s/set\b', "modify boot configuration (bcdedit /set)"),
+    (r"wmic shadowcopy delete", _WMIC_SHADOW_DELETE_DESCRIPTION),
+    (r"\bwbadmin\b[^\n]*\bdelete\b", "delete backups (wbadmin)"),
+    (r"\bbcdedit\b[^\n]*\s/set\b", "modify boot configuration (bcdedit /set)"),
     # Registry deletion with force flag.
-    (r'\breg(?:\.exe)?\s+delete\b', "registry delete (reg delete)"),
-    (r'\bremove-itemproperty\b[^\n]*\s' + _PS_FORCE, "registry value delete (Remove-ItemProperty -Force)"),
+    (r"\breg(?:\.exe)?\s+delete\b", "registry delete (reg delete)"),
+    (
+        r"\bremove-itemproperty\b[^\n]*\s" + _PS_FORCE,
+        "registry value delete (Remove-ItemProperty -Force)",
+    ),
     # Registry writes persist past the session (Run keys, HKCU\Environment, policies), so they prompt
     # like the deletes above; the read verbs (`reg query`/`export`, Get-ItemProperty) stay quiet.
     # `\s+` after setx keeps a shell assignment (`setx=1`) out.
-    (r'\breg(?:\.exe)?\s+(?:add|import|copy|restore|load|unload)\b', "registry write (reg add/import/copy/restore/load/unload)"),
-    (r'\bregedit(?:\.exe)?\s+[/-]s\b', "registry write (regedit /s silent .reg import)"),
+    (
+        r"\breg(?:\.exe)?\s+(?:add|import|copy|restore|load|unload)\b",
+        "registry write (reg add/import/copy/restore/load/unload)",
+    ),
+    (
+        r"\bregedit(?:\.exe)?\s+[/-]s\b",
+        "registry write (regedit /s silent .reg import)",
+    ),
     # The short aliases are common words, so they only count when aimed at a registry provider path,
     # which may sit after any other parameter (`-Force`, `-Name`, `-LiteralPath`, `-Path:`) within the
     # same segment. The scan stops at the next verb token so a run of `si si si ...` stays linear.
-    (r'(?<![\w.])' + _REG_WRITE_VERB + r'\s(?:(?!(?<![\w.])' + _REG_WRITE_VERB + r'\s)[^\n;|&])*?(?:hk(?:cu|lm|cr|u|cc):|registry::)', "registry write (sp/ni/Set-Item/New-Item on a registry path)"),
-    (r'\bsetx(?:\.exe)?\s+[^\s;&|]', "registry write (setx persistent environment variable)"),
-    (r'\b(?:set|new)-itemproperty\b', "registry value write (Set-ItemProperty / New-ItemProperty)"),
+    (
+        r"(?<![\w.])"
+        + _REG_WRITE_VERB
+        + r"\s(?:(?!(?<![\w.])"
+        + _REG_WRITE_VERB
+        + r"\s)[^\n;|&])*?(?:hk(?:cu|lm|cr|u|cc):|registry::)",
+        "registry write (sp/ni/Set-Item/New-Item on a registry path)",
+    ),
+    (
+        r"\bsetx(?:\.exe)?\s+[^\s;&|]",
+        "registry write (setx persistent environment variable)",
+    ),
+    (
+        r"\b(?:set|new)-itemproperty\b",
+        "registry value write (Set-ItemProperty / New-ItemProperty)",
+    ),
     # Windows service/system stop — analogue of systemctl stop.
-    (r'\bstop-service\b[^\n]*\s' + _PS_FORCE_ONLY_F, "force stop service (Stop-Service -Force)"),
-    (r'\bsc(?:\.exe)?\s+(?:stop|delete)\b', "stop/delete service (sc)"),
+    (
+        r"\bstop-service\b[^\n]*\s" + _PS_FORCE_ONLY_F,
+        "force stop service (Stop-Service -Force)",
+    ),
+    (r"\bsc(?:\.exe)?\s+(?:stop|delete)\b", "stop/delete service (sc)"),
     # Windows-form credential paths; the POSIX ~/.ssh patterns never match drive-letter or backslash spellings.
-    (r'\busers[\\/][^\\/\s]+[\\/]\.ssh\b', "access to SSH keys (Windows path)"),
-    (r'\bappdata[\\/](?:local|roaming)[\\/]hermes[^\n]*\.env\b', "access to Hermes secrets (Windows path)"),
+    (r"\busers[\\/][^\\/\s]+[\\/]\.ssh\b", "access to SSH keys (Windows path)"),
+    (
+        r"\bappdata[\\/](?:local|roaming)[\\/]hermes[^\n]*\.env\b",
+        "access to Hermes secrets (Windows path)",
+    ),
     # ── end of Windows tier
-    (r'\bchmod\s+(-[^\s]*\s+)*(777|666|o\+[rwx]*w|a\+[rwx]*w)\b', "world/other-writable permissions"),
-    (r'\bchmod\s+--recursive\b.*(777|666|o\+[rwx]*w|a\+[rwx]*w)', "recursive world/other-writable (long flag)"),
-    (r'\bchown\s+(-[^\s]*)?R\s+root', "recursive chown to root"),
-    (r'\bchown\s+--recur[a-z]*\b.*root', "recursive chown to root (long flag)"),
+    (
+        r"\bchmod\s+(-[^\s]*\s+)*(777|666|o\+[rwx]*w|a\+[rwx]*w)\b",
+        "world/other-writable permissions",
+    ),
+    (
+        r"\bchmod\s+--recursive\b.*(777|666|o\+[rwx]*w|a\+[rwx]*w)",
+        "recursive world/other-writable (long flag)",
+    ),
+    (r"\bchown\s+(-[^\s]*)?R\s+root", "recursive chown to root"),
+    (r"\bchown\s+--recur[a-z]*\b.*root", "recursive chown to root (long flag)"),
     # _CMDPOS-anchored like the hardline twins: quoted prose mentioning mkfs/dd must not require approval to echo.
     # See #93392.
-    (_CMDPOS + r'mkfs\b', "format filesystem"),
-    (_CMDPOS + r'dd\s+.*if=', "disk copy"),
-    (r'>\s*/dev/sd', "write to block device"),
-    (r'\bDROP\s+(TABLE|DATABASE)\b', "SQL DROP"),
+    (_CMDPOS + r"mkfs\b", "format filesystem"),
+    (_CMDPOS + r"dd\s+.*if=", "disk copy"),
+    (r">\s*/dev/sd", "write to block device"),
+    (r"\bDROP\s+(TABLE|DATABASE)\b", "SQL DROP"),
     # Only a WHERE in the DELETE's own statement text clears it: the lookahead stops at a newline
     # (under DOTALL a WHERE on the *next* line would otherwise count), a statement or shell
     # separator (; & |), a redirection (< >), a comment start (-- /* #), and any quote or dollar-quote
@@ -598,41 +808,73 @@ DANGEROUS_PATTERNS = [
     # later shell command cannot.
     # Bare $VAR / ${VAR} stay transparent so templated table names still clear. Tag chars mirror
     # PostgreSQL's scan.l dolq_cont ([A-Za-z\200-\377_0-9]): any non-ASCII char, so $é$ opens a quote.
-    (r'\bDELETE\s+FROM\b(?!(?:(?!--|/\*)(?:[^\n;&|#<>\'"`$]|\$(?![A-Za-z_0-9\x80-\U0010ffff]*\$)))*\bWHERE\b)',
-     "SQL DELETE without WHERE"),
-    (r'\bTRUNCATE\s+(TABLE)?\s*\w', "SQL TRUNCATE"),
-    (rf'>\s*{_SYSTEM_CONFIG_PATH}', "overwrite system config"),
-    (r'\bsystemctl\s+(-[^\s]+\s+)*(stop|restart|disable|mask)\b', "stop/restart system service"),
-    (r'\bkill\s+-9\s+-1\b', "kill all processes"),
-    (r'\bpkill\s+-9\b', "force kill processes"),
+    (
+        r'\bDELETE\s+FROM\b(?!(?:(?!--|/\*)(?:[^\n;&|#<>\'"`$]|\$(?![A-Za-z_0-9\x80-\U0010ffff]*\$)))*\bWHERE\b)',
+        "SQL DELETE without WHERE",
+    ),
+    (r"\bTRUNCATE\s+(TABLE)?\s*\w", "SQL TRUNCATE"),
+    (rf">\s*{_SYSTEM_CONFIG_PATH}", "overwrite system config"),
+    (
+        r"\bsystemctl\s+(-[^\s]+\s+)*(stop|restart|disable|mask)\b",
+        "stop/restart system service",
+    ),
+    (r"\bkill\s+-9\s+-1\b", "kill all processes"),
+    (r"\bpkill\s+-9\b", "force kill processes"),
     # killall with SIGKILL (-9 / -KILL / -s KILL / -SIGKILL) and `killall -r <regex>` broad sweeps
     # that can wipe unrelated processes.
-    (r'\bkillall\s+(-[^\s]*\s+)*-(9|KILL|SIGKILL)\b', "force kill processes (killall -KILL)"),
-    (r'\bkillall\s+(-[^\s]*\s+)*-s\s+(KILL|SIGKILL|9)\b', "force kill processes (killall -s KILL)"),
-    (r'\bkillall\s+(-[^\s]*\s+)*-r\b', "kill processes by regex (killall -r)"),
-    (r':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:', "fork bomb"),
+    (
+        r"\bkillall\s+(-[^\s]*\s+)*-(9|KILL|SIGKILL)\b",
+        "force kill processes (killall -KILL)",
+    ),
+    (
+        r"\bkillall\s+(-[^\s]*\s+)*-s\s+(KILL|SIGKILL|9)\b",
+        "force kill processes (killall -s KILL)",
+    ),
+    (r"\bkillall\s+(-[^\s]*\s+)*-r\b", "kill processes by regex (killall -r)"),
+    (r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", "fork bomb"),
     # Shell -c is parsed structurally by _execution_flag_findings(); a regex searching a dash-token
     # for "c" also matched --norc/--rcfile/--restricted.
     # Not compiled: DANGEROUS_PATTERNS_COMPILED swaps in _PipeRemoteToShellMatcher for this description;
     # the string only feeds the legacy approval-key alias below, so editing it changes no verdict.
-    (rf'\b(curl|wget)\b.*(?:\|&?\s*{_PIPE_WRAPPERS_RE}|>\(\s*){_PIPE_SHELL_TOKEN_RE}', "pipe remote content to shell"),
-    (rf'(?<![\w.-])(?:{_SHELL_NAMES_RE})\s+<\s*<?\s*\(\s*(curl|wget)\b', "execute remote script via process substitution"),
-    (_CMDPOS + r'(?:source|\.)\s+<\s*\(\s*(curl|wget)\b', "execute remote script via process substitution"),
+    (
+        rf"\b(curl|wget)\b.*(?:\|&?\s*{_PIPE_WRAPPERS_RE}|>\(\s*){_PIPE_SHELL_TOKEN_RE}",
+        "pipe remote content to shell",
+    ),
+    (
+        rf"(?<![\w.-])(?:{_SHELL_NAMES_RE})\s+<\s*<?\s*\(\s*(curl|wget)\b",
+        "execute remote script via process substitution",
+    ),
+    (
+        _CMDPOS + r"(?:source|\.)\s+<\s*\(\s*(curl|wget)\b",
+        "execute remote script via process substitution",
+    ),
     # eval/source/. $(curl ...) — equivalent to piping remote content to a shell.
-    (r'(?:\beval\b|\bsource\b|\.)\s*["\']?(?:\$\(\s*|`\s*)(?:curl|wget)\b', "execute remote content via command substitution"),
+    (
+        r'(?:\beval\b|\bsource\b|\.)\s*["\']?(?:\$\(\s*|`\s*)(?:curl|wget)\b',
+        "execute remote content via command substitution",
+    ),
     # Not compiled: DANGEROUS_PATTERNS_COMPILED swaps in DownloadThenRunMatcher (linear two-step
     # match, approval/detection/fetch_exec.py); the string only feeds the legacy approval-key alias.
-    (r'\b(?:curl|wget)\b.*(?:\s-[a-z]*o|--output|>).*(?:;|&&|\|\||\n)',
-     _DOWNLOAD_THEN_RUN_DESCRIPTION),
+    (
+        r"\b(?:curl|wget)\b.*(?:\s-[a-z]*o|--output|>).*(?:;|&&|\|\||\n)",
+        _DOWNLOAD_THEN_RUN_DESCRIPTION,
+    ),
     # Reverse shells (parity with Skills Guard's network rows). Not compiled: DANGEROUS_PATTERNS_COMPILED swaps in
     # _DevSocketRedirectMatcher, which dequotes the redirect operand; nc/socat are command-position anchored; a glued `<`/`>` redirect still ends the command word.
-    (r'[<>]&?\s*/dev/(?:tcp|udp)/', _DEV_TCP_REDIRECT_DESCRIPTION),
+    (r"[<>]&?\s*/dev/(?:tcp|udp)/", _DEV_TCP_REDIRECT_DESCRIPTION),
     # The flag may be quoted (`nc "-e" sh h 1` still passes -e); a whitespace-led `#` starts a shell comment, so
     # the span stops there and `nc -z h 80 # -e note` stays quiet. The flag is case-sensitive (`-C` is CRLF).
     # An `&` stays in the span only inside a redirect (`2>&1`, `<&0`, `&>x`); a background `&` ends it.
-    (_CMDPOS + r'(?:\S*/)?(?:nc|ncat|netcat)(?:\.\w+)?(?=[\s<>]|&>)(?:[^\n;&|#]|(?<!\s)#|(?<=[<>])&|(?<![<>])&(?=>))*\s["\']?(?:(?-i:-[a-zA-Z]*[ec])\b|--(?:sh-)?exec\b)',
-     "reverse shell via netcat -e/-c"),
-    (_CMDPOS + r'(?:\S*/)?socat(?:\.\w+)?(?=[\s<>]|&>)(?:[^\n;&|#]|(?<!\s)#|(?<=[<>])&|(?<![<>])&(?=>))*\b(?:exec|system):', "reverse shell via socat EXEC:/SYSTEM:"),
+    (
+        _CMDPOS
+        + r'(?:\S*/)?(?:nc|ncat|netcat)(?:\.\w+)?(?=[\s<>]|&>)(?:[^\n;&|#]|(?<!\s)#|(?<=[<>])&|(?<![<>])&(?=>))*\s["\']?(?:(?-i:-[a-zA-Z]*[ec])\b|--(?:sh-)?exec\b)',
+        "reverse shell via netcat -e/-c",
+    ),
+    (
+        _CMDPOS
+        + r"(?:\S*/)?socat(?:\.\w+)?(?=[\s<>]|&>)(?:[^\n;&|#]|(?<!\s)#|(?<=[<>])&|(?<![<>])&(?=>))*\b(?:exec|system):",
+        "reverse shell via socat EXEC:/SYSTEM:",
+    ),
     # Cloud instance-metadata (IMDS) credential endpoints — deterministic containment-escape
     # detection. On a cloud VM these serve live IAM/service-account credentials to ANY local
     # process with no auth, so a fetch is credential exfiltration unless the operator expects it.
@@ -642,100 +884,202 @@ DANGEROUS_PATTERNS = [
     # exist on real cloud VMs) — it is NOT a hardline block. Covers the link-local IPv4 endpoint
     # (AWS/Azure/GCP/OpenStack), its AWS IPv6 form fd00:ec2::254, the GCP hostname, and Alibaba
     # Cloud's 100.100.100.200.
-    (r'(?<![\d.])(?:169\.254\.169\.254|100\.100\.100\.200)(?![\d.])'
-     r'|(?<![\w.-])metadata\.google\.internal(?![\w.-])'
-     r'|fd00:ec2::254',
-     "cloud metadata endpoint access (instance credentials)"),
+    (
+        r"(?<![\d.])(?:169\.254\.169\.254|100\.100\.100\.200)(?![\d.])"
+        r"|(?<![\w.-])metadata\.google\.internal(?![\w.-])"
+        r"|fd00:ec2::254",
+        "cloud metadata endpoint access (instance credentials)",
+    ),
     # Decode-and-execute: `echo <base64> | base64 -d | bash` carries no dangerous keywords in the
     # raw text yet runs arbitrary commands.
-    (rf'\b(base64|base32|base16)\s+(?:-[dD]|--decode)\b.*\|\s*\b(?:{_SHELL_NAMES_RE})\b', "pipe decoded content to shell (possible command obfuscation)"),
+    (
+        rf"\b(base64|base32|base16)\s+(?:-[dD]|--decode)\b.*\|\s*\b(?:{_SHELL_NAMES_RE})\b",
+        "pipe decoded content to shell (possible command obfuscation)",
+    ),
     # xxd uses -r for decode, not -d.
-    (rf'\bxxd\s+-r\b.*\|\s*\b(?:{_SHELL_NAMES_RE})\b', "pipe xxd-decoded content to shell (possible command obfuscation)"),
+    (
+        rf"\bxxd\s+-r\b.*\|\s*\b(?:{_SHELL_NAMES_RE})\b",
+        "pipe xxd-decoded content to shell (possible command obfuscation)",
+    ),
     # `echo 'eq -pe v/' | tr 'eqv' 'rmf' | bash` decodes to `rm -rf /`.
-    (rf'\becho\b[^|]*\|\s*\btr\b[^|]*\|\s*\b(?:{_SHELL_NAMES_RE})\b', "pipe tr-transformed output to shell (possible command obfuscation)"),
-    (rf'\bopenssl\b.*\b(?:base64|enc)\b[^|]*\s+-[dD]\b[^|]*\|\s*\b(?:{_SHELL_NAMES_RE})\b',
-     "pipe openssl-decoded content to shell (possible command obfuscation)"),
+    (
+        rf"\becho\b[^|]*\|\s*\btr\b[^|]*\|\s*\b(?:{_SHELL_NAMES_RE})\b",
+        "pipe tr-transformed output to shell (possible command obfuscation)",
+    ),
+    (
+        rf"\bopenssl\b.*\b(?:base64|enc)\b[^|]*\s+-[dD]\b[^|]*\|\s*\b(?:{_SHELL_NAMES_RE})\b",
+        "pipe openssl-decoded content to shell (possible command obfuscation)",
+    ),
     # Credential exfiltration: a curl/wget request BODY (not a header — `-H "Authorization: Bearer $KEY"` is
     # ordinary API use) carrying a secret-named variable or a credential file, or a credential file piped into
     # an uploading curl/wget. Flag letters are case-sensitive (-d/-F/-T upload; -D/-f/-t do not).
-    (rf'{_UPLOAD_FLAG}(?:[\s=]+|(?=[@"\'$]))(?:"[^"]*(?:{_SECRET_VAR}|{_SECRET_FILE})|\'[^\']*{_SECRET_FILE}'
-     rf'|\$\([^)]*{_SECRET_FILE}|\S*?(?:{_SECRET_VAR}|{_SECRET_FILE}))',
-     _CREDENTIAL_UPLOAD_DESCRIPTION),
-    (rf'{_SECRET_FILE}[^|;&\n]*\|[^;&|\n]*\b(?:curl|wget)\b[^;&|\n]*{_UPLOAD_FLAG}',
-     "pipe a credential file into a curl/wget upload (possible exfiltration)"),
+    (
+        rf'{_UPLOAD_FLAG}(?:[\s=]+|(?=[@"\'$]))(?:"[^"]*(?:{_SECRET_VAR}|{_SECRET_FILE})|\'[^\']*{_SECRET_FILE}'
+        rf"|\$\([^)]*{_SECRET_FILE}|\S*?(?:{_SECRET_VAR}|{_SECRET_FILE}))",
+        _CREDENTIAL_UPLOAD_DESCRIPTION,
+    ),
+    (
+        rf"{_SECRET_FILE}[^|;&\n]*\|[^;&|\n]*\b(?:curl|wget)\b[^;&|\n]*{_UPLOAD_FLAG}",
+        "pipe a credential file into a curl/wget upload (possible exfiltration)",
+    ),
     # Invisible / bidirectional Unicode controls make the command the user approves differ from what runs.
     # ZWJ between emoji (family/flag sequences) is ordinary text; variation selectors are checked on the
     # raw command in detect_dangerous_command.
-    (rf'[\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u180e\U000e0000-\U000e007f]'
-     rf'|(?<![{_EMOJI_RANGE}\ufe0f])\u200d|\u200d(?![{_EMOJI_RANGE}])',
-     _INVISIBLE_UNICODE_DESCRIPTION),
+    (
+        rf"[\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u180e\U000e0000-\U000e007f]"
+        rf"|(?<![{_EMOJI_RANGE}\ufe0f])\u200d|\u200d(?![{_EMOJI_RANGE}])",
+        _INVISIBLE_UNICODE_DESCRIPTION,
+    ),
     (rf'\btee\b.*["\']?{_SENSITIVE_WRITE_TARGET}', "overwrite system file via tee"),
-    (rf'>>?\s*["\']?{_SENSITIVE_WRITE_TARGET}', "overwrite system file via redirection"),
-    (rf'\btee\b.*["\']?{_PROJECT_SENSITIVE_WRITE_TARGET}["\']?{_WRITE_TARGET_BOUNDARY}', "overwrite project env/config via tee"),
-    (rf'>>?\s*["\']?{_PROJECT_SENSITIVE_WRITE_TARGET}["\']?{_WRITE_TARGET_BOUNDARY}', "overwrite project env/config via redirection"),
-    (r'\bxargs\s+.*\brm\b', "xargs with rm"),
+    (
+        rf'>>?\s*["\']?{_SENSITIVE_WRITE_TARGET}',
+        "overwrite system file via redirection",
+    ),
+    (
+        rf'\btee\b.*["\']?{_PROJECT_SENSITIVE_WRITE_TARGET}["\']?{_WRITE_TARGET_BOUNDARY}',
+        "overwrite project env/config via tee",
+    ),
+    (
+        rf'>>?\s*["\']?{_PROJECT_SENSITIVE_WRITE_TARGET}["\']?{_WRITE_TARGET_BOUNDARY}',
+        "overwrite project env/config via redirection",
+    ),
+    (r"\bxargs\s+.*\brm\b", "xargs with rm"),
     # -execdir has the same semantics as -exec (runs in each match's directory).
-    (r'\bfind\b.*-exec(?:dir)?\s+(/\S*/)?rm\b', "find -exec/-execdir rm"),
+    (r"\bfind\b.*-exec(?:dir)?\s+(/\S*/)?rm\b", "find -exec/-execdir rm"),
     # Unquoted brace/glob spellings the shell can expand into the flags above at run time
     # (`find . -{delete,print}`, `find . -del*`). Additive: catches these spellings only; approval is
     # still decided from source text, so `$var`/`$(...)`-built words are not covered here. `find` must
     # be the command word and the dynamic word a whitespace-delimited token; both rules are matched
     # against the quote-masked variant (_QUOTE_MASKED_DANGEROUS_DESCRIPTIONS) because a quoted glob
     # (`find . -name 'log-del*'`) is a literal predicate argument the shell never expands.
-    (_CMDPOS + r'find\s[^;|&\n]*(?<!\S)-(?:\{[^}\s]*(?:delete|exec(?:dir)?)[^}\s]*\}|(?:del(?:ete?)?|exec(?:dir)?)[*?\[])',
-     "find dynamic shell word may expand to destructive flag"),
-    (r'\bfind\b.*-delete\b', "find -delete"),
+    (
+        _CMDPOS
+        + r"find\s[^;|&\n]*(?<!\S)-(?:\{[^}\s]*(?:delete|exec(?:dir)?)[^}\s]*\}|(?:del(?:ete?)?|exec(?:dir)?)[*?\[])",
+        "find dynamic shell word may expand to destructive flag",
+    ),
+    (r"\bfind\b.*-delete\b", "find -delete"),
     # Same for program-bearing read-tool options, which _execution_flag_findings() parses structurally
     # only when the option is spelled literally.
-    (r'\b(?:rg|sort|ag|man)\b[^;|&\n]*(?<!\S)--(?:pre|hostname-bin|compress-program|pager|html)(?:\{|[*?\[])',
-     "dynamic shell word may expand to arbitrary program execution flag"),
+    (
+        r"\b(?:rg|sort|ag|man)\b[^;|&\n]*(?<!\S)--(?:pre|hostname-bin|compress-program|pager|html)(?:\{|[*?\[])",
+        "dynamic shell word may expand to arbitrary program execution flag",
+    ),
     # Gateway lifecycle: stopping/restarting the gateway kills all running agents. Global flags
     # between `hermes` and `gateway` (`hermes -p ade gateway restart`) are allowed so a profile flag can't slip past.
-    (r'\bhermes\s+' + _GLOBAL_FLAGS + r'gateway\s+(stop|restart)\b', "stop/restart hermes gateway (kills running agents)"),
-    (r'\bhermes\s+update\b', "hermes update (restarts gateway, kills running agents)"),
+    (
+        r"\bhermes\s+" + _GLOBAL_FLAGS + r"gateway\s+(stop|restart)\b",
+        "stop/restart hermes gateway (kills running agents)",
+    ),
+    (r"\bhermes\s+update\b", "hermes update (restarts gateway, kills running agents)"),
     # Docker/Podman daemon redirect — global flags or env that point the CLI at a DIFFERENT (often remote) daemon:
     # `docker -H ssh://prod stop app` looks local but operates on remote infra, so any redirect requires approval
     # regardless of subcommand. The flag must be in global position (before the subcommand) and -H/--host/--context
     # must carry a value, keeping `docker -h` and `docker run -h <hostname>` out. Listed BEFORE the lifecycle rules so
     # a redirected lifecycle command surfaces the more specific reason.
-    (r'\bdocker\s+' + _GLOBAL_FLAGS + r'(?:-h|--host)[=\s]+\S+', "docker with remote daemon redirect (-H/--host)"),
-    (r'\bdocker\s+' + _GLOBAL_FLAGS + r'(?:-c|--context)[=\s]+\S+', "docker with daemon redirect (--context: alternate daemon)"),
-    (r'\bdocker\s+context\s+use\b', "docker context use (switches default daemon for future commands)"),
-    (r'\bpodman\s+' + _GLOBAL_FLAGS + r'(?:--url|--connection|--identity)[=\s]+\S+', "podman with remote daemon redirect (--url/--connection/--identity)"),
-    (r'\bpodman\s+' + _GLOBAL_FLAGS + r'(?:-r\b|--remote\b)', "podman remote mode (-r/--remote: remote daemon)"),
-    (r'\b(?:docker_host|docker_context|container_host|container_connection)=\S+', "docker/podman daemon redirect via environment (DOCKER_HOST/CONTAINER_HOST)"),
+    (
+        r"\bdocker\s+" + _GLOBAL_FLAGS + r"(?:-h|--host)[=\s]+\S+",
+        "docker with remote daemon redirect (-H/--host)",
+    ),
+    (
+        r"\bdocker\s+" + _GLOBAL_FLAGS + r"(?:-c|--context)[=\s]+\S+",
+        "docker with daemon redirect (--context: alternate daemon)",
+    ),
+    (
+        r"\bdocker\s+context\s+use\b",
+        "docker context use (switches default daemon for future commands)",
+    ),
+    (
+        r"\bpodman\s+" + _GLOBAL_FLAGS + r"(?:--url|--connection|--identity)[=\s]+\S+",
+        "podman with remote daemon redirect (--url/--connection/--identity)",
+    ),
+    (
+        r"\bpodman\s+" + _GLOBAL_FLAGS + r"(?:-r\b|--remote\b)",
+        "podman remote mode (-r/--remote: remote daemon)",
+    ),
+    (
+        r"\b(?:docker_host|docker_context|container_host|container_connection)=\S+",
+        "docker/podman daemon redirect via environment (DOCKER_HOST/CONTAINER_HOST)",
+    ),
     # Container lifecycle (docker.sock mounts let the agent stop/kill containers) always needs
     # consent. Global flags between docker/compose and the verb and the legacy `docker-compose`
     # binary are allowed so a flag can't slip past.
-    (r'\bdocker(?:-compose|\s+compose)\s+' + _GLOBAL_FLAGS + r'(restart|stop|kill|down)\b', "docker compose restart/stop/kill/down (container lifecycle)"),
-    (r'\bdocker\s+' + _GLOBAL_FLAGS + r'(?:container\s+)?(restart|stop|kill)\b', "docker restart/stop/kill (container lifecycle)"),
+    (
+        r"\bdocker(?:-compose|\s+compose)\s+"
+        + _GLOBAL_FLAGS
+        + r"(restart|stop|kill|down)\b",
+        "docker compose restart/stop/kill/down (container lifecycle)",
+    ),
+    (
+        r"\bdocker\s+" + _GLOBAL_FLAGS + r"(?:container\s+)?(restart|stop|kill)\b",
+        "docker restart/stop/kill (container lifecycle)",
+    ),
     # Removing a container or volume is strictly more destructive than stopping it, and the canonical
     # `container` spelling and the prunes (every stopped container, unused volume/image data) are the same
     # verbs (#132483). `docker image rm`/`rmi`/`network rm` stay ungated: a pull or a recreate restores them.
     # Descriptions must name a word `hermes approvals suggest` treats as destructive (`rm`, `delete`), or
     # it offers the class for the permanent allowlist.
-    (r'\b(?:docker|podman)\s+' + _GLOBAL_FLAGS + r'(?:rm|container\s+(?:rm|remove))\b', "docker/podman rm (container destruction)"),
-    (r'\bdocker(?:-compose|\s+compose)\s+' + _GLOBAL_FLAGS + r'rm\b', "docker compose rm (container destruction)"),
-    (r'\b(?:docker|podman)\s+' + _GLOBAL_FLAGS + r'volume\s+(?:rm|remove|prune)\b', "docker/podman volume rm/prune (volume data destruction)"),
-    (r'\b(?:docker|podman)\s+' + _GLOBAL_FLAGS + r'(?:container\s+prune|system\s+(?:prune|reset))\b', "docker/podman container/system prune, podman system reset (deletes stopped containers and unused data)"),
+    (
+        r"\b(?:docker|podman)\s+"
+        + _GLOBAL_FLAGS
+        + r"(?:rm|container\s+(?:rm|remove))\b",
+        "docker/podman rm (container destruction)",
+    ),
+    (
+        r"\bdocker(?:-compose|\s+compose)\s+" + _GLOBAL_FLAGS + r"rm\b",
+        "docker compose rm (container destruction)",
+    ),
+    (
+        r"\b(?:docker|podman)\s+" + _GLOBAL_FLAGS + r"volume\s+(?:rm|remove|prune)\b",
+        "docker/podman volume rm/prune (volume data destruction)",
+    ),
+    (
+        r"\b(?:docker|podman)\s+"
+        + _GLOBAL_FLAGS
+        + r"(?:container\s+prune|system\s+(?:prune|reset))\b",
+        "docker/podman container/system prune, podman system reset (deletes stopped containers and unused data)",
+    ),
     # Gateway protection: never start gateway outside systemd management
-    (r'gateway\s+run\b.*(&\s*$|&\s*;|\bdisown\b|\bsetsid\b)', "start gateway outside systemd (use 'systemctl --user restart hermes-gateway')"),
-    (r'\bnohup\b.*gateway\s+run\b', "start gateway outside systemd (use 'systemctl --user restart hermes-gateway')"),
+    (
+        r"gateway\s+run\b.*(&\s*$|&\s*;|\bdisown\b|\bsetsid\b)",
+        "start gateway outside systemd (use 'systemctl --user restart hermes-gateway')",
+    ),
+    (
+        r"\bnohup\b.*gateway\s+run\b",
+        "start gateway outside systemd (use 'systemctl --user restart hermes-gateway')",
+    ),
     # Self-termination protection: prevent agent from killing its own process
-    (r'\b(pkill|killall)\b.*\b(hermes|gateway|cli\.py)\b', "kill hermes/gateway process (self-termination)"),
+    (
+        r"\b(pkill|killall)\b.*\b(hermes|gateway|cli\.py)\b",
+        "kill hermes/gateway process (self-termination)",
+    ),
     # Self-termination via kill + $(pgrep/pidof): the substitution is opaque to the name-based
     # pattern above, so catch the structural form.
-    (r'\bkill\b.*\$\(\s*(pgrep|pidof)\b', "kill process via pgrep/pidof expansion (self-termination)"),
-    (r'\bkill\b.*`\s*(pgrep|pidof)\b', "kill process via backtick pgrep/pidof expansion (self-termination)"),
+    (
+        r"\bkill\b.*\$\(\s*(pgrep|pidof)\b",
+        "kill process via pgrep/pidof expansion (self-termination)",
+    ),
+    (
+        r"\bkill\b.*`\s*(pgrep|pidof)\b",
+        "kill process via backtick pgrep/pidof expansion (self-termination)",
+    ),
     # launchctl-driven gateway stop/restart on macOS (label `ai.hermes.gateway`). Two independent lookaheads, NOT a
     # sequential match: a for-loop building the label from a list defined EARLIER (`for item in 'ai.hermes...'; do
     # launchctl bootout "$label"`) never has "hermes" after the verb, and that slipped past and restarted 4 gateways
     # with zero approval. Erring broad is correct for an approval gate: an extra prompt is cheap.
     # Anchor whole-input lookaheads: re.search otherwise rescans every suffix of
     # long non-matching commands, holding the GIL and starving Gateway threads.
-    (r'\A(?=[\s\S]*\blaunchctl\s+(?:stop|kickstart|bootout|unload|kill|disable|remove)\b)(?=[\s\S]*\b(?:hermes|ai\.hermes)\b)', "stop/restart hermes launchd service (kills running agents)"),
-    (rf'\b(cp|mv|install)\b.*\s{_SYSTEM_CONFIG_PATH}', "copy/move file into system config path"),
-    (rf'\b(cp|mv|install)\b.*\s["\']?{_PROJECT_SENSITIVE_WRITE_TARGET}["\']?{_COMMAND_TAIL}', "overwrite project env/config file"),
+    (
+        r"\A(?=[\s\S]*\blaunchctl\s+(?:stop|kickstart|bootout|unload|kill|disable|remove)\b)(?=[\s\S]*\b(?:hermes|ai\.hermes)\b)",
+        "stop/restart hermes launchd service (kills running agents)",
+    ),
+    (
+        rf"\b(cp|mv|install)\b.*\s{_SYSTEM_CONFIG_PATH}",
+        "copy/move file into system config path",
+    ),
+    (
+        rf'\b(cp|mv|install)\b.*\s["\']?{_PROJECT_SENSITIVE_WRITE_TARGET}["\']?{_COMMAND_TAIL}',
+        "overwrite project env/config file",
+    ),
     # cp/mv/install OVERWRITING a credential/SSH/shell-rc/Hermes file (key implant, login-time
     # injection) — pairs the tee/redirection coverage. Anchored to the command tail so only the
     # DESTINATION fires; reading OUT of a sensitive path (`cp ~/.ssh/config /tmp/x`) stays safe.
@@ -746,71 +1090,134 @@ DANGEROUS_PATTERNS = [
     # implant), `cp creds ~/.netrc`, and `cp evil ~/.bashrc` (login-time command injection) slipped through
     # with auto-approve. Same unpaired-door rationale as #14639 / the sed-tee-redirect pairing on these
     # targets. `authorized_keys` after the `~/.ssh/` fragment).
-    (rf'\b(cp|mv|install)\b.*\s["\']?{_SENSITIVE_WRITE_TARGET}[^\s"\']*["\']?{_COMMAND_TAIL}', "copy/move file into sensitive credential/SSH/shell-rc path"),
+    (
+        rf'\b(cp|mv|install)\b.*\s["\']?{_SENSITIVE_WRITE_TARGET}[^\s"\']*["\']?{_COMMAND_TAIL}',
+        "copy/move file into sensitive credential/SSH/shell-rc path",
+    ),
     # touch/mkdir create, and ln plants a pointer at, the same destinations without a gated write verb
     # (`mkdir -p ~/.ssh && touch ~/.ssh/x`, `ln -sf evil ~/.bashrc`), pairing the write_file deny (#85321).
     # Command-position anchored so `ls -ln ~/.ssh` / `grep touch ~/.bashrc` stay out; any touch/mkdir operand
     # counts, but for ln only the destination (last operand) does, so linking OUT of these paths stays safe.
     # `touch -r REF` / `--reference REF` only reads REF (its timestamps), so that operand is not a create target.
-    (rf'{_CMDPOS}(?:touch|mkdir)\s(?:[^\n;&|]*\s)?(?:(?<!\s-r\s)(?<!\s--reference\s)|(?<=\s--\s-r\s)|(?<=\s--\s--reference\s))["\']?{_HOME_SENSITIVE_CREATE_TARGET}', "create a file in a sensitive credential/SSH/shell-rc path"),
-    (rf'{_CMDPOS}ln\s[^\n;&|]*\s["\']?{_HOME_SENSITIVE_CREATE_TARGET}[^\s"\'<>;&|)`]*+["\']?(?:\s*+\d*+[<>]++&?\s*+[^\s<>;&|)`]*+)*+\s*+(?:[\n;&|)`]|$)', "link a file into a sensitive credential/SSH/shell-rc path"),
+    (
+        rf'{_CMDPOS}(?:touch|mkdir)\s(?:[^\n;&|]*\s)?(?:(?<!\s-r\s)(?<!\s--reference\s)|(?<=\s--\s-r\s)|(?<=\s--\s--reference\s))["\']?{_HOME_SENSITIVE_CREATE_TARGET}',
+        "create a file in a sensitive credential/SSH/shell-rc path",
+    ),
+    (
+        rf'{_CMDPOS}ln\s[^\n;&|]*\s["\']?{_HOME_SENSITIVE_CREATE_TARGET}[^\s"\'<>;&|)`]*+["\']?(?:\s*+\d*+[<>]++&?\s*+[^\s<>;&|)`]*+)*+\s*+(?:[\n;&|)`]|$)',
+        "link a file into a sensitive credential/SSH/shell-rc path",
+    ),
     # Hermes home / session-store floor (#109367): delete, wipe, move, or overwrite of the home or a
     # protected store. cp/install/rsync only as the destination, so `cp ~/.hermes/state.db /tmp/bak` stays clean.
-    (_CMDPOS + rf'(?:rm|unlink|shred|truncate)\b[^;|&\n]*\s["\']?{_HERMES_STORE_PATH}', "delete/move/wipe Hermes home or session store"),
+    (
+        _CMDPOS
+        + rf'(?:rm|unlink|shred|truncate)\b[^;|&\n]*\s["\']?{_HERMES_STORE_PATH}',
+        "delete/move/wipe Hermes home or session store",
+    ),
     # mv: a store at any operand (moved away or overwritten), the bare home only as a SOURCE, so
     # moving something INTO the home (`mv /tmp/skill ~/.hermes/`) stays clean.
-    (_CMDPOS + rf'mv\b[^;|&\n]*\s["\']?(?:{_HERMES_STORE_FILE}|{_HERMES_HOME_BARE}(?=\s+[^\s;|&<>]))',
-     "delete/move/wipe Hermes home or session store"),
-    (_CMDPOS + rf'(?:cp|install|rsync)\b[^;|&\n]*\s["\']?{_HERMES_STORE_ROOT}(?=\s*(?:$|[;&|#<>\n]|\d+[<>]))', "overwrite Hermes session/credential store"),
-    (_CMDPOS + rf'dd\b[^;|&\n]*\bof=["\']?{_HERMES_STORE_ROOT}', "overwrite Hermes session/credential store"),
-    (_CMDPOS + rf'tee\b[^;|&\n]*\s["\']?{_HERMES_STORE_ROOT}', "overwrite Hermes session/credential store"),
-    (rf'>[>|]?\s*["\']?{_HERMES_STORE_ROOT}', "overwrite Hermes session/credential store"),
+    (
+        _CMDPOS
+        + rf'mv\b[^;|&\n]*\s["\']?(?:{_HERMES_STORE_FILE}|{_HERMES_HOME_BARE}(?=\s+[^\s;|&<>]))',
+        "delete/move/wipe Hermes home or session store",
+    ),
+    (
+        _CMDPOS
+        + rf'(?:cp|install|rsync)\b[^;|&\n]*\s["\']?{_HERMES_STORE_ROOT}(?=\s*(?:$|[;&|#<>\n]|\d+[<>]))',
+        "overwrite Hermes session/credential store",
+    ),
+    (
+        _CMDPOS + rf'dd\b[^;|&\n]*\bof=["\']?{_HERMES_STORE_ROOT}',
+        "overwrite Hermes session/credential store",
+    ),
+    (
+        _CMDPOS + rf'tee\b[^;|&\n]*\s["\']?{_HERMES_STORE_ROOT}',
+        "overwrite Hermes session/credential store",
+    ),
+    (
+        rf'>[>|]?\s*["\']?{_HERMES_STORE_ROOT}',
+        "overwrite Hermes session/credential store",
+    ),
     # sqlite3 writing a Hermes store is keyed on the write verb, not on a missing WHERE (`where 1=1`
     # deletes the same rows), and any heredoc into a store prompts (its SQL sits past the newline).
-    (_CMDPOS + rf'sqlite3\b(?=[^\n]*{_HERMES_STORE_FILE})(?=[^\n]*(?:\b(?:delete\s+from|drop\s+\w+'
-     r'|update\s+(?:or\s+\w+\s+)?\S+\s+(?:as\s+\S+\s+)?set|insert\s+(?:or\s+\w+\s+)?into|replace\s+into'
-     r'|alter\s+table|vacuum(?!\s+(?:\w+\s+)?into))\b|\.restore\b|(?<!<)<<(?!<)))',
-     "modify Hermes session store via sqlite3"),
+    (
+        _CMDPOS
+        + rf"sqlite3\b(?=[^\n]*{_HERMES_STORE_FILE})(?=[^\n]*(?:\b(?:delete\s+from|drop\s+\w+"
+        r"|update\s+(?:or\s+\w+\s+)?\S+\s+(?:as\s+\S+\s+)?set|insert\s+(?:or\s+\w+\s+)?into|replace\s+into"
+        r"|alter\s+table|vacuum(?!\s+(?:\w+\s+)?into))\b|\.restore\b|(?<!<)<<(?!<)))",
+        "modify Hermes session store via sqlite3",
+    ),
     # In-place edits mutate the file directly, bypassing redirection/tee/cp coverage; gate the same
     # startup/credential files.
-    (rf'\bsed\s+-[^\s]*i.*(?:{_USER_SENSITIVE_WRITE_TARGET})[^\s"\']*', "in-place edit of sensitive credential/SSH/shell-rc path"),
-    (rf'\bsed\s+--in-place\b.*(?:{_USER_SENSITIVE_WRITE_TARGET})[^\s"\']*', "in-place edit of sensitive credential/SSH/shell-rc path (long flag)"),
-    (rf'\b(?:perl|ruby)\b.*(?:^|\s)-[^\s]*i\b.*(?:{_USER_SENSITIVE_WRITE_TARGET})[^\s"\']*', "in-place edit of sensitive credential/SSH/shell-rc path (perl/ruby)"),
-    (rf'\bsed\s+-[^\s]*i.*\s{_SYSTEM_CONFIG_PATH}', "in-place edit of system config"),
-    (rf'\bsed\s+--in-place\b.*\s{_SYSTEM_CONFIG_PATH}', "in-place edit of system config (long flag)"),
+    (
+        rf'\bsed\s+-[^\s]*i.*(?:{_USER_SENSITIVE_WRITE_TARGET})[^\s"\']*',
+        "in-place edit of sensitive credential/SSH/shell-rc path",
+    ),
+    (
+        rf'\bsed\s+--in-place\b.*(?:{_USER_SENSITIVE_WRITE_TARGET})[^\s"\']*',
+        "in-place edit of sensitive credential/SSH/shell-rc path (long flag)",
+    ),
+    (
+        rf'\b(?:perl|ruby)\b.*(?:^|\s)-[^\s]*i\b.*(?:{_USER_SENSITIVE_WRITE_TARGET})[^\s"\']*',
+        "in-place edit of sensitive credential/SSH/shell-rc path (perl/ruby)",
+    ),
+    (rf"\bsed\s+-[^\s]*i.*\s{_SYSTEM_CONFIG_PATH}", "in-place edit of system config"),
+    (
+        rf"\bsed\s+--in-place\b.*\s{_SYSTEM_CONFIG_PATH}",
+        "in-place edit of system config (long flag)",
+    ),
     # sed -i on Hermes config/.env bypasses the redirection/tee rules; pairs the file_tools
     # write_file/patch deny so the terminal side is not an open door.
     # In-place edit of a Hermes-managed security file (~/.hermes/config.yaml or .env). sed -i bypasses the
     # redirection/tee patterns above because it mutates the file directly. See #14639.
-    (rf'\bsed\s+-[^\s]*i.*(?:{_HERMES_CONFIG_PATH}|{_HERMES_ENV_PATH})', "in-place edit of Hermes config/env"),
-    (rf'\bsed\s+--in-place\b.*(?:{_HERMES_CONFIG_PATH}|{_HERMES_ENV_PATH})', "in-place edit of Hermes config/env (long flag)"),
+    (
+        rf"\bsed\s+-[^\s]*i.*(?:{_HERMES_CONFIG_PATH}|{_HERMES_ENV_PATH})",
+        "in-place edit of Hermes config/env",
+    ),
+    (
+        rf"\bsed\s+--in-place\b.*(?:{_HERMES_CONFIG_PATH}|{_HERMES_ENV_PATH})",
+        "in-place edit of Hermes config/env (long flag)",
+    ),
     # perl/ruby -i: the flag may be its own token after other flags (`-p -i -e`), combined (`-pi`), or carry a backup
     # suffix (`-i.bak`), so match any flag token containing `i` anywhere; `perl -e '...'` (no -i) does not trip.
     # perl -i and ruby -i perform the same in-place mutation as sed -i but are not caught by the -e/-c
     # script-execution pattern above (which targets code evaluation, not file mutation). Pairs the sed -i
     # coverage from #14639.
-    (rf'\b(?:perl|ruby)\b.*(?:^|\s)-[^\s]*i\b.*(?:{_HERMES_CONFIG_PATH}|{_HERMES_ENV_PATH})', "in-place edit of Hermes config/env (perl/ruby)"),
+    (
+        rf"\b(?:perl|ruby)\b.*(?:^|\s)-[^\s]*i\b.*(?:{_HERMES_CONFIG_PATH}|{_HERMES_ENV_PATH})",
+        "in-place edit of Hermes config/env (perl/ruby)",
+    ),
     # Interpreter heredocs are handled by _execution_flag_findings(); only shell heredocs stay
     # regex-based. `bash <<'EOF'` runs arbitrary commands without triggering the `bash -c` path.
-    (rf'\b(?:{_SHELL_NAMES_RE})\s+<<', "shell execution via heredoc"),
+    (rf"\b(?:{_SHELL_NAMES_RE})\s+<<", "shell execution via heredoc"),
     # Git destructive operations. `git reset --hard` accepts any unambiguous long-flag prefix (--h,
     # --ha, --har): --hard is the only reset mode starting with "h", and `--help` is special-cased
     # by git before mode resolution.
-    (rf'{_GIT}reset\s+--h(?:a(?:r(?:d)?)?)?\b', "git reset --hard (destroys uncommitted changes)"),
+    (
+        rf"{_GIT}reset\s+--h(?:a(?:r(?:d)?)?)?\b",
+        "git reset --hard (destroys uncommitted changes)",
+    ),
     # Git force push. The flag search is bounded to the PUSH's own command segment, so a LATER
     # command's `-f` (grep -f, pkill -f) no longer trips the force-push prompt on a plain push.
     # The short form takes git's combined spelling (`-qf`), and the `+refspec` force spelling is a
     # rule of its own; both were force pushes the old single-token `-f` pattern missed. Quotes are
     # NOT a boundary here: the shell strips them before git sees the command, so `git push
     # "--force"` is still a force push.
-    (rf'{_GIT_PUSH}{_GIT_PUSH_ARGS}{_GIT_PUSH_ARG_START}--forc[a-z]*\b', "git force push (rewrites remote history)"),
+    (
+        rf"{_GIT_PUSH}{_GIT_PUSH_ARGS}{_GIT_PUSH_ARG_START}--forc[a-z]*\b",
+        "git force push (rewrites remote history)",
+    ),
     # `-o` takes the rest of a short-flag cluster as its value (`-ofoo` is push option "foo").
-    (rf'{_GIT_PUSH}{_GIT_PUSH_ARGS}{_GIT_PUSH_ARG_START}-(?!-)[a-np-z]*f[a-z]*\b',
-     "git force push short flag (rewrites remote history)"),
+    (
+        rf"{_GIT_PUSH}{_GIT_PUSH_ARGS}{_GIT_PUSH_ARG_START}-(?!-)[a-np-z]*f[a-z]*\b",
+        "git force push short flag (rewrites remote history)",
+    ),
     # A push option's value (`-o +foo`) is not a refspec; the scan ends on a non-blank so the
     # whole blank run sits between the option and its value (`-o  +foo`).
-    (rf'{_GIT_PUSH}{_GIT_PUSH_ARGS}(?<!\s)(?<!\s-o)(?<!\s--push-option)\s+["\']?\+[^\s;&|\n]+',
-     "git force push (rewrites remote history)"),
+    (
+        rf'{_GIT_PUSH}{_GIT_PUSH_ARGS}(?<!\s)(?<!\s-o)(?<!\s--push-option)\s+["\']?\+[^\s;&|\n]+',
+        "git force push (rewrites remote history)",
+    ),
     # `hermes config set` can rewrite the agent's own approval policy (approvals.mode, approvals.deny,
     # command_allowlist) — gate it like the file-tool path so a default empty deny list is not an open door.
     # Anchored to a real INVOCATION: the command must BE `hermes config set <policy key>`. The
@@ -818,41 +1225,70 @@ DANGEROUS_PATTERNS = [
     # read of it (`grep -r 'hermes config set' docs/approvals.md`) demanded an approval it has no
     # business demanding. The global-option run uses possessive quantifiers inside an atomic group,
     # so it cannot backtrack exponentially the way a plain nested `*` does.
-    (_CMDPOS + _HERMES_CONFIG_SET_APPROVAL_POLICY,
-     "hermes config set approval settings"),
-    (rf'{_GIT}clean\s+-[^\s]*f', "git clean with force (deletes untracked files)"),
+    (
+        _CMDPOS + _HERMES_CONFIG_SET_APPROVAL_POLICY,
+        "hermes config set approval settings",
+    ),
+    (rf"{_GIT}clean\s+-[^\s]*f", "git clean with force (deletes untracked files)"),
     # `-D` = `-d --force`: only the capital short flag is force-delete, so the group opts out of
     # the module-wide re.IGNORECASE and relies on _lower_preserving_flags keeping dash-prefixed
     # tokens' case in the detection input (every other pattern matches case-insensitively and is
     # unaffected). The safe merged-only -d / --delete stays ungated by design — git itself refuses
     # to delete a branch that is not fully merged.
-    (rf'{_GIT}branch\s+(?-i:-D)\b', "git branch force delete"),
+    (rf"{_GIT}branch\s+(?-i:-D)\b", "git branch force delete"),
     # `-D` = `-d --force`; the long spellings are different tokens, so match delete+force in either order, bounded to
     # one command segment (no `;`/`|`/`&`/newline) so an unrelated later command isn't contaminated.
-    (rf'{_GIT}branch\b[^;|&\n]*?(?:-d\b|--delete\b)[^;|&\n]*?(?:-f\b|--force\b)', "git branch force delete (long flags)"),
-    (rf'{_GIT}branch\b[^;|&\n]*?(?:-f\b|--force\b)[^;|&\n]*?(?:-d\b|--delete\b)', "git branch force delete (long flags, force-first)"),
+    (
+        rf"{_GIT}branch\b[^;|&\n]*?(?:-d\b|--delete\b)[^;|&\n]*?(?:-f\b|--force\b)",
+        "git branch force delete (long flags)",
+    ),
+    (
+        rf"{_GIT}branch\b[^;|&\n]*?(?:-f\b|--force\b)[^;|&\n]*?(?:-d\b|--delete\b)",
+        "git branch force delete (long flags, force-first)",
+    ),
     # chmod +x then immediate run: the script content may hold dangerous commands individual patterns miss.
-    (r'\bchmod\s+\+x\b.*[;&|]+\s*\./', "chmod +x followed by immediate execution"),
+    (r"\bchmod\s+\+x\b.*[;&|]+\s*\./", "chmod +x followed by immediate execution"),
     # Sudo stdin/askpass/shell/list-privs flags. The agent has no TTY, so sudo invocations that succeed
     # non-interactively read the password from stdin (-S) or askpass (-A); -s (shell) and -a (list) are gated as
     # privilege chains (read SUDO_PASSWORD from .env -> sudo -S -s). Plain `sudo cmd` is TTY-bound and excluded. Input
     # is lowercased, so S/s and A/a collapse. Lazy `[^;|&\n]*?` allows flag args without spanning separators. sudo
     # resolves unambiguous long-flag prefixes: `--stdin` is the only long option starting with "st", `--askpass` the
     # only one starting with "a".
-    (r'\bsudo\b[^;|&\n]*?\s+(?:-s\b|--st[a-z]*\b|-a\b|--a[a-z]*\b)', "sudo with privilege flag (stdin/askpass/shell/list)"),
+    (
+        r"\bsudo\b[^;|&\n]*?\s+(?:-s\b|--st[a-z]*\b|-a\b|--a[a-z]*\b)",
+        "sudo with privilege flag (stdin/askpass/shell/list)",
+    ),
     # Combined short-flag form (-nS, -sa, -las).
-    (r'\bsudo\b[^;|&\n]*?\s+-[a-z]*[sa][a-z]*\b', "sudo with combined-flag privilege escalation"),
+    (
+        r"\bsudo\b[^;|&\n]*?\s+-[a-z]*[sa][a-z]*\b",
+        "sudo with combined-flag privilege escalation",
+    ),
     # Package-manager uninstall commands can remove installed software outside
     # the current project (notably `npm uninstall -g`). Treat their destructive
     # subcommands like other state-removing operations while leaving installs
     # and updates alone.
     # _CMDPOS-anchored (quoted prose like `git commit -m "npm uninstall docs"` is data); the
     # option group also swallows one operand (`--prefix DIR`, `--proxy URL`, `--cwd DIR`).
-    (_CMDPOS + r'npm\s+' + _PKG_OPTS + r'(?:uninstall|unlink|remove|rm|r|un)\b', "package manager uninstall"),
-    (_CMDPOS + r'pnpm\s+' + _PKG_OPTS + r'(?:uninstall|remove|rm|un)\b', "package manager uninstall"),
-    (_CMDPOS + r'yarn\s+' + _PKG_OPTS + r'(?:global\s+)?(?:uninstall|remove)\b', "package manager uninstall"),
-    (_CMDPOS + r'pip(?:3)?\s+' + _PKG_OPTS + r'uninstall\b', "package manager uninstall"),
-    (_CMDPOS + r'brew\s+' + _PKG_OPTS + r'(?:uninstall|remove|rm)\b', "package manager uninstall"),
+    (
+        _CMDPOS + r"npm\s+" + _PKG_OPTS + r"(?:uninstall|unlink|remove|rm|r|un)\b",
+        "package manager uninstall",
+    ),
+    (
+        _CMDPOS + r"pnpm\s+" + _PKG_OPTS + r"(?:uninstall|remove|rm|un)\b",
+        "package manager uninstall",
+    ),
+    (
+        _CMDPOS + r"yarn\s+" + _PKG_OPTS + r"(?:global\s+)?(?:uninstall|remove)\b",
+        "package manager uninstall",
+    ),
+    (
+        _CMDPOS + r"pip(?:3)?\s+" + _PKG_OPTS + r"uninstall\b",
+        "package manager uninstall",
+    ),
+    (
+        _CMDPOS + r"brew\s+" + _PKG_OPTS + r"(?:uninstall|remove|rm)\b",
+        "package manager uninstall",
+    ),
 ]
 
 
@@ -869,32 +1305,53 @@ DANGEROUS_PATTERNS_COMPILED = [
 ]
 # Dynamic-word rules look for glob/brace characters, which are ordinary data inside quotes
 # (`find . -name 'log-del*'`), so they scan the quote-masked variant like the positionless hardline rules.
-_QUOTE_MASKED_DANGEROUS_DESCRIPTIONS = frozenset({
-    "find dynamic shell word may expand to destructive flag",
-    "dynamic shell word may expand to arbitrary program execution flag", _DOWNLOAD_THEN_RUN_DESCRIPTION,
-})
+_QUOTE_MASKED_DANGEROUS_DESCRIPTIONS = frozenset(
+    {
+        "find dynamic shell word may expand to destructive flag",
+        "dynamic shell word may expand to arbitrary program execution flag",
+        _DOWNLOAD_THEN_RUN_DESCRIPTION,
+    }
+)
 # A quoted `| ri -r` is prose (`Write-Host "run gci | ri -r"`), unless an unquoted launcher runs the
 # quoted text as a script: `ssh host "gci | ri -r"`, `cmd /c "..."`, `iex "..."`, `echo "..." | pwsh -`.
 _PS_PIPE_ALIAS_DESCRIPTION = "PowerShell destructive delete (alias after pipe)"
-_PS_QUOTED_SCRIPT_LAUNCHERS = frozenset({
-    "ssh", "iex", "invoke-expression", "invoke-command", "icm", "pwsh", "powershell", "wsl", "runas",
-    "start-process", "start-job", "saps", "cmd", *_SHELL_CARRIER_NAMES,
-})
+_PS_QUOTED_SCRIPT_LAUNCHERS = frozenset(
+    {
+        "ssh",
+        "iex",
+        "invoke-expression",
+        "invoke-command",
+        "icm",
+        "pwsh",
+        "powershell",
+        "wsl",
+        "runas",
+        "start-process",
+        "start-job",
+        "saps",
+        "cmd",
+        *_SHELL_CARRIER_NAMES,
+    }
+)
 
 # Content-level rules (ported from tirith in #133832, where they were separate findings with their own
 # keys). They describe WHAT the command carries rather than which verb runs it, so a command that also
 # matches one of them needs consent for it even when its first, verb-level rule is already approved.
-_CONTENT_RULE_DESCRIPTIONS = frozenset({
-    "upload a secret or credential file via curl/wget (possible exfiltration)",
-    "pipe a credential file into a curl/wget upload (possible exfiltration)",
-    "invisible or bidirectional Unicode control character (possible obfuscation)",
-})
+_CONTENT_RULE_DESCRIPTIONS = frozenset(
+    {
+        "upload a secret or credential file via curl/wget (possible exfiltration)",
+        "pipe a credential file into a curl/wget upload (possible exfiltration)",
+        "invisible or bidirectional Unicode control character (possible obfuscation)",
+    }
+)
 
 # Descriptions whose blast radius is the OPERATOR's own work rather than anything the session
 # owns, so an auxiliary-LLM APPROVE is not consent for them: smart mode asks the human instead of
 # consulting the guardian, and the answer covers that one command (no session/always grant).
 # Keep this list to actions that destroy state the agent did not create and cannot recreate.
-SMART_MANUAL_ONLY_DESCRIPTIONS = frozenset({OSASCRIPT_RISKY_DESCRIPTION, OSASCRIPT_OPAQUE_DESCRIPTION})
+SMART_MANUAL_ONLY_DESCRIPTIONS = frozenset(
+    {OSASCRIPT_RISKY_DESCRIPTION, OSASCRIPT_OPAQUE_DESCRIPTION}
+)
 
 # Preserve approvals stored under the removed interpreter regex rules.
 _REMOVED_PATTERN_KEY_ALIASES = {
@@ -905,10 +1362,15 @@ _REMOVED_PATTERN_KEY_ALIASES = {
 # with stored allowlist/session entries), both ways.
 _PATTERN_KEY_ALIASES: dict[str, set[str]] = {}
 for _canonical_key, _legacy_key in [
-    (d, p.split(r'\b')[1] if r'\b' in p else p[:20]) for p, d in ((p.replace(_GIT, r'\bgit\s+'), d) for p, d in DANGEROUS_PATTERNS)
+    (d, p.split(r"\b")[1] if r"\b" in p else p[:20])
+    for p, d in ((p.replace(_GIT, r"\bgit\s+"), d) for p, d in DANGEROUS_PATTERNS)
 ] + list(_REMOVED_PATTERN_KEY_ALIASES.items()):
-    _PATTERN_KEY_ALIASES.setdefault(_canonical_key, set()).update({_canonical_key, _legacy_key})
-    _PATTERN_KEY_ALIASES.setdefault(_legacy_key, set()).update({_legacy_key, _canonical_key})
+    _PATTERN_KEY_ALIASES.setdefault(_canonical_key, set()).update(
+        {_canonical_key, _legacy_key}
+    )
+    _PATTERN_KEY_ALIASES.setdefault(_legacy_key, set()).update(
+        {_legacy_key, _canonical_key}
+    )
 
 # Regex edits change a pattern's regex-derived legacy key; keep each pre-change spelling resolvable so
 # approvals stored under it still match: (?-i:-D) scoping, the optional drive letter (#38964), and
@@ -933,14 +1395,15 @@ def _normalize_command_for_detection(command: str) -> str:
     """Normalize a command before pattern matching so ANSI escapes, null bytes, Unicode fullwidth
     forms, and shell splicing tricks cannot bypass detection."""
     from utils.text import strip_ansi
+
     # Decode $'...' first: the escape strip below would turn $'\x72\x6d' into $'x72x6d', and the
     # home fold must see the decoded absolute path.
     command = expand_ansi_c_quotes(command)
-    command = unicodedata.normalize('NFKC', strip_ansi(command).replace('\x00', ''))
+    command = unicodedata.normalize("NFKC", strip_ansi(command).replace("\x00", ""))
     # Collapse backslash-newline continuations (`rm -rf \<newline>/` runs as `rm -rf /`). MUST
     # precede the generic escape strip below, whose [^\n] class skips newlines and would leave the
     # backslash wedged between tokens, defeating the structured rm/mkfs/dd patterns incl. the HARDLINE floor.
-    command = re.sub(r'\\\r?\n', '', command)
+    command = re.sub(r"\\\r?\n", "", command)
     # Fold absolute user/Hermes home prefixes to ~/ and ~/.hermes/ so the static patterns catch /home/alice/.bashrc
     # and C:\Users\alice\.bashrc. Resolved at detection time (not import time) so it tracks HOME/HERMES_HOME set
     # later. MUST run before the backslash strip (which would dissolve C:\Users\alice to C:Usersalice). Hermes home
@@ -948,11 +1411,11 @@ def _normalize_command_for_detection(command: str) -> str:
     command = _rewrite_resolved_hermes_home(command)
     command = _rewrite_resolved_user_home(command)
     # Strip backslash-escapes (r\m -> rm) and empty-string literals (r''m -> rm).
-    command = re.sub(r'\\([^\n])', r'\1', command)
-    command = re.sub(r"''|\"\"", '', command)
+    command = re.sub(r"\\([^\n])", r"\1", command)
+    command = re.sub(r"''|\"\"", "", command)
     # Collapse $IFS / ${IFS...} (incl. `${IFS:0:1}`) to a space: IFS defaults to whitespace, so `rm${IFS}-rf${IFS}/`
     # runs as `rm -rf /`, and every pattern — incl. the hardline floor — anchors on literal \s between tokens.
-    return re.sub(r'\$\{IFS\b[^}]*\}|\$IFS\b', ' ', command)
+    return re.sub(r"\$\{IFS\b[^}]*\}|\$IFS\b", " ", command)
 
 
 def _lower_preserving_flags(command: str) -> str:
@@ -961,104 +1424,256 @@ def _lower_preserving_flags(command: str) -> str:
     compiled case-insensitively, so preserved flag case is invisible to them except where a
     pattern explicitly scopes a case-sensitive group. Non-flag tokens (command words, quoted
     prose, paths) are lowercased exactly as before; separators and whitespace are untouched."""
-    return ''.join(t if t.startswith('-') else t.lower() for t in re.split(r'(\s+)', command))
+    return "".join(
+        t if t.startswith("-") else t.lower() for t in re.split(r"(\s+)", command)
+    )
 
 
 _PARAM_REPLACEMENT_RE = re.compile(r"\$\{[^}/\s]+/[^}/]*/(?P<replacement>[^}]*)\}")
 _PARAM_DEFAULT_RE = re.compile(r"\$\{[^}:}\s]+:-(?P<default>[^}]*)\}")
 _SIMPLE_SHELL_LITERAL_RE = re.compile(r"^[A-Za-z0-9_./:@%+=,-]+$")
 _ENV_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
-_COMMAND_WRAPPER_WORDS = {"sudo", "env", "exec", "nohup", "setsid", "time", "command", "builtin",
-                          "nice", "timeout", "stdbuf", "ionice", "chrt", "taskset", "chroot"}
-_SUDO_OPTIONS_WITH_ARG = {"-c", "--close-from", "-g", "--group", "-h", "--host", "-p", "--prompt", "-u", "--user"}
+_COMMAND_WRAPPER_WORDS = {
+    "sudo",
+    "env",
+    "exec",
+    "nohup",
+    "setsid",
+    "time",
+    "command",
+    "builtin",
+    "nice",
+    "timeout",
+    "stdbuf",
+    "ionice",
+    "chrt",
+    "taskset",
+    "chroot",
+}
+_SUDO_OPTIONS_WITH_ARG = {
+    "-c",
+    "--close-from",
+    "-g",
+    "--group",
+    "-h",
+    "--host",
+    "-p",
+    "--prompt",
+    "-u",
+    "--user",
+}
 # Adapted from embwl0x's command-position work in #76063. Option operands are
 # data, not executable positions; option spelling remains case-sensitive.
 _COMMAND_WRAPPER_OPTIONS_WITH_ARG = {
     "chroot": {"--groups", "--userspec"},
     "sudo": _SUDO_OPTIONS_WITH_ARG,
     "env": {"-a", "--argv0", "-C", "--chdir", "-S", "--split-string", "-u", "--unset"},
-    "exec": {"-a"}, "nice": {"-n", "--adjustment"},
+    "exec": {"-a"},
+    "nice": {"-n", "--adjustment"},
     "time": {"-f", "--format", "-o", "--output"},
     "timeout": {"-k", "--kill-after", "-s", "--signal"},
     "stdbuf": {"-e", "--error", "-i", "--input", "-o", "--output"},
     "ionice": {"-c", "--class", "-n", "--classdata"},
 }
 _COMMAND_WRAPPER_NON_EXECUTING_OPTIONS = {
-    "command": {"-v", "-V"}, "chrt": {"-p", "--pid"},
-    "ionice": {"-p", "--pid", "--pgid", "--uid"}, "taskset": {"-p", "--pid"},
+    "command": {"-v", "-V"},
+    "chrt": {"-p", "--pid"},
+    "ionice": {"-p", "--pid", "--pgid", "--uid"},
+    "taskset": {"-p", "--pid"},
     # sudo's list / validate / remove-timestamp modes take no command (`sudo -k cmd` does run it).
     "sudo": {"-l", "--list", "-v", "--validate", "-K", "--remove-timestamp"},
 }
 
 _COMMAND_WRAPPER_POSITIONAL_ARGS = {"chroot": 1, "chrt": 1, "taskset": 1, "timeout": 1}
-_SHELL_COMMAND_TRANSITIONS = {"if", "then", "else", "elif", "do", "while", "until", "!", "coproc"}
+_SHELL_COMMAND_TRANSITIONS = {
+    "if",
+    "then",
+    "else",
+    "elif",
+    "do",
+    "while",
+    "until",
+    "!",
+    "coproc",
+}
 _SHELL_REDIRECTION_RE = re.compile(r"(?:[0-9]+)?(?:>>|<<|<>|>&|<&|>\||[<>])")
 
-_INTERPRETER_NAME_RES = tuple((family, re.compile(pattern)) for family, pattern in (
-    ("python", r"py(?:\.exe)?|python[23]?(?:\.\d+)*(?:\.exe)?"), ("node", r"node(?:js)?(?:\.exe)?"),
-    ("perl", r"perl[0-9]*(?:\.\d+)*(?:\.exe)?"), ("ruby", r"ruby[0-9.]*(?:\.exe)?"), ("php", r"php(?:\.exe)?"),
-    ("powershell", r"powershell(?:\.exe)?|pwsh(?:\.exe)?"),
-    ("bun", r"bun(?:\.exe)?"), ("deno", r"deno(?:\.exe)?"),
-))
+_INTERPRETER_NAME_RES = tuple(
+    (family, re.compile(pattern))
+    for family, pattern in (
+        ("python", r"py(?:\.exe)?|python[23]?(?:\.\d+)*(?:\.exe)?"),
+        ("node", r"node(?:js)?(?:\.exe)?"),
+        ("perl", r"perl[0-9]*(?:\.\d+)*(?:\.exe)?"),
+        ("ruby", r"ruby[0-9.]*(?:\.exe)?"),
+        ("php", r"php(?:\.exe)?"),
+        ("powershell", r"powershell(?:\.exe)?|pwsh(?:\.exe)?"),
+        ("bun", r"bun(?:\.exe)?"),
+        ("deno", r"deno(?:\.exe)?"),
+    )
+)
 _INTERPRETER_EXEC_FLAGS = {
-    "python": {"-c"}, "node": {"-e", "--eval", "-p", "--print"}, "perl": {"-e", "--eval"}, "ruby": {"-e"},
-    "php": {"-r"}, "powershell": {"-command", "-c", "-file", "-f"},
-    "bun": {"-e", "--eval"}, "deno": {"eval", "-e", "--eval"},
+    "python": {"-c"},
+    "node": {"-e", "--eval", "-p", "--print"},
+    "perl": {"-e", "--eval"},
+    "ruby": {"-e"},
+    "php": {"-r"},
+    "powershell": {"-command", "-c", "-file", "-f"},
+    "bun": {"-e", "--eval"},
+    "deno": {"eval", "-e", "--eval"},
 }
 _INTERPRETER_WITH_ARG = {
     "python": {"-W", "-X", "--check-hash-based-pycs"},
-    "node": {"-C", "--conditions", "--cpu-prof-dir", "--diagnostic-dir", "--icu-data-dir", "--import", "--loader",
-             "--openssl-config", "--require", "--title"},
-    "perl": {"-0", "-F", "-I", "-M", "-m", "-x"}, "ruby": {"-C", "-E", "-F", "-I", "-K", "-r"},
+    "node": {
+        "-C",
+        "--conditions",
+        "--cpu-prof-dir",
+        "--diagnostic-dir",
+        "--icu-data-dir",
+        "--import",
+        "--loader",
+        "--openssl-config",
+        "--require",
+        "--title",
+    },
+    "perl": {"-0", "-F", "-I", "-M", "-m", "-x"},
+    "ruby": {"-C", "-E", "-F", "-I", "-K", "-r"},
     "php": {"-c", "-d", "-z"},
-    "powershell": {"-configurationname", "-custompipename", "-executionpolicy", "-inputformat", "-outputformat",
-                   "-settingsfile", "-version", "-windowstyle", "-workingdirectory"},
+    "powershell": {
+        "-configurationname",
+        "-custompipename",
+        "-executionpolicy",
+        "-inputformat",
+        "-outputformat",
+        "-settingsfile",
+        "-version",
+        "-windowstyle",
+        "-workingdirectory",
+    },
     # Deno's inline-script entry is the bare `eval` subcommand; the only global option that
     # may precede it and take a separate value is `-L/--log-level <level>` (`--env-file[=v]`
     # binds with `=`; the `--unstable-*` and `--ext` flags belong after `eval`).
-    "bun": {"--config", "--cwd", "--env-file", "--preload", "--require"}, "deno": {"-L", "--log-level"},
+    "bun": {"--config", "--cwd", "--env-file", "--preload", "--require"},
+    "deno": {"-L", "--log-level"},
 }
 _READ_TOOL_EXEC_FLAGS = {
-    "sort": {"--compress-program"}, "rg": {"--pre", "--hostname-bin"}, "ag": {"--pager"},
+    "sort": {"--compress-program"},
+    "rg": {"--pre", "--hostname-bin"},
+    "ag": {"--pager"},
     "man": {"--pager", "--html", "-P", "-H"},
 }
 # Required-argument options are ownership boundaries: an option-looking next token is data, not another option. These
 # sets mirror the invocation grammar of the supported binaries (ripgrep 14, GNU sort, man-db, and ag 2.2).
 _READ_TOOL_LONG_OPTIONS_WITH_ARG = {
     "rg": {
-        "--after-context", "--before-context", "--color", "--colors", "--context", "--context-separator",
-        "--dfa-size-limit", "--encoding", "--engine", "--field-context-separator", "--field-match-separator",
-        "--file", "--generate", "--glob", "--hostname-bin", "--hyperlink-format", "--iglob", "--ignore-file",
-        "--max-columns", "--max-count", "--max-depth", "--max-filesize", "--path-separator", "--pre", "--pre-glob",
-        "--regex-size-limit", "--regexp", "--replace", "--sort", "--sortr", "--threads", "--type", "--type-add",
-        "--type-clear", "--type-not",
+        "--after-context",
+        "--before-context",
+        "--color",
+        "--colors",
+        "--context",
+        "--context-separator",
+        "--dfa-size-limit",
+        "--encoding",
+        "--engine",
+        "--field-context-separator",
+        "--field-match-separator",
+        "--file",
+        "--generate",
+        "--glob",
+        "--hostname-bin",
+        "--hyperlink-format",
+        "--iglob",
+        "--ignore-file",
+        "--max-columns",
+        "--max-count",
+        "--max-depth",
+        "--max-filesize",
+        "--path-separator",
+        "--pre",
+        "--pre-glob",
+        "--regex-size-limit",
+        "--regexp",
+        "--replace",
+        "--sort",
+        "--sortr",
+        "--threads",
+        "--type",
+        "--type-add",
+        "--type-clear",
+        "--type-not",
     },
     "sort": {
-        "--batch-size", "--buffer-size", "--compress-program", "--field-separator", "--files0-from", "--key",
-        "--output", "--parallel", "--random-source", "--sort", "--temporary-directory",
+        "--batch-size",
+        "--buffer-size",
+        "--compress-program",
+        "--field-separator",
+        "--files0-from",
+        "--key",
+        "--output",
+        "--parallel",
+        "--random-source",
+        "--sort",
+        "--temporary-directory",
     },
     "man": {
-        "--config-file", "--encoding", "--extension", "--locale", "--manpath", "--pager", "--preprocessor",
-        "--prompt", "--recode", "--sections", "--systems",
+        "--config-file",
+        "--encoding",
+        "--extension",
+        "--locale",
+        "--manpath",
+        "--pager",
+        "--preprocessor",
+        "--prompt",
+        "--recode",
+        "--sections",
+        "--systems",
     },
     "ag": {
-        "--ackmate-dir-filter", "--color-line-number", "--color-match", "--color-path", "--depth",
-        "--filename-pattern", "--file-search-regex", "--ignore", "--ignore-dir", "--max-count", "--pager",
-        "--path-to-ignore", "--width", "--workers",
+        "--ackmate-dir-filter",
+        "--color-line-number",
+        "--color-match",
+        "--color-path",
+        "--depth",
+        "--filename-pattern",
+        "--file-search-regex",
+        "--ignore",
+        "--ignore-dir",
+        "--max-count",
+        "--pager",
+        "--path-to-ignore",
+        "--width",
+        "--workers",
     },
 }
 _READ_TOOL_SHORT_OPTIONS_WITH_ARG = {
-    "rg": frozenset("efEmjgdtTABCMr"), "sort": frozenset("koStT"), "man": frozenset("CRLmMSserEPp"),
+    "rg": frozenset("efEmjgdtTABCMr"),
+    "sort": frozenset("koStT"),
+    "man": frozenset("CRLmMSserEPp"),
     "ag": frozenset("gGmpW"),
 }
 _GREP_OPTIONS_WITH_ARG = {
-    "--after-context", "--before-context", "--binary-files", "--context", "--directories", "--devices", "--exclude",
-    "--exclude-dir", "--exclude-from", "--include", "--label", "--max-count", "--regexp", "--file",
+    "--after-context",
+    "--before-context",
+    "--binary-files",
+    "--context",
+    "--directories",
+    "--devices",
+    "--exclude",
+    "--exclude-dir",
+    "--exclude-from",
+    "--include",
+    "--label",
+    "--max-count",
+    "--regexp",
+    "--file",
 }
 _GREP_SHORT_OPTIONS_WITH_ARG = {"A", "B", "C", "D", "d", "e", "f", "m"}
 _BASH_OPTIONS_WITH_ARG = {"-O", "+O", "-o", "+o", "--init-file", "--rcfile"}
 _BASH_SHORT_OPTION_LETTERS = frozenset("ilrsDcabefhkmnptuvxBCEHPTOo")
-_MAX_DETECTION_COMMAND_CHARS, _MAX_SEPARATOR_FREE_COMMAND_CHARS, _MAX_DETECTION_SEGMENTS = 128_000, 4_096, 25_000
+(
+    _MAX_DETECTION_COMMAND_CHARS,
+    _MAX_SEPARATOR_FREE_COMMAND_CHARS,
+    _MAX_DETECTION_SEGMENTS,
+) = 128_000, 4_096, 25_000
 _MAX_SUBSTITUTION_DEPTH = 32
 # A backslash-newline that an even run of backslashes precedes (so the backslash is not itself escaped).
 _LINE_CONTINUATION_RE = re.compile(r"(?<!\\)((?:\\\\)*+)\\\r?\n")
@@ -1068,11 +1683,17 @@ _MAX_EVAL_NESTING = 8
 _MALFORMED_EXEC_DESCRIPTION = "command parser limit or malformed executable payload"
 # A scan that ran out of its step budget: approval, never remembered (a session or always grant
 # would wave every later unscanned command through), and not a hardline refusal.
-_SCAN_INCOMPLETE_DESCRIPTION = "command too complex to scan fully; review before running"
+_SCAN_INCOMPLETE_DESCRIPTION = (
+    "command too complex to scan fully; review before running"
+)
 # A refusal from the budget-trip fallback, which also reads quoted text as code: say so, so the block
 # message can point at splitting the command instead of claiming the operation was seen.
-_FALLBACK_MATCH_SUFFIX = " (a quick re-read of a command too complex to scan fully; quoted text can match)"
-_GATEWAY_LIFECYCLE_SPLICE_DESCRIPTION = "stop/restart hermes gateway via shell-spliced verb (kills running agents)"
+_FALLBACK_MATCH_SUFFIX = (
+    " (a quick re-read of a command too complex to scan fully; quoted text can match)"
+)
+_GATEWAY_LIFECYCLE_SPLICE_DESCRIPTION = (
+    "stop/restart hermes gateway via shell-spliced verb (kills running agents)"
+)
 
 
 def _command_parser_limit_exceeded(command: str) -> bool:
@@ -1082,7 +1703,9 @@ def _command_parser_limit_exceeded(command: str) -> bool:
     if len(command) > _MAX_DETECTION_COMMAND_CHARS:
         return True
     # Long separator-free input has no compound-command utility and makes every regex inspect one giant token.
-    if len(command) > _MAX_SEPARATOR_FREE_COMMAND_CHARS and not any(char in command for char in ";&|\n"):
+    if len(command) > _MAX_SEPARATOR_FREE_COMMAND_CHARS and not any(
+        char in command for char in ";&|\n"
+    ):
         return True
     # Every nested `$(` level adds a command word whose literal-substitution pass rescans the rest of
     # the nesting, so detection cost grows ~cubically with depth (306 chars at depth 100 took ~4 s,
@@ -1093,8 +1716,13 @@ def _command_parser_limit_exceeded(command: str) -> bool:
     # not nesting in bash: the scan budget bounds it, and a trip asks for approval (`$''(` nests
     # too, but its scan stays linear).
     folded = unicodedata.normalize("NFKC", command)
-    if max(_parser_budget.substitution_depth(text) for text in {folded, _LINE_CONTINUATION_RE.sub(r"\1", folded)}) \
-            > _MAX_SUBSTITUTION_DEPTH:
+    if (
+        max(
+            _parser_budget.substitution_depth(text)
+            for text in {folded, _LINE_CONTINUATION_RE.sub(r"\1", folded)}
+        )
+        > _MAX_SUBSTITUTION_DEPTH
+    ):
         return True
     return sum(command.count(char) for char in ";&|\n") >= _MAX_DETECTION_SEGMENTS
 
@@ -1111,7 +1739,14 @@ def _splice(command: str, edits) -> str:
 
 def _interpreter_family(executable: str) -> str | None:
     name = os.path.basename(executable).lower()
-    return next((family for family, name_re in _INTERPRETER_NAME_RES if name_re.fullmatch(name)), None)
+    return next(
+        (
+            family
+            for family, name_re in _INTERPRETER_NAME_RES
+            if name_re.fullmatch(name)
+        ),
+        None,
+    )
 
 
 def _shell_segment_tokens(segment: str, start: int) -> list[str] | None:
@@ -1130,7 +1765,9 @@ def _iter_top_level_shell_segments(command: str):
     """Yield top-level command segments in one left-to-right pass."""
     start = 0
     for kind, i, j, quote in _scan_shell(command, comments=True):
-        if kind == "comment" or (kind == "char" and quote is None and command[i] in ";&|\n"):
+        if kind == "comment" or (
+            kind == "char" and quote is None and command[i] in ";&|\n"
+        ):
             if start < i:
                 yield command[start:i]
             start = j
@@ -1162,10 +1799,18 @@ def _interpreter_exec_flag(family: str, args: list[str]) -> str | None:
         # flag. PowerShell's normal long options also use one dash, so bundle parsing never applies to that family.
         has_attached_option_value = any(
             option.startswith(short) and len(option) > len(short)
-            for short in with_arg if short.startswith("-") and not short.startswith("--")
+            for short in with_arg
+            if short.startswith("-") and not short.startswith("--")
         )
-        if not powershell and not option.startswith("--") and len(option) > 2 and not has_attached_option_value:
-            bundled = next((f"-{char}" for char in option[1:] if f"-{char}" in flags), None)
+        if (
+            not powershell
+            and not option.startswith("--")
+            and len(option) > 2
+            and not has_attached_option_value
+        ):
+            bundled = next(
+                (f"-{char}" for char in option[1:] if f"-{char}" in flags), None
+            )
             if bundled:
                 return bundled
         skip_value = comparable in with_arg and not equals
@@ -1226,7 +1871,9 @@ def _read_tool_exec_flag(tool: str, args: list[str]) -> tuple[str, str] | None:
             # In a short bundle, the first argument-taking option owns the rest of the token, or
             # the following token when it occurs last.
             shorts = _READ_TOOL_SHORT_OPTIONS_WITH_ARG[tool]
-            owner = next((k for k, char in enumerate(token[1:], start=1) if char in shorts), None)
+            owner = next(
+                (k for k, char in enumerate(token[1:], start=1) if char in shorts), None
+            )
             index += 2 if owner == len(token) - 1 else 1
         else:
             index += 1
@@ -1243,7 +1890,7 @@ def _powershell_command_payload(args: list[str]) -> str | None:
             continue
         option = token.lower()
         if option in ("-command", "-c"):
-            return " ".join(args[index + 1:]) or None
+            return " ".join(args[index + 1 :]) or None
         if option in ("-file", "-f") or not option.startswith("-"):
             return None
         skip_value = option in _INTERPRETER_WITH_ARG["powershell"]
@@ -1266,8 +1913,12 @@ def _execution_flag_findings(command: str):
                 continue
             args = tokens[1:]
             if family and _interpreter_exec_flag(family, args):
-                yield ("script execution via -e/-c flag",
-                       _powershell_command_payload(args) if family == "powershell" else None)
+                yield (
+                    "script execution via -e/-c flag",
+                    _powershell_command_payload(args)
+                    if family == "powershell"
+                    else None,
+                )
             elif family and any(token.startswith("<<") for token in args):
                 yield ("script execution via heredoc", None)
             else:
@@ -1278,7 +1929,10 @@ def _execution_flag_findings(command: str):
                 if executable_name in _READ_TOOL_EXEC_FLAGS:
                     finding = _read_tool_exec_flag(executable_name, args)
                     if finding:
-                        yield (f"arbitrary program execution via {executable_name} {finding[0]}", finding[1])
+                        yield (
+                            f"arbitrary program execution via {executable_name} {finding[0]}",
+                            finding[1],
+                        )
 
 
 def _eval_payload(args: list[str]) -> str | None:
@@ -1295,7 +1949,10 @@ def _eval_payloads(command: str):
     Kept out of _execution_flag_findings: eval is not itself a dangerous mechanism, only its code is."""
     for segment in _iter_top_level_shell_segments(command):
         for start, _, word in _iter_shell_command_word_spans(segment):
-            if os.path.basename(_deobfuscate_shell_word_for_detection(word)).lower() != "eval":
+            if (
+                os.path.basename(_deobfuscate_shell_word_for_detection(word)).lower()
+                != "eval"
+            ):
                 continue
             # Bound to eval's own command: a `$(eval …)` / backtick nested in an outer command ends at
             # its closing `)`/`` ` ``, so the outer command's arguments are not eval code.
@@ -1329,7 +1986,11 @@ def _read_shell_word(command: str, pos: int) -> tuple[int, int, str]:
     """Read one shell word without executing expansions."""
     start = end = _skip_shell_whitespace(command, pos)
     for kind, i, j, quote in _scan_shell(command, start, subst="u", brace=True):
-        if kind == "char" and quote is None and (command[i].isspace() or command[i] in ";&|<>()"):
+        if (
+            kind == "char"
+            and quote is None
+            and (command[i].isspace() or command[i] in ";&|<>()")
+        ):
             break
         end = j
     return (start, end, command[start:end])
@@ -1352,7 +2013,12 @@ def _literal_command_substitution_output(script: str) -> str | None:
         return None
     if len(args) == 1 and _SIMPLE_SHELL_LITERAL_RE.fullmatch(args[0]):
         return args[0]
-    if command == "printf" and len(args) == 2 and args[0] == "%s" and _SIMPLE_SHELL_LITERAL_RE.fullmatch(args[1]):
+    if (
+        command == "printf"
+        and len(args) == 2
+        and args[0] == "%s"
+        and _SIMPLE_SHELL_LITERAL_RE.fullmatch(args[1])
+    ):
         return args[1]
     return None
 
@@ -1362,8 +2028,16 @@ def _replace_simple_command_substitutions(word: str) -> str:
     i = 0
     while i < len(word):
         opener = 2 if word.startswith("$(", i) else 1 if word[i] == "`" else 0
-        end = (_scan_dollar_paren_end if opener == 2 else _scan_backtick_end)(word, i) if opener else None
-        replacement = _literal_command_substitution_output(word[i + opener:end - 1]) if end is not None else None
+        end = (
+            (_scan_dollar_paren_end if opener == 2 else _scan_backtick_end)(word, i)
+            if opener
+            else None
+        )
+        replacement = (
+            _literal_command_substitution_output(word[i + opener : end - 1])
+            if end is not None
+            else None
+        )
         if replacement is None:
             replacement, end = word[i], i + 1
         chars.append(replacement)
@@ -1380,14 +2054,17 @@ def _replace_simple_shell_expansions(word: str) -> str:
 def _strip_shell_word_syntax(word: str) -> str:
     return "".join(
         word[i + 1] if kind == "esc" else word[i]
-        for kind, i, _, _ in _scan_shell(word) if kind != "quote"
+        for kind, i, _, _ in _scan_shell(word)
+        if kind != "quote"
     )
 
 
 # A brace word in COMMAND position expands to its comma-separated alternatives as separate words:
 # `{rm,-rf,/}` runs as `rm -rf /`. Argument-position braces (`find / -{delete,print}`) never reach
 # this deobfuscator, so the dynamic-word rules keyed on them still fire. No quotes/$/nesting.
-_BRACE_ALTERNATION_RE = re.compile(r"\{([A-Za-z0-9_./:%@+=^-]+(?:,[A-Za-z0-9_./:%@+=^-]+)+)\}")
+_BRACE_ALTERNATION_RE = re.compile(
+    r"\{([A-Za-z0-9_./:%@+=^-]+(?:,[A-Za-z0-9_./:%@+=^-]+)+)\}"
+)
 
 
 def _deobfuscate_shell_word_for_detection(word: str) -> str:
@@ -1413,8 +2090,9 @@ def _iter_shell_command_starts(command: str):
 
     def scan(start: int, end: int) -> None:
         skip = -1
-        for kind, i, j, quote in _scan_shell(command, start, end, subst="uq", stop_unterminated=True,
-                                            comments=True):
+        for kind, i, j, quote in _scan_shell(
+            command, start, end, subst="uq", stop_unterminated=True, comments=True
+        ):
             if kind == "subst":
                 # Record a nested $(...)/backtick command start and scan its body.
                 inner = i + (1 if command[i] == "`" else 2)
@@ -1424,8 +2102,12 @@ def _iter_shell_command_starts(command: str):
                 # `{` opens a brace group only as its own word (after whitespace or a separator): `${IFS}`
                 # is a parameter expansion and `-{delete,print}` a brace-expansion word, and a start
                 # marked inside either splits the word the flat patterns need to see intact.
-                if command[i] in "(;\n" or (command[i] == "{" and (i == 0 or command[i - 1].isspace()
-                                                                   or command[i - 1] in "(;&|)")):
+                if command[i] in "(;\n" or (
+                    command[i] == "{"
+                    and (
+                        i == 0 or command[i - 1].isspace() or command[i - 1] in "(;&|)"
+                    )
+                ):
                     starts.append(i + 1)
                 elif command[i] in "&|":
                     repeated = i + 1 < end and command[i + 1] == command[i]
@@ -1441,7 +2123,11 @@ def _iter_shell_command_starts(command: str):
         if not run_from <= start <= run_to:
             run_from, run_to = start, _skip_shell_whitespace(command, start)
         start = run_to
-        if start >= len(command) or start in seen or _is_shell_comment_start(command, start):
+        if (
+            start >= len(command)
+            or start in seen
+            or _is_shell_comment_start(command, start)
+        ):
             continue
         seen.add(start)
         yield start
@@ -1457,19 +2143,26 @@ def _mark_command_starts(command: str, marker: str = "\n", skip=()) -> str:
     quoted-prose false positives that adding ``(`` / ``{`` to ``_CMDPOS`` would cause: starts inside
     quotes are never produced, so ``--title "block (reboot)"`` is left as-is."""
     skip_starts = [a for a, _ in skip]  # sorted, non-overlapping spans
-    offsets = sorted(o for o in _iter_shell_command_starts(command) if o > 0 and not (
-        (k := bisect.bisect_right(skip_starts, o) - 1) >= 0 and o < skip[k][1]))
+    offsets = sorted(
+        o
+        for o in _iter_shell_command_starts(command)
+        if o > 0
+        and not ((k := bisect.bisect_right(skip_starts, o) - 1) >= 0 and o < skip[k][1])
+    )
     return _splice(command, [(o, o, marker) for o in offsets]) if offsets else command
 
 
 def _iter_shell_command_word_spans(command: str):
     """Yield command-position words that may be executable names."""
     from approval.detection.wrappers import _is_query_option
+
     for pos in _iter_shell_command_starts(command):
         wrapper, positionals = None, 0
         options, skip_arg = True, False
         while pos < len(command):
-            redirect = _SHELL_REDIRECTION_RE.match(command, _skip_shell_whitespace(command, pos))
+            redirect = _SHELL_REDIRECTION_RE.match(
+                command, _skip_shell_whitespace(command, pos)
+            )
             if redirect:
                 _, pos, _ = _read_shell_word(command, redirect.end())
                 continue
@@ -1487,16 +2180,27 @@ def _iter_shell_command_word_spans(command: str):
                 continue
             if wrapper and options and deobfuscated.startswith("-"):
                 option = deobfuscated.split("=", 1)[0]
-                if wrapper == "env" and (option == "--split-string" or deobfuscated.startswith("-S")):
+                if wrapper == "env" and (
+                    option == "--split-string" or deobfuscated.startswith("-S")
+                ):
                     # The split string and remaining argv form ONE command, handled
                     # by _env_split_payload; the suffix is not a new executable.
                     break
                 queries = _COMMAND_WRAPPER_NON_EXECUTING_OPTIONS.get(wrapper, set())
-                if option in queries or (wrapper == "command" and not option.startswith("--")
-                                         and set(option[1:]) & {"v", "V"}) or (
-                        wrapper == "sudo" and _is_query_option("sudo", option)):  # `-nl`, not `-ul`
+                if (
+                    option in queries
+                    or (
+                        wrapper == "command"
+                        and not option.startswith("--")
+                        and set(option[1:]) & {"v", "V"}
+                    )
+                    or (wrapper == "sudo" and _is_query_option("sudo", option))
+                ):  # `-nl`, not `-ul`
                     break
-                skip_arg = "=" not in deobfuscated and option in _COMMAND_WRAPPER_OPTIONS_WITH_ARG.get(wrapper, set())
+                skip_arg = (
+                    "=" not in deobfuscated
+                    and option in _COMMAND_WRAPPER_OPTIONS_WITH_ARG.get(wrapper, set())
+                )
                 continue
             if positionals:
                 positionals -= 1
@@ -1514,12 +2218,30 @@ def _shell_command_segment(command: str, start: int) -> str:
     """Bound a candidate to its command, preserving quoted argument bytes. The ``&``/``|`` of a ``2>&1``,
     ``<&3``, ``>|`` or ``&>`` redirection is part of the command, not a separator."""
     end = len(command)
-    redirect_end = -1  # end of an unquoted, unescaped `<`/`>` (a quoted or escaped one is a literal)
-    for kind, i, j, quote in _scan_shell(command, start, subst="uq", brace=True, comments=True):
-        if kind == "char" and quote is None and ((command[i] == "&" and (redirect_end == i or command.startswith(">", j))) or (command[i] == "|" and redirect_end == i and command[i - 1] == ">")):
+    redirect_end = (
+        -1
+    )  # end of an unquoted, unescaped `<`/`>` (a quoted or escaped one is a literal)
+    for kind, i, j, quote in _scan_shell(
+        command, start, subst="uq", brace=True, comments=True
+    ):
+        if (
+            kind == "char"
+            and quote is None
+            and (
+                (
+                    command[i] == "&"
+                    and (redirect_end == i or command.startswith(">", j))
+                )
+                or (command[i] == "|" and redirect_end == i and command[i - 1] == ">")
+            )
+        ):
             continue
-        redirect_end = j if kind == "char" and quote is None and command[i] in "<>" else -1
-        if kind == "comment" or (kind == "char" and quote is None and command[i] in ";&|\n)`"):
+        redirect_end = (
+            j if kind == "char" and quote is None and command[i] in "<>" else -1
+        )
+        if kind == "comment" or (
+            kind == "char" and quote is None and command[i] in ";&|\n)`"
+        ):
             end = i
             break
     return command[start:end].strip()
@@ -1541,8 +2263,12 @@ def _deny_command_variants(command: str):
     """
     yield from _command_detection_variants(command, floors=True)
     # Heredoc bodies are masked first, then ANSI-C expanded: `$'...'` inside a body is literal data.
-    pending = list(dict.fromkeys(
-        expand_ansi_c_quotes(source) for source in heredoc_scan_sources(command, _SHELL_NAMES_RE, floors=True)))
+    pending = list(
+        dict.fromkeys(
+            expand_ansi_c_quotes(source)
+            for source in heredoc_scan_sources(command, _SHELL_NAMES_RE, floors=True)
+        )
+    )
     seen = set()
     while pending:
         source = pending.pop()
@@ -1552,7 +2278,7 @@ def _deny_command_variants(command: str):
         for start, end, word in _iter_shell_command_word_spans(source):
             segment = _shell_command_segment(source, start)
             executable = _deobfuscate_shell_word_for_detection(word)
-            tail = segment[end - start:]
+            tail = segment[end - start :]
             # Collapse only unquoted inter-word whitespace; quoted prose is data.
             parts, bare = [], []
             for kind, i, j, quote in _scan_shell(tail):
@@ -1587,7 +2313,12 @@ def _deny_command_variants(command: str):
 
 
 def _command_detection_variants(
-        command: str, eval_depth: int = 0, capped: list[str] | None = None, *, floors: bool = False):
+    command: str,
+    eval_depth: int = 0,
+    capped: list[str] | None = None,
+    *,
+    floors: bool = False,
+):
     """Variants of the command with provably inert heredoc bodies dropped (#140704).
 
     A quote in a body (`it's`) desynced every quote-aware pass and hid the command after the
@@ -1599,15 +2330,23 @@ def _command_detection_variants(
     """
     seen: set[str] = set()
     for source in heredoc_scan_sources(command, _SHELL_NAMES_RE, floors=floors):
-        for variant in _single_command_detection_variants(source, eval_depth, capped, floors=floors):
+        for variant in _single_command_detection_variants(
+            source, eval_depth, capped, floors=floors
+        ):
             if variant not in seen:
                 seen.add(variant)
                 yield variant
 
 
 def _single_command_detection_variants(
-        command: str, eval_depth: int = 0, capped: list[str] | None = None, *, floors: bool = False):
+    command: str,
+    eval_depth: int = 0,
+    capped: list[str] | None = None,
+    *,
+    floors: bool = False,
+):
     from approval.detection.wrappers import literal_heredoc_bodies
+
     # Mask quoted newlines BEFORE normalization: normalization strips escapes (\" -> ") and ""
     # pairs, corrupting quote tracking (`echo "a\""` becomes an unterminated quote) so masking
     # afterwards could swallow a REAL unquoted newline separator. The raw command carries faithful quote state
@@ -1632,15 +2371,22 @@ def _single_command_detection_variants(
     # POSIX escape semantics (`echo a\"b`) are untouched elsewhere.
     # See #69472.
     pending = [(normalized, eval_depth)]
-    if re.search(r"(?:[A-Za-z]:|\\\\)[\\\\]", command) or re.search(r"[A-Za-z]:\\", command):
-        win_variant = _normalize_command_for_detection(_mask_quoted_newlines(command.replace("\\", "/")))
+    if re.search(r"(?:[A-Za-z]:|\\\\)[\\\\]", command) or re.search(
+        r"[A-Za-z]:\\", command
+    ):
+        win_variant = _normalize_command_for_detection(
+            _mask_quoted_newlines(command.replace("\\", "/"))
+        )
         if fresh(win_variant):
             yield win_variant
             # Its payloads too: from the normalized text `pwsh -c "ls; ri -r C:\\"` loses the root's slash.
             pending.append((win_variant, eval_depth))
         # Its command starts (`a; rd /s /q C:\`): marked on the RAW command (faithful quote state), then flattened.
         marked_win = _normalize_command_for_detection(
-            _mark_command_starts(_mask_quoted_newlines(command), marker=" \n").replace("\\", "/"))
+            _mark_command_starts(_mask_quoted_newlines(command), marker=" \n").replace(
+                "\\", "/"
+            )
+        )
         if fresh(marked_win):
             yield marked_win
     # Program-bearing options are parsed in their owning command's context; surfacing only the payload lets the
@@ -1661,9 +2407,13 @@ def _single_command_detection_variants(
     # Payloads parsed from NORMALIZED text lost their escapes before their own quote expansion ran
     # (`bash -c "$'\\x72\\x6d' -rf /"` reached the patterns as `$'x72x6d'`). Parse the raw argument
     # too and treat it as new shell input; each payload is shorter than its source, so recursion ends.
-    for payload, payload_depth in _nested_payloads(_mask_quoted_newlines(command), eval_depth, capped):
+    for payload, payload_depth in _nested_payloads(
+        _mask_quoted_newlines(command), eval_depth, capped
+    ):
         if payload != command:
-            for variant in _command_detection_variants(payload, payload_depth, capped, floors=floors):
+            for variant in _command_detection_variants(
+                payload, payload_depth, capped, floors=floors
+            ):
                 if fresh(variant):
                     yield variant
     # Subshell `(cmd)` / brace-group `{ cmd; }` openers put `cmd` at a real command position the flat `_CMDPOS`
@@ -1677,14 +2427,18 @@ def _single_command_detection_variants(
     # quote, no start was marked, and the hardline floor let it through. Mark starts on the RAW
     # command (only quoted newlines masked), then normalize; the leading space keeps the marker
     # from being eaten as a `\<newline>` continuation when the preceding text ends in a backslash.
-    faithful = _normalize_command_for_detection(_mark_command_starts(_mask_quoted_newlines(command), marker=" \n"))
+    faithful = _normalize_command_for_detection(
+        _mark_command_starts(_mask_quoted_newlines(command), marker=" \n")
+    )
     if fresh(faithful):
         yield faithful
     # An escaped separator is literal text inside its word (`git push -o ci\;skip -f`), but
     # normalization strips the backslash and leaves a real `;` that ends a segment-bounded match.
     # The same holds for an escaped space or quote inside an option value (`git -C my\\ repo push -f`).
     joined = _join_escaped_word_chars(command)
-    if joined != command and fresh(variant := _normalize_command_for_detection(_mask_quoted_newlines(joined))):
+    if joined != command and fresh(
+        variant := _normalize_command_for_detection(_mask_quoted_newlines(joined))
+    ):
         yield variant
     # Quoting/escaping can spell an executable in pieces (r\m, r''m). Keep that deobfuscation scoped
     # to command words so arguments don't false-positive.
@@ -1695,8 +2449,12 @@ def _single_command_detection_variants(
     # backtick word and the command inside it), so apply them sorted; spans overlapping an applied
     # one wait for the next round, one combined variant per nesting level.
     pending = sorted(
-        ((word_start, word_end, deobfuscated) for word_start, word_end, word in _iter_shell_command_word_spans(normalized)
-         if (deobfuscated := _deobfuscate_shell_word_for_detection(word)) and deobfuscated != word),
+        (
+            (word_start, word_end, deobfuscated)
+            for word_start, word_end, word in _iter_shell_command_word_spans(normalized)
+            if (deobfuscated := _deobfuscate_shell_word_for_detection(word))
+            and deobfuscated != word
+        ),
         key=lambda span: span[:2],
     )
     while pending:
@@ -1710,7 +2468,13 @@ def _single_command_detection_variants(
         variant = _splice(normalized, applied)
         # A dequoted verb after a separator (`ls; "reboot"`) reaches _CMDPOS only once its start is marked; not inside
         # a quoted-delimiter heredoc fed to a non-shell (that body is literal data).
-        yield from filter(fresh, (variant, _mark_command_starts(variant, skip=literal_heredoc_bodies(variant))))
+        yield from filter(
+            fresh,
+            (
+                variant,
+                _mark_command_starts(variant, skip=literal_heredoc_bodies(variant)),
+            ),
+        )
         pending = carry
 
 
@@ -1728,7 +2492,8 @@ def _is_verification_artifact_cleanup(command: str) -> bool:
     return (
         operand == os.path.join(temp_dir, basename)
         and os.path.dirname(os.path.realpath(operand)) == temp_dir
-        and re.fullmatch(r"hermes-(?:verify|ad-hoc)-[A-Za-z0-9_.-]+", basename) is not None
+        and re.fullmatch(r"hermes-(?:verify|ad-hoc)-[A-Za-z0-9_.-]+", basename)
+        is not None
     )
 
 
@@ -1764,8 +2529,12 @@ def _upload_flag_owner_ranges(command: str) -> tuple[list[int], list[int]]:
         end = start + len(_shell_command_segment(command, start))
         pos = start
         while pos < end:
-            redirect = _SHELL_REDIRECTION_RE.match(command, _skip_shell_whitespace(command, pos))
-            if redirect:  # ``ssh host >/dev/null curl …``: a redirection does not end the command
+            redirect = _SHELL_REDIRECTION_RE.match(
+                command, _skip_shell_whitespace(command, pos)
+            )
+            if (
+                redirect
+            ):  # ``ssh host >/dev/null curl …``: a redirection does not end the command
                 _, pos, _ = _read_shell_word(command, redirect.end())
                 continue
             word_start, pos, word = _read_shell_word(command, pos)
@@ -1787,7 +2556,9 @@ def _upload_flag_owner_ranges(command: str) -> tuple[list[int], list[int]]:
     return starts, ends
 
 
-def _upload_flag_owned_by_curl_or_wget(owner_ranges: tuple[list[int], list[int]], flag_start: int) -> bool:
+def _upload_flag_owned_by_curl_or_wget(
+    owner_ranges: tuple[list[int], list[int]], flag_start: int
+) -> bool:
     """True when the upload flag at *flag_start* lies in a range from :func:`_upload_flag_owner_ranges`."""
     starts, ends = owner_ranges
     index = bisect.bisect_right(starts, flag_start) - 1
@@ -1798,21 +2569,34 @@ def _word_may_run_curl_or_wget(word: str) -> bool:
     """True for a curl/wget word (also ``curl.exe``, ``C:\\tools\\curl.exe``) or a word whose command
     name holds an unresolved expansion (``$CURL``, ``"$(which curl)"``, ``/usr/bin/$CURL``,
     ``c${suffix}``): what it runs is unknown without executing the shell."""
-    names = (os.path.basename(_deobfuscate_shell_word_for_detection(word)), re.split(r"[\\/]", word)[-1])
+    names = (
+        os.path.basename(_deobfuscate_shell_word_for_detection(word)),
+        re.split(r"[\\/]", word)[-1],
+    )
     if any(name.lower().removesuffix(".exe") in ("curl", "wget") for name in names):
         return True
     # A glob in the name (``/usr/bin/cur[l]``, ``wge*``) may match curl/wget.
-    if any(fnmatch.fnmatchcase(tool, name.lower()) for name in names if any(c in name for c in "*?[")
-           for tool in ("curl", "wget", "curl.exe", "wget.exe")):
+    if any(
+        fnmatch.fnmatchcase(tool, name.lower())
+        for name in names
+        if any(c in name for c in "*?[")
+        for tool in ("curl", "wget", "curl.exe", "wget.exe")
+    ):
         return True
     unquoted = word.lstrip("'\"")
     if unquoted.startswith(("$", "`")):
         return True
     # An option (``-d``) or assignment (``x="$A"``) cannot name the command being run; ``c${s:=url}`` can.
-    return not unquoted.startswith("-") and not _ENV_ASSIGNMENT_RE.fullmatch(word) and ("$" in word or "`" in word)
+    return (
+        not unquoted.startswith("-")
+        and not _ENV_ASSIGNMENT_RE.fullmatch(word)
+        and ("$" in word or "`" in word)
+    )
 
 
-def _quoted_text_is_executed(variant: str, pattern_re: "re.Pattern[str] | _PipeRemoteToShellMatcher") -> bool:
+def _quoted_text_is_executed(
+    variant: str, pattern_re: "re.Pattern[str] | _PipeRemoteToShellMatcher"
+) -> bool:
     """Whether a launcher (ssh, cmd /c, iex, a shell carrier, pwsh) at command position runs the quoted
     delete as code: the delete must sit in that launcher's own command, or be piped into a PowerShell
     reading stdin (`echo "..." | pwsh -`). A launcher word elsewhere (`echo ssh "..."`, `pwsh -v &&
@@ -1820,18 +2604,29 @@ def _quoted_text_is_executed(variant: str, pattern_re: "re.Pattern[str] | _PipeR
     prev_start = None
     for start, _, word in _iter_shell_command_word_spans(variant):
         stage_start, prev_start = prev_start, start
-        name = os.path.basename(_deobfuscate_shell_word_for_detection(word)).lower().removesuffix(".exe")
+        name = (
+            os.path.basename(_deobfuscate_shell_word_for_detection(word))
+            .lower()
+            .removesuffix(".exe")
+        )
         if name not in _PS_QUOTED_SCRIPT_LAUNCHERS:
             continue
         segment = _lower_preserving_flags(_shell_command_segment(variant, start))
-        if name == "cmd" and not re.match(r"cmd(?:\.exe)?\s+/[ck]\b", segment, _RE_FLAGS):
+        if name == "cmd" and not re.match(
+            r"cmd(?:\.exe)?\s+/[ck]\b", segment, _RE_FLAGS
+        ):
             continue
         if pattern_re.search(segment):
             return True
         # `echo "gci | ri -r" | pwsh -`: the stage piped in is the previous command word's own text.
-        before = variant[stage_start or 0:start].rstrip()
-        if name in ("pwsh", "powershell") and stage_start is not None and before.endswith("|") \
-                and not before.endswith("||") and pattern_re.search(_lower_preserving_flags(before)):
+        before = variant[stage_start or 0 : start].rstrip()
+        if (
+            name in ("pwsh", "powershell")
+            and stage_start is not None
+            and before.endswith("|")
+            and not before.endswith("||")
+            and pattern_re.search(_lower_preserving_flags(before))
+        ):
             return True
     return False
 
@@ -1849,29 +2644,48 @@ def _iter_dangerous_descriptions(command: str, only: frozenset[str] | None = Non
     if only is None:
         # First, on the raw command: the osascript keys are manual-only, so they must lead the findings
         # (`do shell script "rm ..."` would otherwise surface as a guardian-reviewable rm rule).
-        yield from sorted(classify_osascript(unicodedata.normalize("NFKC", command.replace("\x00", ""))))
-    patterns = DANGEROUS_PATTERNS_COMPILED if only is None else [
-        (pattern_re, description) for pattern_re, description in DANGEROUS_PATTERNS_COMPILED if description in only
-    ]
+        yield from sorted(
+            classify_osascript(
+                unicodedata.normalize("NFKC", command.replace("\x00", ""))
+            )
+        )
+    patterns = (
+        DANGEROUS_PATTERNS_COMPILED
+        if only is None
+        else [
+            (pattern_re, description)
+            for pattern_re, description in DANGEROUS_PATTERNS_COMPILED
+            if description in only
+        ]
+    )
     capped: list[str] = []
     for command_variant in _command_detection_variants(command, capped=capped):
         command_lower = _lower_preserving_flags(command_variant)
         masked_lower: str | None = None
         for pattern_re, description in patterns:
-            if description in _QUOTE_MASKED_DANGEROUS_DESCRIPTIONS or description == _PS_PIPE_ALIAS_DESCRIPTION:
+            if (
+                description in _QUOTE_MASKED_DANGEROUS_DESCRIPTIONS
+                or description == _PS_PIPE_ALIAS_DESCRIPTION
+            ):
                 if masked_lower is None:
                     masked_lower = _lower_preserving_flags(
                         _mask_quoted_prose(command_variant)
                     )
                 if pattern_re.search(masked_lower) or (
-                    description == _PS_PIPE_ALIAS_DESCRIPTION and pattern_re.search(command_lower)
+                    description == _PS_PIPE_ALIAS_DESCRIPTION
+                    and pattern_re.search(command_lower)
                     and _quoted_text_is_executed(command_variant, pattern_re)
                 ):
                     yield description
             elif description == _CREDENTIAL_UPLOAD_DESCRIPTION:
                 matches = list(pattern_re.finditer(command_lower))
-                owner_ranges = _upload_flag_owner_ranges(command_lower) if matches else ([], [])
-                if any(_upload_flag_owned_by_curl_or_wget(owner_ranges, match.start()) for match in matches):
+                owner_ranges = (
+                    _upload_flag_owner_ranges(command_lower) if matches else ([], [])
+                )
+                if any(
+                    _upload_flag_owned_by_curl_or_wget(owner_ranges, match.start())
+                    for match in matches
+                ):
                     yield description
             elif pattern_re.search(command_lower):
                 yield description
@@ -1879,7 +2693,10 @@ def _iter_dangerous_descriptions(command: str, only: frozenset[str] | None = Non
         yield _PARSER_LIMIT_DESCRIPTION
     if only is not None:
         # The variation-selector check is a content rule too, so the content-only scan keeps it.
-        if _INVISIBLE_UNICODE_DESCRIPTION in only and _HIDDEN_VARIATION_SELECTOR_RE.search(command):
+        if (
+            _INVISIBLE_UNICODE_DESCRIPTION in only
+            and _HIDDEN_VARIATION_SELECTOR_RE.search(command)
+        ):
             yield _INVISIBLE_UNICODE_DESCRIPTION
         return
     normalized = _normalize_command_for_detection(command)
@@ -1913,7 +2730,13 @@ def detect_content_rule_keys(command: str) -> list[str]:
     the first match, so an approved pipe-to-shell cannot wave through a credential upload."""
     try:
         with _parser_budget.parser_budget(command):
-            return list(dict.fromkeys(_iter_dangerous_descriptions(command, only=_CONTENT_RULE_DESCRIPTIONS)))
+            return list(
+                dict.fromkeys(
+                    _iter_dangerous_descriptions(
+                        command, only=_CONTENT_RULE_DESCRIPTIONS
+                    )
+                )
+            )
     except (_parser_budget.ParserBudgetExceeded, RecursionError):
         # Safe only because the hardline scan walks every variant under an equal budget, so it ran
         # out too, and the gates then require a one-shot approval for the whole command (pinned).

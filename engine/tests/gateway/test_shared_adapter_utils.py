@@ -49,13 +49,11 @@ def test_bounded_put_refreshes_and_caps():
 
 
 def test_dedup_sites_keep_their_own_window(monkeypatch):
-    from plugins.platforms.photon import adapter as photon
-
     import plugins.platforms.line.adapter as line
 
     windows = {
-        "photon": (photon._DEDUP_MAX_SIZE, photon._DEDUP_WINDOW_SECONDS),
-        "line": (1000, float("inf")),
+        "finite-window": (1000, 60.0),
+        "unbounded-window": (1000, float("inf")),
     }
     # The helper honours ttl exactly: a stale id is admitted again, a fresh one is not.
     now = [1000.0]

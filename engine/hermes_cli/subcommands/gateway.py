@@ -48,8 +48,8 @@ def _flag(parser, *names, help, **kw):
 def _add_compat_platform_flag(parser: argparse.ArgumentParser) -> None:
     """Accept stale `gateway <verb> --platform X` docs without advertising it.
 
-    Lifecycle commands operate on the gateway process, not one adapter; Photon briefly
-    printed a per-platform start command during setup, so keep it parseable.
+    Lifecycle commands operate on the gateway process, not one adapter. Keep the
+    historical flag parseable for existing scripts.
     """
     parser.add_argument("--platform", dest="platform", help=argparse.SUPPRESS)
 

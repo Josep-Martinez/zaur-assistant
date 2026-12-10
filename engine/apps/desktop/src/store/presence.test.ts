@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createClientSessionState } from '@/lib/chat-runtime'
 
-import type { PresenceSnapshot } from '../../electron/presence'
+import type { PresenceSnapshot } from '../lib/host-contracts'
 
 import { $browserNotificationPermission } from './browser-notification-permission'
 import { $gateway } from './gateway'

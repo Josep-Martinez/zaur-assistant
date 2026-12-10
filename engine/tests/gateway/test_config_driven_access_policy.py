@@ -36,13 +36,13 @@ from gateway.session import SessionSource
 
 # Platforms whose adapters own their access policy at intake.
 _OWN_POLICY_PLATFORMS = [
-    Platform.WHATSAPP,
+    Platform.WHATSAPP_CLOUD,
 ]
 
 
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
-        "WHATSAPP_ALLOWED_USERS",
+        "WHATSAPP_CLOUD_ALLOWED_USERS",
         "TELEGRAM_ALLOWED_USERS",
         "GATEWAY_ALLOWED_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
@@ -95,7 +95,7 @@ def test_base_adapter_defaults_to_not_owning_access_policy():
 @pytest.mark.parametrize(
     "module_path, class_name",
     [
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter"),
+        ("tests.gateway.synthetic_whatsapp_adapter", "SyntheticWhatsAppAdapter"),
     ],
 )
 def test_own_policy_adapters_declare_the_flag(module_path, class_name):
@@ -225,7 +225,7 @@ def test_own_policy_open_group_not_authorized_without_allowlist(monkeypatch, pla
 @pytest.mark.parametrize(
     "module_path, class_name, dm_helper",
     [
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter", "_is_dm_allowed"),
+        ("tests.gateway.synthetic_whatsapp_adapter", "SyntheticWhatsAppAdapter", "_is_dm_allowed"),
     ],
 )
 def test_pairing_dm_policy_strict_intake_auth_denies_unknown(
@@ -273,20 +273,20 @@ def test_unauthorized_dm_behavior_follows_config_dm_policy(monkeypatch, dm_polic
     """A restrictive dm_policy drops unauthorized DMs; pairing opts back in."""
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
-        platforms={Platform.WHATSAPP: PlatformConfig(enabled=True, extra={"dm_policy": dm_policy})}
+        platforms={Platform.WHATSAPP_CLOUD: PlatformConfig(enabled=True, extra={"dm_policy": dm_policy})}
     )
-    runner, _adapter = _make_runner(Platform.WHATSAPP, config, enforces=True)
+    runner, _adapter = _make_runner(Platform.WHATSAPP_CLOUD, config, enforces=True)
 
-    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP) == expected
+    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP_CLOUD) == expected
 
 
 def test_unauthorized_dm_behavior_open_policy_keeps_default(monkeypatch):
     """``dm_policy: open`` is not restrictive → falls through to the default."""
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
-        platforms={Platform.WHATSAPP: PlatformConfig(enabled=True, extra={"dm_policy": "open"})}
+        platforms={Platform.WHATSAPP_CLOUD: PlatformConfig(enabled=True, extra={"dm_policy": "open"})}
     )
-    runner, _adapter = _make_runner(Platform.WHATSAPP, config, enforces=True)
+    runner, _adapter = _make_runner(Platform.WHATSAPP_CLOUD, config, enforces=True)
 
     # No allowlist + no restrictive policy → open-gateway pairing default.
-    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP) == "pair"
+    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP_CLOUD) == "pair"

@@ -19,7 +19,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODULES = [
     "plugins.platforms.telegram.adapter",
-    "plugins.platforms.whatsapp.adapter",
     "plugins.platforms.discord.adapter",
     "plugins.platforms.slack.adapter",
     "plugins.platforms.raft.adapter",

@@ -47,7 +47,9 @@ def _relay_operation_name(provider_name: str, metadata: dict[str, Any] | None) -
 
 def _relay_metadata(provider_name: str, metadata: dict[str, Any] | None) -> dict[str, Any]:
     """Preserve the physical provider when the operation name is canonicalized."""
-    relay_metadata = _jsonable_dict(metadata or {})
+    relay_metadata = _jsonable_dict(
+        {key: value for key, value in (metadata or {}).items() if not key.startswith("_zaur_")}
+    )
     relay_metadata.setdefault("hermes.provider", provider_name)
     return relay_metadata
 
@@ -92,10 +94,16 @@ class _ManagedAttempt:
         self.context = contextvars.copy_context()
 
     def provider_request(self, next_request: Any) -> dict[str, Any]:
-        return _provider_request(
+        final = _provider_request(
             self.request, next_request, relay_request_body=self.body,
             codec_baseline_body=self.codec_baseline, metadata=self.metadata,
         )
+        limit = (self.metadata or {}).get("_zaur_output_token_limit")
+        if limit is None:
+            return final
+        from hermes_cli.zaur_policy import clamp_output_token_budget
+
+        return clamp_output_token_budget(limit, final, default=limit)
 
     def run_callback(self, callback: Callable[..., Any], *args: Any) -> Any:
         """Run a Hermes callback in a fresh copy of the captured context.
