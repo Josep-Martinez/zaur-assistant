@@ -219,6 +219,75 @@ def test_scope_storage_limit_prevents_unbounded_growth(tmp_path, monkeypatch):
         )
 
 
+def test_put_many_deduplicates_exact_text_and_rejects_normalized_collisions(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    ids = store.put_many(
+        scope="user:synthetic",
+        category="profile",
+        provenance="test",
+        items=[
+            ("Likes fictional plum tea", {"operation": 1}),
+            ("Likes fictional plum tea", {"operation": 2}),
+        ],
+    )
+    assert len(ids) == 1
+    with store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 1
+
+    with pytest.raises(
+        ValueError, match="normalized-content collision with an existing"
+    ):
+        store.put_many(
+            scope="user:synthetic",
+            category="profile",
+            provenance="test",
+            items=[("likes fictional plum tea", {})],
+        )
+    assert (
+        store.get(scope="user:synthetic", memory_id=ids[0]).content
+        == "Likes fictional plum tea"
+    )
+
+    with pytest.raises(ValueError, match="normalized-content collision"):
+        store.put_many(
+            scope="user:synthetic",
+            category="profile",
+            provenance="test",
+            items=[
+                ("A different synthetic memory", {}),
+                ("a  DIFFERENT synthetic memory", {}),
+            ],
+        )
+    with store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 1
+
+
+def test_put_many_rolls_back_first_insert_when_second_insert_fails(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    with store._connect() as db:
+        db.execute(
+            """CREATE TRIGGER reject_second_batch_row BEFORE INSERT ON memories
+               WHEN new.content='Second synthetic batch row'
+               BEGIN SELECT RAISE(ABORT, 'synthetic second insert failure'); END"""
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="synthetic second insert failure"):
+        store.put_many(
+            scope="user:synthetic",
+            category="profile",
+            provenance="test",
+            items=[
+                ("First synthetic batch row", {}),
+                ("Second synthetic batch row", {}),
+            ],
+        )
+    with store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 0
+
+
 def test_profile_path_is_owned_by_profile_and_rejects_symlinks(tmp_path):
     state = tmp_path / "state"
     state.mkdir()
@@ -403,3 +472,84 @@ def test_authorized_delete_removes_row_and_fts_entry(tmp_path):
     assert store.delete(scope="user:synthetic", memory_id=memory_id) is True
     assert store.get(scope="user:synthetic", memory_id=memory_id) is None
     assert store.search(scope="user:synthetic", query="cobalt tea") == []
+
+
+def test_approved_mutation_journal_has_a_hard_storage_cap(tmp_path, monkeypatch):
+    import agent.zaur_memory_store as memory_module
+
+    monkeypatch.setattr(memory_module, "_MAX_APPROVAL_JOURNAL_ROWS", 1)
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Synthetic likes cobalt tea",
+        provenance="test",
+    )
+    store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Synthetic avoids starfruit",
+        provenance="test",
+    )
+    digest = "a" * 64
+    store.prepare_approved_mutation(
+        approval_id="a1b2c3d4",
+        payload_digest=digest,
+        scope="user:synthetic",
+        category="preference",
+        action="patch",
+        before_content="Synthetic likes cobalt tea",
+        after_content="Synthetic likes mint tea",
+        before_snapshot_sha256="b" * 64,
+        after_snapshot_sha256="c" * 64,
+    )
+    with pytest.raises(ValueError, match="storage limit"):
+        store.prepare_approved_mutation(
+            approval_id="a1b2c3d5",
+            payload_digest="d" * 64,
+            scope="user:synthetic",
+            category="preference",
+            action="remove",
+            before_content="Synthetic avoids starfruit",
+            after_content=None,
+            before_snapshot_sha256="e" * 64,
+            after_snapshot_sha256="f" * 64,
+        )
+    with store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM approved_mutations").fetchone()[0] == 1
+
+
+def test_legacy_applied_journals_are_redacted_on_open(tmp_path):
+    import hashlib
+    import sqlite3
+
+    path = tmp_path / "legacy-memory.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            """CREATE TABLE approved_mutations (
+                approval_id TEXT NOT NULL, operation_index INTEGER NOT NULL,
+                payload_digest TEXT NOT NULL, scope TEXT NOT NULL, category TEXT NOT NULL,
+                action TEXT NOT NULL, memory_id TEXT NOT NULL, before_content TEXT,
+                after_content TEXT, before_snapshot_sha256 TEXT NOT NULL,
+                after_snapshot_sha256 TEXT NOT NULL, state TEXT NOT NULL,
+                created_at REAL NOT NULL, updated_at REAL NOT NULL,
+                PRIMARY KEY (approval_id, operation_index)
+            )"""
+        )
+        db.execute(
+            """INSERT INTO approved_mutations VALUES
+               ('ab12cd34', 0, ?, 'user:synthetic', 'profile', 'patch', 'memory-id',
+                'synthetic before', 'synthetic after', ?, ?, 'applied', 1, 1)""",
+            ("a" * 64, "b" * 64, "c" * 64),
+        )
+
+    store = ZaurMemoryStore(path, authorize_write=lambda *_: True)
+    with store._connect() as db:
+        row = db.execute(
+            "SELECT before_content, after_content, after_content_sha256 FROM approved_mutations"
+        ).fetchone()
+    assert row["before_content"] is None
+    assert row["after_content"] is None
+    assert row["after_content_sha256"] == hashlib.sha256(b"synthetic after").hexdigest()

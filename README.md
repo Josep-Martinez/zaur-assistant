@@ -11,14 +11,16 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 ## Estado de esta versión
 
 - Hermes Agent `v0.23.6`, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`; la comparación de contenido upstream pasa en snapshot limpio actual. La firma del tag no es verificable.
-- HEAD inicial de la revalidación: `a7f0b61d9b1cc254997de841caf14997448f92da`, rama `Fase_1C-Inferencia_local_real`; los cambios de trabajo/evidencias se identifican en `.zaur/dev-evidence/20261209T-final-validation-post-cap/`.
-- Fase 1B — Simplificación del motor completada para infraestructura de desarrollo. En este snapshot: suite raíz 238/238, regresiones Hermes dirigidas 113/113, bridge 35/35 y catálogo 14/14. El CI hosted `48131939372` se refiere a HEAD anterior `62a2bcd` y falló en Linux, ARM64 por mirror APT y dependencias/licencias. Este árbol no se publicó, por lo que GitHub Actions no se repitió.
-- La imagen experimental macOS corrió como UID 10001, rootfs de solo lectura, red `none`, 4 GiB, 2 CPU, 128 PID, capacidades retiradas, sin puertos, socket Docker ni mounts personales. Se comprobó rechazo de egress y escritura bajo `/opt`; `/tmp` es tmpfs escribible y acotado.
-- Fase 1C — Inferencia local real continúa parcial. `qwen3.5:4b` respondió en español e inglés mediante ZAUR Engine; una sesión sintética conservó contexto tras restart. Ollama reportó digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, `nvfp4`, runner MLX, GPU y contexto efectivo 4096. El relay valida la respuesta antes de emitirla, por lo que el stream se entrega buffered y no en tiempo real.
-- El rescan OSV posterior a regenerar el SBOM PNPM produjo 12 ocurrencias en las fuentes (11 grupos únicos por paquete/versión/advisory: 5 altos, 5 moderados, 1 bajo). Diez son alertas del placeholder editable `hermes-agent==0.0.0`; la única alerta de tercero vigente es el advisory bajo de `minimatch@11.0.9`, duplicado entre lock y SBOM. La versión corregida indicada está bajo cuarentena. Quedan riesgos de dependencias y licencias; el inventario no aprueba la redistribución general.
-- Fase 1A — Incorporación de Hermes sigue parcial por avisos, licencias, inventario de distribución y CI hosted. Fase 2 — Confinamiento y operación no iniciada.
 - Hermes Desktop/Electron y Nix node-gyp innecesarios se quitaron; el renderer Webapp upstream se conserva para su evaluación futura. Ningún frontend Hermes ni asset de marca se reutiliza como interfaz ZAUR.
 - ZAUR Web será exclusivamente local: sin LAN/Internet, túneles, proxies externos ni Tailscale. La auditoría integral y el periodo de validación de 72 horas siguen bloqueantes antes de producción/publicación.
+- Evidencia, comandos y límites exactos en [testing-and-ci.md](docs/testing-and-ci.md); procedencia, riesgos y licencias en los documentos de investigación.
+- Revisión actual: rama `Fase_1C-Inferencia_local_real`, HEAD base `a55617169fd27fb0a278ba158290bb10661ed98f` más cambios locales. Evidencias técnicas persistentes en `.zaur/dev-evidence/20261209T-session-memory-tools-streaming/`.
+- Fase 1B — Simplificación del motor completada para infraestructura de desarrollo. En el snapshot de trabajo, suite raíz **296 pruebas y 172 subpruebas**; pruebas dirigidas de bridge y aprobación/memoria también pasaron. La ejecución hosted `48131939372` corresponde a un commit anterior; los cambios actuales no se han publicado ni validado en GitHub Actions.
+- Fase 1C — Inferencia local real continúa parcial. La imagen `sha256:21df3d36…3370ffdf` aisló el Engine (UID 10001, rootfs RO, red `none`, 4 GiB, 2 CPU, 128 PID). Qwen 3.5 4B respondió mediante ZAUR; el contexto efectivo fue 4096. La respuesta textual se transmitió en vivo (21 deltas; primer texto 2,228 s; fin 3,034 s). Se validó el tool call sintético `zaur_test_add(17,25) → 42` y una respuesta auxiliar de Hermes validada por JSON Schema live con Qwen.
+- La memoria sintética se añade a SQLite solo tras aprobación nativa del operador, persiste tras reinicio y se recupera mediante FTS5 léxico; no es búsqueda semántica. Update/delete no se exponen en el runtime. El esquema live validado corresponde a la llamada auxiliar de auto-título; aún no existe una API pública de salida estructurada y la matriz completa de recuperación está pendiente.
+- OSV posterior a regenerar SPDX PNPM: 12 ocurrencias/11 grupos; diez del placeholder local `hermes-agent==0.0.0` y un advisory real bajo en `minimatch@11.0.9`. `11.0.10` queda bajo cuarentena PNPM hasta 2026-12-14 19:39 UTC. Licencias, assets y SBOM de distribución siguen pendientes; la redistribución general no está aprobada.
+- Fase 1A — Incorporación de Hermes sigue parcial por avisos, licencias, inventario de distribución y CI hosted. Fase 2 — Confinamiento y operación no iniciada.
+- ZAUR no incorporará WhatsApp; Telegram sigue previsto para la Fase 4. Fase 2 no se ha iniciado formalmente. La auditoría integral y la validación de 72 horas siguen bloqueantes antes de producción/publicación.
 - Evidencia, comandos y límites exactos en [testing-and-ci.md](docs/testing-and-ci.md); procedencia, riesgos y licencias en los documentos de investigación.
 
 ## Requisitos
@@ -29,7 +31,7 @@ ZAUR es un asistente autohospedado en desarrollo, basado en Hermes Agent y dise�
 | Docker de desarrollo | Docker Engine/Desktop y Compose v2; Ubuntu 24.04 fijado, ARM64 o AMD64 |
 | Linux nativo experimental | Ubuntu 24.04 o Linux Mint 22.3, systemd, AMD64 o ARM64; requiere privilegios para instalar servicios |
 
-La validación actual ejecutó 138 pruebas raíz, 176 regresiones Hermes dirigidas (13 skips por plataforma) y 116 pruebas de telemetría. El subset CI amplio no se repitió hasta verde. El último run hosted `48131939372` se ejecutó en el HEAD comprometido; no hay una ejecución hosted que incluya la corrección local del fixture. La integración ZAUR→Ollama falla antes de iniciar Hermes, por lo que 1C sigue parcial. Fase 1A sigue parcial por advisories atribuibles, licencias, SBOM de distribución y CI hosted. Véase [testing-and-ci.md](docs/testing-and-ci.md).
+Las pruebas, comandos y limitaciones están en [testing-and-ci.md](docs/testing-and-ci.md). La conversación actual ZAUR→Ollama está demostrada; no confundir sus resultados con la suite Compose mock ni con validación Linux nativa.
 
 ## Uso en Docker
 
@@ -47,28 +49,27 @@ El Dockerfile instala Hermes en `hermes-builder`; la imagen final copia el runti
 ./zaur dev audit-tools   # muestra herramientas efectivas de Hermes
 ```
 
-La Fase 1C está en curso. Ollama cloud-off/loopback y `qwen3.5:4b` están configurados, pero este árbol no completó la conversación por ZAUR. No abras el bind a la LAN para conectar Docker con Ollama.
+`./zaur dev` sigue siendo el perfil Compose de compatibilidad/mock y su chat ordinario permanece cerrado. Para inferencia experimental por ZAUR Engine en macOS, usa `./zaur macos`; no abras el bind de Ollama a la LAN.
 
 ## Instalación nativa
 
-En macOS, primero se puede validar la detección sin modificar el sistema:
+El runtime experimental de macOS usa Docker para aislar Hermes y un broker stdio de host hacia Ollama loopback; no instala Hermes globalmente ni modifica el inicio automático del sistema. En este entorno de desarrollo:
 
 ```bash
-./install.sh --dry-run
-```
-
-La instalación experimental guarda el código y los datos en `~/Library/Application Support/ZAUR`. En una extracción limpia de `git archive HEAD`, el instalador consumió `engine/`, pasó la verificación del payload y no clonó Hermes; dependencias y bootstraps fijados sí se descargaron. El checkout vivo tiene symlinks ignorados en `engine/.venv`, por los que la instalación desde ese checkout falla cerradamente; no se borraron. No se instalaron modelos ni se conectaron cuentas:
-
-```bash
-./install.sh
-ZAUR_MODEL_NAME=qwen3.5:4b ./zaur macos ollama-check
-ZAUR_MODEL_NAME=qwen3.5:4b ./zaur macos health
-ZAUR_MODEL_NAME=qwen3.5:4b ./zaur macos chat --prompt 'Responde exactamente ZAUR_LOCAL_OK.'
-./zaur macos logs
+./zaur macos install
+./zaur macos start
 ./zaur macos status
+./zaur macos ollama-check
+./zaur macos health
+./zaur macos chat --prompt 'Responde brevemente en español.' --metrics-json
+./zaur macos logs
+./zaur macos restart
+./zaur macos stop
 ```
 
-`health` y `chat` se conectan a un gateway ya confinado y no lo arrancan. `start` y `restart` devuelven exit 65, y `--enable-launchd` exit 17, porque todavía no existe un confinador macOS persistente probado. Para la prueba temporal ejecutada, el gateway se lanzó bajo un perfil Seatbelt sintético descrito en [testing-and-ci.md](docs/testing-and-ci.md). No uses el arranque Hermes sin confinamiento con contenido personal hostil. El stop/status heredado de LaunchAgent no habilita ni arranca el gateway.
+El ciclo completo se ejecutó en una imagen experimental identificada en `docs/testing-and-ci.md`; los volúmenes de prueba contienen datos sintéticos y deben eliminarse al cerrar una ejecución. El contexto actual es 4096 y el modelo permitido es `qwen3.5:4b`. El modo requiere Ollama nativo local y Docker Desktop. No equivale a una instalación nativa de Linux, aislamiento completo del anfitrión ni producción. No conectes cuentas o datos personales.
+
+El perfil `calculator` y las escrituras sintéticas de memoria son opt-in de operador para pruebas; ambos permanecen desactivados en el perfil normal. La revisión de memoria se hace con `./zaur macos memory pending`, `preview ID`, `approve ID SHA256` o `reject ID`. No uses un perfil de prueba con datos reales.
 
 En Ubuntu/Mint, el instalador nativo configura un usuario de servicio, permisos, Ollama en loopback y systemd. No lo ejecutes sobre este Mac:
 

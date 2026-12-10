@@ -177,6 +177,33 @@ def test_preview_shows_add_content_and_binds_an_exact_digest(tmp_path, monkeypat
     assert preview["summary"] == "SENSITIVE-SYNTHETIC-SUMMARY"
 
 
+def test_preview_shows_pinned_patch_before_and_after():
+    record = {
+        "id": "ab12cd34",
+        "summary": "synthetic patch",
+        "payload": {
+            "action": "batch",
+            "target": "user",
+            "operations": [
+                {
+                    "action": "patch",
+                    "matched_entry": "Synthetic likes cobalt tea",
+                    "old_text": "cobalt",
+                    "content": "mint",
+                }
+            ],
+        },
+    }
+    preview = admin._preview_record(
+        record,
+        digest="a" * 64,
+        extract_add_contents=lambda _payload: (_ for _ in ()).throw(ValueError()),
+    )
+    assert preview["operation"] == "patch"
+    assert preview["before"] == "Synthetic likes cobalt tea"
+    assert preview["after"] == "Synthetic likes mint tea"
+
+
 def test_preview_rejects_world_readable_pending_file(tmp_path, monkeypatch):
     home, _, _ = _runtime_dirs(tmp_path, monkeypatch)
     record, path = _record(home)
@@ -372,7 +399,7 @@ def test_reject_uses_native_handler_for_one_id_only(tmp_path, monkeypatch):
     wa = _WriteApproval(record)
     calls = []
 
-    def handler(subsystem, args):
+    def handler(subsystem, args, **kwargs):
         calls.append((subsystem, args))
         path.unlink()
         wa.record = None
@@ -387,6 +414,7 @@ def test_reject_uses_native_handler_for_one_id_only(tmp_path, monkeypatch):
         "action": "reject",
         "id": "ab12cd34",
         "status": "rejected",
+        "journal": "cleared-or-absent",
     }
 
 

@@ -9,12 +9,13 @@ SQLite FTS5 lexical retrieval, not semantic/vector search.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
 import sqlite3
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -96,6 +97,9 @@ _MAX_METADATA_CHARS = 4_096
 _MAX_RESULTS = 20
 _MAX_SCOPE_RECORDS = 500
 _MAX_SCOPE_BYTES = 5 * 1024 * 1024
+_MAX_APPROVAL_JOURNAL_ROWS = 2_048
+_APPROVAL_ID_RE = re.compile(r"^[a-f0-9]{8}$")
+_DIGEST_RE = re.compile(r"^[a-f0-9]{64}$")
 
 
 class MemoryAuthorizationError(PermissionError):
@@ -268,6 +272,70 @@ class ZaurMemoryStore:
                     tokenize='unicode61'
                 )"""
             )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS approved_mutations (
+                    approval_id TEXT NOT NULL,
+                    operation_index INTEGER NOT NULL CHECK (operation_index = 0),
+                    payload_digest TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    action TEXT NOT NULL CHECK (action IN ('patch', 'remove')),
+                    memory_id TEXT NOT NULL,
+                    before_content TEXT,
+                    after_content TEXT,
+                    after_content_sha256 TEXT,
+                    before_snapshot_sha256 TEXT NOT NULL,
+                    after_snapshot_sha256 TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('prepared', 'applied')),
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (approval_id, operation_index)
+                )"""
+            )
+            journal_columns = {
+                str(column["name"])
+                for column in db.execute("PRAGMA table_info(approved_mutations)")
+            }
+            if "after_content_sha256" not in journal_columns:
+                db.execute(
+                    "ALTER TABLE approved_mutations ADD COLUMN after_content_sha256 TEXT"
+                )
+                legacy = db.execute(
+                    "SELECT approval_id, operation_index, after_content FROM approved_mutations WHERE action='patch' AND after_content IS NOT NULL"
+                ).fetchall()
+                for row in legacy:
+                    db.execute(
+                        "UPDATE approved_mutations SET after_content_sha256=? WHERE approval_id=? AND operation_index=?",
+                        (
+                            hashlib.sha256(
+                                str(row["after_content"]).encode("utf-8")
+                            ).hexdigest(),
+                            row["approval_id"],
+                            row["operation_index"],
+                        ),
+                    )
+            # Older versions could mark a mutation applied while retaining the
+            # before/after plaintext. Redact those rows on every open, after
+            # preserving the only value needed for patch replay.
+            legacy_applied = db.execute(
+                "SELECT approval_id, operation_index, action, after_content, after_content_sha256 "
+                "FROM approved_mutations WHERE state='applied'"
+            ).fetchall()
+            for row in legacy_applied:
+                post_hash = row["after_content_sha256"]
+                if (
+                    row["action"] == "patch"
+                    and row["after_content"] is not None
+                    and not post_hash
+                ):
+                    post_hash = hashlib.sha256(
+                        str(row["after_content"]).encode("utf-8")
+                    ).hexdigest()
+                db.execute(
+                    "UPDATE approved_mutations SET after_content_sha256=?, before_content=NULL, after_content=NULL "
+                    "WHERE approval_id=? AND operation_index=? AND state='applied'",
+                    (post_hash, row["approval_id"], row["operation_index"]),
+                )
             db.executescript(
                 """
                 CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
@@ -397,6 +465,161 @@ class ZaurMemoryStore:
             )
         return record_id
 
+    def preflight_put_many(
+        self,
+        *,
+        scope: str,
+        category: str,
+        items: Sequence[tuple[str, Mapping[str, Any]]],
+    ) -> None:
+        """Validate a whole authorized add batch without changing SQLite.
+
+        Exact normalized duplicates are idempotent. A normalized-key collision
+        whose stored text differs is rejected rather than overwriting a record.
+        The final write repeats this check under its own SQLite transaction.
+        """
+        scope = self._validate_label(scope, "scope")
+        category = self._validate_label(category, "category")
+        self._authorize(scope, category, "write")
+        prepared = self._prepare_put_many(items)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                self._preflight_put_many_db(db, scope, category, prepared)
+            finally:
+                db.rollback()
+
+    def put_many(
+        self,
+        *,
+        scope: str,
+        category: str,
+        provenance: str,
+        items: Sequence[tuple[str, Mapping[str, Any]]],
+    ) -> list[str]:
+        """Atomically add an approved batch; duplicates are idempotent."""
+        scope = self._validate_label(scope, "scope")
+        category = self._validate_label(category, "category")
+        provenance = self._validate_label(provenance, "provenance")
+        self._authorize(scope, category, "write")
+        prepared = self._prepare_put_many(items)
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._preflight_put_many_db(db, scope, category, prepared)
+            existing_rows = db.execute(
+                "SELECT id, content, normalized_content FROM memories "
+                "WHERE scope=? AND category=? AND status='active'",
+                (scope, category),
+            ).fetchall()
+            existing = {str(row["normalized_content"]): row for row in existing_rows}
+            ids: list[str] = []
+            for content, normalized, metadata_json in prepared:
+                row = existing.get(normalized)
+                if row is not None:
+                    ids.append(str(row["id"]))
+                    continue
+                record_id = str(uuid.uuid4())
+                db.execute(
+                    """INSERT INTO memories
+                       (id, scope, category, content, normalized_content, created_at,
+                        updated_at, provenance, metadata_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        record_id,
+                        scope,
+                        category,
+                        content,
+                        normalized,
+                        now,
+                        now,
+                        provenance,
+                        metadata_json,
+                    ),
+                )
+                row = {
+                    "id": record_id,
+                    "content": content,
+                    "normalized_content": normalized,
+                }
+                existing[normalized] = row
+                ids.append(record_id)
+        return ids
+
+    def _prepare_put_many(
+        self, items: Sequence[tuple[str, Mapping[str, Any]]]
+    ) -> list[tuple[str, str, str]]:
+        if (
+            not isinstance(items, Sequence)
+            or isinstance(items, (str, bytes))
+            or not items
+        ):
+            raise ValueError("memory add batch must contain at least one item")
+        prepared: list[tuple[str, str, str]] = []
+        seen: dict[str, str] = {}
+        for item in items:
+            if not isinstance(item, tuple) or len(item) != 2:
+                raise ValueError("memory add batch item is invalid")
+            content, metadata = item
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("content must be a non-empty string")
+            content = content.strip()
+            if len(content) > _MAX_CONTENT_CHARS:
+                raise ValueError("content exceeds the maximum size")
+            normalized = self._normalize(content)
+            metadata_json = self._serialize_metadata(metadata)
+            old = seen.get(normalized)
+            if old is not None:
+                if old != content:
+                    raise ValueError(
+                        "memory add batch has a normalized-content collision"
+                    )
+                continue
+            seen[normalized] = content
+            prepared.append((content, normalized, metadata_json))
+        return prepared
+
+    def _preflight_put_many_db(
+        self,
+        db: sqlite3.Connection,
+        scope: str,
+        category: str,
+        prepared: Sequence[tuple[str, str, str]],
+    ) -> None:
+        existing_rows = db.execute(
+            "SELECT content, normalized_content FROM memories "
+            "WHERE scope=? AND category=? AND status='active'",
+            (scope, category),
+        ).fetchall()
+        existing = {
+            str(row["normalized_content"]): str(row["content"]) for row in existing_rows
+        }
+        current = db.execute(
+            "SELECT content, metadata_json FROM memories WHERE scope=? AND status='active'",
+            (scope,),
+        ).fetchall()
+        records = len(current)
+        used_bytes = sum(
+            len(str(row["content"]).encode("utf-8"))
+            + len(str(row["metadata_json"]).encode("utf-8"))
+            for row in current
+        )
+        for content, normalized, metadata_json in prepared:
+            prior = existing.get(normalized)
+            if prior is not None:
+                if prior != content:
+                    raise ValueError(
+                        "memory normalized-content collision with an existing record"
+                    )
+                continue
+            records += 1
+            used_bytes += len(content.encode("utf-8")) + len(
+                metadata_json.encode("utf-8")
+            )
+            existing[normalized] = content
+        if records > _MAX_SCOPE_RECORDS or used_bytes > _MAX_SCOPE_BYTES:
+            raise ValueError("memory scope exceeds its storage limit")
+
     def get(self, *, scope: str, memory_id: str) -> MemoryRecord | None:
         scope = self._validate_label(scope, "scope")
         with self._connect() as db:
@@ -426,6 +649,370 @@ class ZaurMemoryStore:
                 "DELETE FROM memories WHERE id=? AND scope=?", (memory_id, scope)
             )
         return cursor.rowcount == 1
+
+    def prepare_approved_mutation(
+        self,
+        *,
+        approval_id: str,
+        payload_digest: str,
+        scope: str,
+        category: str,
+        action: str,
+        before_content: str,
+        after_content: str | None,
+        before_snapshot_sha256: str,
+        after_snapshot_sha256: str,
+    ) -> dict[str, Any]:
+        """Persist one exact pre/post intent before the canonical Hermes write."""
+        if not _APPROVAL_ID_RE.fullmatch(approval_id) or not _DIGEST_RE.fullmatch(
+            payload_digest
+        ):
+            raise ValueError("approved memory identity or digest is invalid")
+        scope, category = (
+            self._validate_label(scope, "scope"),
+            self._validate_label(category, "category"),
+        )
+        if action not in {"patch", "remove"}:
+            raise ValueError("unsupported approved memory mutation")
+        if (
+            not isinstance(before_content, str)
+            or not before_content
+            or len(before_content) > _MAX_CONTENT_CHARS
+        ):
+            raise ValueError("approved memory preimage is invalid")
+        if action == "patch" and (
+            not isinstance(after_content, str)
+            or not after_content
+            or len(after_content) > _MAX_CONTENT_CHARS
+        ):
+            raise ValueError("approved memory postimage is invalid")
+        if action == "remove" and after_content is not None:
+            raise ValueError("remove mutation has an unexpected postimage")
+        after_content_sha256 = (
+            hashlib.sha256(after_content.encode("utf-8")).hexdigest()
+            if isinstance(after_content, str)
+            else None
+        )
+        if (
+            not _DIGEST_RE.fullmatch(before_snapshot_sha256)
+            or not _DIGEST_RE.fullmatch(after_snapshot_sha256)
+            or before_snapshot_sha256 == after_snapshot_sha256
+        ):
+            raise ValueError("approved memory snapshot digest is invalid")
+        self._authorize(scope, category, "delete" if action == "remove" else "write")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute(
+                "SELECT * FROM approved_mutations WHERE approval_id=? AND operation_index=0",
+                (approval_id,),
+            ).fetchone()
+            if old is not None:
+                immutable_expected = (
+                    payload_digest,
+                    scope,
+                    category,
+                    action,
+                    before_snapshot_sha256,
+                    after_snapshot_sha256,
+                    after_content_sha256,
+                )
+                immutable_actual = tuple(
+                    old[key]
+                    for key in (
+                        "payload_digest",
+                        "scope",
+                        "category",
+                        "action",
+                        "before_snapshot_sha256",
+                        "after_snapshot_sha256",
+                        "after_content_sha256",
+                    )
+                )
+                prepared_content_matches = old["state"] == "applied" or (
+                    old["before_content"] == before_content
+                    and old["after_content"] == after_content
+                )
+                if (
+                    immutable_actual != immutable_expected
+                    or not prepared_content_matches
+                ):
+                    raise ValueError("approved memory journal identity was reused")
+                return dict(old)
+            rows = db.execute(
+                "SELECT id FROM memories WHERE scope=? AND category=? AND content=? AND status='active'",
+                (scope, category, before_content),
+            ).fetchall()
+            if len(rows) != 1:
+                raise ValueError(
+                    "approved preimage does not identify one SQLite memory"
+                )
+            memory_id = str(rows[0]["id"])
+            if action == "patch":
+                normalized = self._normalize(str(after_content))
+                conflict = db.execute(
+                    "SELECT 1 FROM memories WHERE scope=? AND category=? AND normalized_content=? AND id<>? AND status='active' LIMIT 1",
+                    (scope, category, normalized, memory_id),
+                ).fetchone()
+                if conflict is not None:
+                    raise ValueError(
+                        "approved patch conflicts with an existing SQLite memory"
+                    )
+                usage = db.execute(
+                    "SELECT COUNT(*) AS records, COALESCE(SUM(length(content)+length(metadata_json)),0) AS bytes FROM memories WHERE scope=? AND id<>?",
+                    (scope, memory_id),
+                ).fetchone()
+                projected_records = int(usage["records"]) + 1
+                projected_bytes = int(usage["bytes"]) + len(
+                    str(after_content).encode("utf-8")
+                )
+                metadata = db.execute(
+                    "SELECT metadata_json FROM memories WHERE id=? AND scope=?",
+                    (memory_id, scope),
+                ).fetchone()
+                if metadata is None:
+                    raise ValueError("approved SQLite preimage changed")
+                projected_bytes += len(str(metadata["metadata_json"]).encode("utf-8"))
+                if (
+                    projected_records > _MAX_SCOPE_RECORDS
+                    or projected_bytes > _MAX_SCOPE_BYTES
+                ):
+                    raise ValueError("approved patch exceeds SQLite scope limits")
+            # Keep completed rows for idempotent approval retries. Never prune them
+            # automatically: the corresponding Hermes pending record may survive a
+            # crash independently. The hard cap bounds storage and fails closed.
+            count = db.execute("SELECT COUNT(*) FROM approved_mutations").fetchone()[0]
+            if int(count) >= _MAX_APPROVAL_JOURNAL_ROWS:
+                raise ValueError("approved memory journal reached its storage limit")
+            now = time.time()
+            db.execute(
+                """INSERT INTO approved_mutations
+                   (approval_id, operation_index, payload_digest, scope, category,
+                    action, memory_id, before_content, after_content,
+                    after_content_sha256, before_snapshot_sha256, after_snapshot_sha256,
+                    state, created_at, updated_at)
+                   VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?, ?)""",
+                (
+                    approval_id,
+                    payload_digest,
+                    scope,
+                    category,
+                    action,
+                    memory_id,
+                    before_content,
+                    after_content,
+                    after_content_sha256,
+                    before_snapshot_sha256,
+                    after_snapshot_sha256,
+                    now,
+                    now,
+                ),
+            )
+            return dict(
+                db.execute(
+                    "SELECT * FROM approved_mutations WHERE approval_id=? AND operation_index=0",
+                    (approval_id,),
+                ).fetchone()
+            )
+
+    def get_approved_mutation(self, *, approval_id: str, payload_digest: str):
+        if not _APPROVAL_ID_RE.fullmatch(approval_id) or not _DIGEST_RE.fullmatch(
+            payload_digest
+        ):
+            raise ValueError("approved memory identity or digest is invalid")
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM approved_mutations WHERE approval_id=? AND operation_index=0 AND payload_digest=?",
+                (approval_id, payload_digest),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def prune_completed_approval_journals(self, *, active_pending_ids: set[str]) -> int:
+        """Delete applied rows only after the native pending queue proves they are orphaned."""
+        if not isinstance(active_pending_ids, set) or any(
+            not isinstance(item, str) or not _APPROVAL_ID_RE.fullmatch(item)
+            for item in active_pending_ids
+        ):
+            raise ValueError("active pending approval IDs are invalid")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT approval_id FROM approved_mutations WHERE state='applied'"
+            ).fetchall()
+            orphan_ids = sorted(
+                str(row["approval_id"])
+                for row in rows
+                if str(row["approval_id"]) not in active_pending_ids
+            )
+            for approval_id in orphan_ids:
+                db.execute(
+                    "DELETE FROM approved_mutations WHERE approval_id=? AND state='applied'",
+                    (approval_id,),
+                )
+        return len(orphan_ids)
+
+    def discard_rejected_prepared_mutation(
+        self,
+        *,
+        approval_id: str,
+        payload_digest: str,
+        scope: str,
+        category: str,
+        action: str,
+        memory_id: str,
+        before_content: str,
+    ) -> bool:
+        """Discard an orphan prepared intent only while its exact SQLite preimage remains."""
+        if not _APPROVAL_ID_RE.fullmatch(approval_id) or not _DIGEST_RE.fullmatch(
+            payload_digest
+        ):
+            raise ValueError("approved memory identity or digest is invalid")
+        scope, category = (
+            self._validate_label(scope, "scope"),
+            self._validate_label(category, "category"),
+        )
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            journal = db.execute(
+                "SELECT * FROM approved_mutations WHERE approval_id=? AND operation_index=0 AND payload_digest=?",
+                (approval_id, payload_digest),
+            ).fetchone()
+            if journal is None:
+                return True
+            expected = (scope, category, action, memory_id, before_content)
+            actual = tuple(
+                journal[key]
+                for key in (
+                    "scope",
+                    "category",
+                    "action",
+                    "memory_id",
+                    "before_content",
+                )
+            )
+            if journal["state"] != "prepared" or actual != expected:
+                return False
+            preimage = db.execute(
+                "SELECT 1 FROM memories WHERE id=? AND scope=? AND category=? AND content=? AND status='active'",
+                (memory_id, scope, category, before_content),
+            ).fetchone()
+            if preimage is None:
+                return False
+            deleted = db.execute(
+                "DELETE FROM approved_mutations WHERE approval_id=? AND operation_index=0 AND payload_digest=? AND state='prepared'",
+                (approval_id, payload_digest),
+            )
+            return deleted.rowcount == 1
+
+    def apply_approved_mutation(
+        self, *, approval_id: str, payload_digest: str, canonical_snapshot_sha256: str
+    ) -> bool:
+        """Atomically mutate the mirror and mark the durable journal applied."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM approved_mutations WHERE approval_id=? AND operation_index=0 AND payload_digest=?",
+                (approval_id, payload_digest),
+            ).fetchone()
+            if row is None or row["after_snapshot_sha256"] != canonical_snapshot_sha256:
+                raise ValueError("approved memory journal/postimage mismatch")
+            if row["state"] == "applied":
+                if row["action"] == "remove":
+                    current = db.execute(
+                        "SELECT 1 FROM memories WHERE id=? AND scope=? AND category=?",
+                        (row["memory_id"], row["scope"], row["category"]),
+                    ).fetchone()
+                    if current is not None:
+                        raise ValueError(
+                            "removed SQLite postimage no longer matches journal"
+                        )
+                else:
+                    current = db.execute(
+                        "SELECT content FROM memories WHERE id=? AND scope=? AND category=? AND status='active'",
+                        (row["memory_id"], row["scope"], row["category"]),
+                    ).fetchone()
+                    if (
+                        current is None
+                        or row["after_content_sha256"] is None
+                        or hashlib.sha256(
+                            str(current["content"]).encode("utf-8")
+                        ).hexdigest()
+                        != row["after_content_sha256"]
+                    ):
+                        raise ValueError(
+                            "patched SQLite postimage no longer matches journal"
+                        )
+                return True
+            self._authorize(
+                str(row["scope"]),
+                str(row["category"]),
+                "delete" if row["action"] == "remove" else "write",
+            )
+            if row["action"] == "remove":
+                changed = db.execute(
+                    "DELETE FROM memories WHERE id=? AND scope=? AND category=? AND content=? AND status='active'",
+                    (
+                        row["memory_id"],
+                        row["scope"],
+                        row["category"],
+                        row["before_content"],
+                    ),
+                )
+            else:
+                content = str(row["after_content"])
+                normalized = self._normalize(content)
+                conflict = db.execute(
+                    "SELECT 1 FROM memories WHERE scope=? AND category=? AND normalized_content=? AND id<>? AND status='active' LIMIT 1",
+                    (row["scope"], row["category"], normalized, row["memory_id"]),
+                ).fetchone()
+                if conflict is not None:
+                    raise ValueError(
+                        "approved patch conflicts with an existing SQLite memory"
+                    )
+                usage = db.execute(
+                    "SELECT COUNT(*) AS records, COALESCE(SUM(length(content)+length(metadata_json)),0) AS bytes FROM memories WHERE scope=? AND id<>?",
+                    (row["scope"], row["memory_id"]),
+                ).fetchone()
+                metadata = db.execute(
+                    "SELECT metadata_json FROM memories WHERE id=? AND scope=? AND content=? AND category=? AND status='active'",
+                    (
+                        row["memory_id"],
+                        row["scope"],
+                        row["before_content"],
+                        row["category"],
+                    ),
+                ).fetchone()
+                if metadata is None:
+                    raise ValueError("SQLite memory preimage changed after approval")
+                projected_records = int(usage["records"]) + 1
+                projected_bytes = (
+                    int(usage["bytes"])
+                    + len(content.encode("utf-8"))
+                    + len(str(metadata["metadata_json"]).encode("utf-8"))
+                )
+                if (
+                    projected_records > _MAX_SCOPE_RECORDS
+                    or projected_bytes > _MAX_SCOPE_BYTES
+                ):
+                    raise ValueError("approved patch exceeds SQLite scope limits")
+                changed = db.execute(
+                    "UPDATE memories SET content=?, normalized_content=?, updated_at=?, provenance='hermes-approved-patch' WHERE id=? AND scope=? AND category=? AND content=? AND status='active'",
+                    (
+                        content,
+                        normalized,
+                        time.time(),
+                        row["memory_id"],
+                        row["scope"],
+                        row["category"],
+                        row["before_content"],
+                    ),
+                )
+            if changed.rowcount != 1:
+                raise ValueError("SQLite memory preimage changed after approval")
+            db.execute(
+                "UPDATE approved_mutations SET state='applied', before_content=NULL, after_content=NULL, updated_at=? WHERE approval_id=? AND operation_index=0 AND payload_digest=?",
+                (time.time(), approval_id, payload_digest),
+            )
+        return True
 
     def search(self, *, scope: str, query: str, limit: int = 5) -> list[MemoryRecord]:
         """Return scope-isolated lexical matches; FTS syntax is never caller-controlled."""

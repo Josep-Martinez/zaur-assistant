@@ -2,6 +2,8 @@ ZAUR Fase 1A — auditoría de licencias, inventarios y vulnerabilidades
 Fecha inicial: 2026-12-07; actualización: 2026-12-08
 Alcance: revisión del checkout actual. No hubo instalaciones globales ni eliminación de recursos. La actualización del 8 dic sí realizó cambios dirigidos y lockfile-only de dependencias frontend con correcciones OSV y regeneró sus SBOM; los detalles figuran abajo. La auditoría generó el SBOM Photon y actualizó `THIRD_PARTY_NOTICES.md` y el inventario de SBOM. Después se corrigió el comentario Apache-2.0 del CSS Desktop a OFL-1.1 según metadata embebida, se registró el cambio en `hermes-provenance.json` y se añadió el texto oficial OFL a `docs/licenses/`.
 
+**Nota de vigencia — 9 de diciembre de 2026:** este informe conserva los resultados y conclusiones de sus cortes del 7 y 8 de diciembre; sus cifras de OSV, conteos de SBOM y referencias a componentes retirados son históricas, no el estado vigente. Para el rescan actual y sus límites, consulta [testing-and-ci.md](../testing-and-ci.md#validación-incremental--snapshot-de-trabajo-sobre-head-a556171-9-de-diciembre) y el [inventario SBOM vigente](sbom/README.md#estado-vigente--9-de-diciembre-de-2026). Se mantienen las métricas históricas para poder reconstruir la auditoría.
+
 
 ## Reconciliación ejecutada — 2026-12-08
 

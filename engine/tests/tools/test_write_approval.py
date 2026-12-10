@@ -317,6 +317,811 @@ def test_handle_approve_all(hermes_home):
     assert len(store.user_entries) == 2
 
 
+def test_approved_sqlite_sync_callback_runs_inside_canonical_file_lock(
+    hermes_home, monkeypatch
+):
+    from tools.memory_tool import MemoryStore
+    from tools.memory_tool_store import approved_sqlite_memory_sync
+
+    store = MemoryStore()
+    store.load_from_disk()
+    events = []
+    locked = False
+    original_lock = store._file_lock
+    original_write = store._write_file
+
+    class LockProbe:
+        def __enter__(self):
+            nonlocal locked
+            self.context = original_lock(store._path_for("memory"))
+            self.context.__enter__()
+            locked = True
+            return self
+
+        def __exit__(self, *exc):
+            nonlocal locked
+            locked = False
+            return self.context.__exit__(*exc)
+
+    monkeypatch.setattr(store, "_file_lock", lambda _path: LockProbe())
+
+    def write(path, entries):
+        events.append(("write", locked))
+        return original_write(path, entries)
+
+    monkeypatch.setattr(store, "_write_file", write)
+
+    def callback(phase, target, before, after, _result):
+        events.append((phase, target, tuple(before), tuple(after), locked))
+
+    with approved_sqlite_memory_sync(callback):
+        result = store.add("memory", "synthetic locked mutation")
+
+    assert result["success"] is True
+    assert [event[0] for event in events] == ["prepare", "write", "finalize"]
+    assert all(event[-1] is True for event in events)
+
+
+def _stage_pinned_sqlite_patch(
+    hermes_home, tmp_path, entry="Synthetic likes cobalt tea"
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from plugins.memory.zaur_sqlite import derive_memory_scope
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+    from tools.memory_tool import MemoryStore
+
+    state_home = tmp_path / "zaur-state"
+    state_home.mkdir()
+    canonical = MemoryStore()
+    canonical.load_from_disk()
+    assert canonical.add("user", entry)["success"]
+    scope = derive_memory_scope(
+        hermes_home=hermes_home, agent_identity="zaur-primary:cli", platform="cli"
+    )
+    assert scope
+    sqlite = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    memory_id = sqlite.put(
+        scope=scope, category="profile", content=entry, provenance="synthetic-test"
+    )
+    record = wa.stage_write(
+        wa.MEMORY,
+        {
+            "action": "batch",
+            "target": "user",
+            "operations": [
+                {
+                    "action": "patch",
+                    "old_text": "cobalt",
+                    "content": "mint",
+                    "matched_entry": entry,
+                }
+            ],
+        },
+        summary="synthetic patch",
+        origin="foreground",
+    )
+    mirror = build_approved_add_mirror(
+        state_home=str(state_home),
+        hermes_home=hermes_home,
+        agent_identity="zaur-primary:cli",
+        platform="cli",
+        user_id=None,
+    )
+    return canonical, sqlite, memory_id, scope, record, mirror
+
+
+def test_approved_sqlite_single_patch_commits_both_stores_under_lock(
+    hermes_home, tmp_path
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, sqlite, memory_id, scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    output = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 1" in output
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    assert canonical.user_entries == ["Synthetic likes mint tea"]
+    reopened = ZaurMemoryStore.open_read_only_for_state_home(
+        sqlite.database.parent.parent
+    )
+    assert (
+        reopened.get(scope=scope, memory_id=memory_id).content
+        == "Synthetic likes mint tea"
+    )
+    with reopened._connect() as db:
+        journal = db.execute(
+            "SELECT state, before_content, after_content, after_content_sha256 FROM approved_mutations WHERE approval_id=?",
+            (record["id"],),
+        ).fetchone()
+    # Once the native pending record is confirmed absent, completed journals are
+    # pruned at the same admin boundary. Redaction itself is covered at store level.
+    assert journal is None
+
+
+def test_approved_sqlite_patch_collision_fails_before_hermes_write(
+    hermes_home, tmp_path
+):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from tools.memory_tool import MemoryStore
+
+    canonical, sqlite, memory_id, scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    conflicting_id = sqlite.put(
+        scope=scope,
+        category="profile",
+        content="Synthetic likes mint tea",
+        provenance="test",
+    )
+    result = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=pending_record_digest(record),
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in result
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    restarted = MemoryStore()
+    restarted.load_from_disk()
+    assert restarted.user_entries == ["Synthetic likes cobalt tea"]
+    assert (
+        sqlite.get(scope=scope, memory_id=memory_id).content
+        == "Synthetic likes cobalt tea"
+    )
+    assert (
+        sqlite.get(scope=scope, memory_id=conflicting_id).content
+        == "Synthetic likes mint tea"
+    )
+    with sqlite._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM approved_mutations").fetchone()[0] == 0
+
+
+def test_approved_sqlite_patch_recovers_when_finalize_fails_after_canonical_write(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+
+    canonical, sqlite, memory_id, scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    original = ZaurMemoryStore.apply_approved_mutation
+    failed = False
+
+    def fail_before_sqlite_commit(self, **kwargs):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise OSError("synthetic interruption after canonical write")
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(
+        ZaurMemoryStore, "apply_approved_mutation", fail_before_sqlite_commit
+    )
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in first
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    assert canonical.user_entries == ["Synthetic likes mint tea"]
+    from tools.memory_tool import MemoryStore
+
+    restarted_canonical = MemoryStore()
+    restarted_canonical.load_from_disk()
+    second = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=restarted_canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=build_approved_add_mirror(
+            state_home=str(sqlite.database.parent.parent),
+            hermes_home=hermes_home,
+            agent_identity="zaur-primary:cli",
+            platform="cli",
+            user_id=None,
+        ),
+    )
+    assert "Approved 1" in second
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    reopened = ZaurMemoryStore.open_read_only_for_state_home(
+        sqlite.database.parent.parent
+    )
+    assert (
+        reopened.get(scope=scope, memory_id=memory_id).content
+        == "Synthetic likes mint tea"
+    )
+
+
+def test_approved_sqlite_patch_journal_prepare_failure_does_not_write_hermes(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+
+    canonical, sqlite, _memory_id, _scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    original = ZaurMemoryStore.prepare_approved_mutation
+
+    def fail_prepare(self, **kwargs):
+        raise OSError("synthetic journal preparation failure")
+
+    monkeypatch.setattr(ZaurMemoryStore, "prepare_approved_mutation", fail_prepare)
+    result = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in result
+    assert canonical.user_entries == ["Synthetic likes cobalt tea"]
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    monkeypatch.setattr(ZaurMemoryStore, "prepare_approved_mutation", original)
+    retry = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=build_approved_add_mirror(
+            state_home=str(sqlite.database.parent.parent),
+            hermes_home=hermes_home,
+            agent_identity="zaur-primary:cli",
+            platform="cli",
+            user_id=None,
+        ),
+    )
+    assert "Approved 1" in retry
+
+
+def test_approved_sqlite_patch_write_failure_retries_from_exact_preimage(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, _sqlite, _memory_id, _scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    original = canonical._write_file
+    failed = False
+
+    def fail_once(path, entries):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise OSError("synthetic canonical write failure")
+        return original(path, entries)
+
+    monkeypatch.setattr(canonical, "_write_file", fail_once)
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in first
+    assert canonical.user_entries == ["Synthetic likes cobalt tea"]
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    second = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 1" in second
+    assert canonical.user_entries == ["Synthetic likes mint tea"]
+
+
+def test_approved_sqlite_patch_retains_pending_on_ambiguous_snapshot(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, sqlite, memory_id, scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    original = ZaurMemoryStore.apply_approved_mutation
+    failed = False
+
+    def fail_before_sqlite_commit(self, **kwargs):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise OSError("synthetic interruption after canonical write")
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(
+        ZaurMemoryStore, "apply_approved_mutation", fail_before_sqlite_commit
+    )
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in first
+    assert canonical.user_entries == ["Synthetic likes mint tea"]
+    assert canonical.add("user", "Unrelated synthetic concurrent change")["success"]
+    second = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in second
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    reopened = ZaurMemoryStore.open_read_only_for_state_home(
+        sqlite.database.parent.parent
+    )
+    assert (
+        reopened.get(scope=scope, memory_id=memory_id).content
+        == "Synthetic likes cobalt tea"
+    )
+
+
+def test_approved_sqlite_patch_reconciles_pending_after_sqlite_commit(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, _sqlite, _memory_id, _scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    original = wa.discard_pending
+    failed = False
+
+    def retain_once(subsystem, pending_id):
+        nonlocal failed
+        if not failed:
+            failed = True
+            return False
+        return original(subsystem, pending_id)
+
+    monkeypatch.setattr(wa, "discard_pending", retain_once)
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in first
+    assert "cleanup did not confirm" in first
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    second = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 1" in second
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    with _sqlite._connect() as db:
+        assert (
+            db.execute(
+                "SELECT COUNT(*) FROM approved_mutations WHERE state='applied'"
+            ).fetchone()[0]
+            == 0
+        )
+    handle_pending_subcommand(wa.MEMORY, ["pending"], on_approved_memory_write=mirror)
+    with _sqlite._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM approved_mutations").fetchone()[0] == 0
+
+
+def test_recovery_keeps_pending_if_applied_sqlite_postimage_changed(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, sqlite, memory_id, scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    digest = pending_record_digest(record)
+    original_discard = wa.discard_pending
+    retain_once = True
+
+    def retain(subsystem, pending_id):
+        nonlocal retain_once
+        if retain_once:
+            retain_once = False
+            return False
+        return original_discard(subsystem, pending_id)
+
+    monkeypatch.setattr(wa, "discard_pending", retain)
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "cleanup did not confirm" in first
+    assert sqlite.delete(scope=scope, memory_id=memory_id)
+    retry = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in retry
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+
+
+@pytest.mark.parametrize("destructive_action", ["patch", "remove"])
+def test_approved_add_mirror_serializes_with_destructive_preflight(
+    hermes_home, tmp_path, monkeypatch, destructive_action
+):
+    import threading
+
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+    from plugins.memory.zaur_sqlite import derive_memory_scope
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+    from tools.memory_tool import MemoryStore
+
+    state_home = tmp_path / "zaur-state"
+    state_home.mkdir()
+    canonical = MemoryStore()
+    canonical.load_from_disk()
+    before = "Synthetic prefers cobalt tea"
+    assert canonical.add("user", before)["success"]
+    scope = derive_memory_scope(
+        hermes_home=hermes_home, agent_identity="zaur-primary:cli", platform="cli"
+    )
+    assert scope
+    sqlite = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    sqlite.put(scope=scope, category="profile", content=before, provenance="test")
+    destructive_operation = {
+        "action": destructive_action,
+        "old_text": "cobalt",
+        "matched_entry": before,
+    }
+    if destructive_action == "patch":
+        destructive_operation["content"] = "mint"
+    destructive_record = wa.stage_write(
+        wa.MEMORY,
+        {"action": "batch", "target": "user", "operations": [destructive_operation]},
+        summary=f"synthetic {destructive_action}",
+        origin="foreground",
+    )
+    add_record = wa.stage_write(
+        wa.MEMORY,
+        {"action": "add", "target": "user", "content": "Synthetic meeting is Tuesday"},
+        summary="synthetic add",
+        origin="foreground",
+    )
+    mirror = build_approved_add_mirror(
+        state_home=str(state_home),
+        hermes_home=hermes_home,
+        agent_identity="zaur-primary:cli",
+        platform="cli",
+        user_id=None,
+    )
+    add_finalize_entered = threading.Event()
+    release_add_finalize = threading.Event()
+    destructive_started = threading.Event()
+    destructive_finished = threading.Event()
+    original_put_many = ZaurMemoryStore.put_many
+
+    def pause_add_mirror(self, **kwargs):
+        if any(
+            metadata.get("approval_id") == add_record["id"]
+            for _content, metadata in kwargs["items"]
+        ):
+            add_finalize_entered.set()
+            assert release_add_finalize.wait(timeout=5)
+        return original_put_many(self, **kwargs)
+
+    monkeypatch.setattr(ZaurMemoryStore, "put_many", pause_add_mirror)
+    outputs = {}
+
+    def approve_add():
+        outputs["add"] = handle_pending_subcommand(
+            wa.MEMORY,
+            ["approve", add_record["id"]],
+            memory_store=canonical,
+            expected_pending_digest=pending_record_digest(add_record),
+            on_approved_memory_write=mirror,
+        )
+
+    def approve_destructive():
+        destructive_started.set()
+        outputs["destructive"] = handle_pending_subcommand(
+            wa.MEMORY,
+            ["approve", destructive_record["id"]],
+            memory_store=canonical,
+            expected_pending_digest=pending_record_digest(destructive_record),
+            on_approved_memory_write=mirror,
+        )
+        destructive_finished.set()
+
+    add_thread = threading.Thread(target=approve_add, daemon=True)
+    destructive_thread = threading.Thread(target=approve_destructive, daemon=True)
+    add_thread.start()
+    try:
+        assert add_finalize_entered.wait(timeout=5)
+        destructive_thread.start()
+        assert destructive_started.wait(timeout=5)
+        assert not destructive_finished.wait(timeout=0.1)
+    finally:
+        release_add_finalize.set()
+    add_thread.join(timeout=5)
+    destructive_thread.join(timeout=5)
+    assert not add_thread.is_alive() and not destructive_thread.is_alive()
+    assert "Approved 1" in outputs["add"]
+    assert "Approved 1" in outputs["destructive"]
+    assert wa.get_pending(wa.MEMORY, add_record["id"]) is None
+    assert wa.get_pending(wa.MEMORY, destructive_record["id"]) is None
+    expected_canonical = (
+        ["Synthetic prefers mint tea", "Synthetic meeting is Tuesday"]
+        if destructive_action == "patch"
+        else ["Synthetic meeting is Tuesday"]
+    )
+    assert canonical.user_entries == expected_canonical
+    with sqlite._connect() as db:
+        assert (
+            db.execute(
+                "SELECT COUNT(*) FROM memories WHERE scope=? AND content=?",
+                (scope, "Synthetic meeting is Tuesday"),
+            ).fetchone()[0]
+            == 1
+        )
+
+
+@pytest.mark.parametrize("canonical_state", ["preimage", "diverged"])
+def test_reject_clears_prepared_journal_only_for_exact_canonical_preimage(
+    hermes_home, tmp_path, monkeypatch, canonical_state
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, sqlite, _memory_id, _scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path
+    )
+    original_write = canonical._write_file
+    failed = False
+
+    def fail_before_canonical_write(path, entries):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise OSError("synthetic interruption after journal prepare")
+        return original_write(path, entries)
+
+    monkeypatch.setattr(canonical, "_write_file", fail_before_canonical_write)
+    approval_digest = pending_record_digest(record)
+    failed_approval = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=approval_digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in failed_approval
+    with sqlite._connect() as db:
+        prepared = db.execute(
+            "SELECT state, before_content, after_content FROM approved_mutations WHERE approval_id=?",
+            (record["id"],),
+        ).fetchone()
+    assert prepared["state"] == "prepared"
+    assert prepared["before_content"] == "Synthetic likes cobalt tea"
+    assert prepared["after_content"] == "Synthetic likes mint tea"
+
+    if canonical_state == "diverged":
+        assert canonical.add("user", "Unrelated synthetic concurrent entry")["success"]
+    rejected = handle_pending_subcommand(
+        wa.MEMORY,
+        ["reject", record["id"]],
+        memory_store=canonical,
+        on_approved_memory_write=mirror,
+    )
+    assert "Rejected 1" in rejected or "Rejected pending memory write" in rejected
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    assert canonical.user_entries[0] == "Synthetic likes cobalt tea"
+    with sqlite._connect() as db:
+        remaining = db.execute(
+            "SELECT state, before_content, after_content FROM approved_mutations WHERE approval_id=?",
+            (record["id"],),
+        ).fetchone()
+    if canonical_state == "preimage":
+        assert remaining is None
+    else:
+        assert remaining is not None
+        assert remaining["state"] == "prepared"
+        assert remaining["before_content"] == "Synthetic likes cobalt tea"
+        assert remaining["after_content"] == "Synthetic likes mint tea"
+
+
+def _stage_approved_add_batch(hermes_home, tmp_path):
+    from approval import write_approval as wa
+    from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
+    from tools.memory_tool import MemoryStore
+
+    state_home = tmp_path / "zaur-state"
+    state_home.mkdir()
+    canonical = MemoryStore()
+    canonical.load_from_disk()
+    contents = ["Synthetic batch memory one", "Synthetic batch memory two"]
+    record = wa.stage_write(
+        wa.MEMORY,
+        {
+            "action": "batch",
+            "target": "user",
+            "operations": [
+                {"action": "add", "content": content} for content in contents
+            ],
+        },
+        summary="synthetic approved add batch",
+        origin="foreground",
+    )
+    mirror = build_approved_add_mirror(
+        state_home=str(state_home),
+        hermes_home=hermes_home,
+        agent_identity="zaur-primary:cli",
+        platform="cli",
+        user_id=None,
+    )
+    return canonical, state_home, contents, record, mirror
+
+
+def test_approved_add_batch_preflights_scope_limit_before_canonical_write(
+    hermes_home, tmp_path, monkeypatch
+):
+    from approval import write_approval as wa
+    import agent.zaur_memory_store as memory_module
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, state_home, contents, record, mirror = _stage_approved_add_batch(
+        hermes_home, tmp_path
+    )
+    scope = mirror.scope
+    sqlite = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    metadata = {"approval_id": record["id"], "operation": 1}
+    first_bytes = len(contents[0].encode("utf-8")) + len(
+        sqlite._serialize_metadata(metadata).encode("utf-8")
+    )
+    monkeypatch.setattr(memory_module, "_MAX_SCOPE_BYTES", first_bytes)
+    result = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=pending_record_digest(record),
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in result
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    assert canonical.user_entries == []
+    with sqlite._connect() as db:
+        assert (
+            db.execute(
+                "SELECT COUNT(*) FROM memories WHERE scope=?", (scope,)
+            ).fetchone()[0]
+            == 0
+        )
+
+
+def test_approved_add_batch_second_sqlite_insert_failure_has_no_partial_mirror(
+    hermes_home, tmp_path
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, state_home, contents, record, mirror = _stage_approved_add_batch(
+        hermes_home, tmp_path
+    )
+    sqlite = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    with sqlite._connect() as db:
+        db.execute(
+            """CREATE TRIGGER reject_second_approved_add BEFORE INSERT ON memories
+               WHEN new.content='Synthetic batch memory two'
+               BEGIN SELECT RAISE(ABORT, 'synthetic second insertion failure'); END"""
+        )
+    digest = pending_record_digest(record)
+    first = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 0" in first
+    assert wa.get_pending(wa.MEMORY, record["id"]) is not None
+    assert canonical.user_entries == contents
+    with sqlite._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 0
+
+    with sqlite._connect() as db:
+        db.execute("DROP TRIGGER reject_second_approved_add")
+    retry = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=digest,
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 1" in retry
+    assert wa.get_pending(wa.MEMORY, record["id"]) is None
+    with sqlite._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 2
+
+
 def test_reviewed_memory_approval_rejects_changed_pending_record(
     hermes_home, monkeypatch
 ):
@@ -687,7 +1492,7 @@ def test_sqlite_bridge_rejects_non_add_and_model_scope_before_native_apply(herme
             on_approved_memory_write=callback,
         )
         assert "Approved 0" in out
-        assert "add operations only" in out
+        assert "accepts adds" in out
         assert wa.get_pending(wa.MEMORY, record["id"]) is not None
     assert store.user_entries == []
 

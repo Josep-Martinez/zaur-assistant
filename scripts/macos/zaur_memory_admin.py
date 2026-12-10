@@ -172,23 +172,95 @@ def _preview_record(
         raise MemoryAdminError("pending memory record has an untrusted target")
     try:
         contents = extract_add_contents(payload)
-    except (TypeError, ValueError):
-        raise MemoryAdminError(
-            "pending memory record is outside the approved add-only policy"
-        ) from None
-    preview = {
-        "action": "preview",
-        "id": record["id"],
-        "digest": digest,
-        "summary": str(record.get("summary", ""))[:512],
-        "operation": payload.get("action"),
-        "target": payload.get("target"),
-        "contents": contents,
-    }
+    except (KeyError, TypeError, ValueError):
+        operation = _single_destructive_preview(payload)
+        preview = {
+            "action": "preview",
+            "id": record["id"],
+            "digest": digest,
+            "summary": str(record.get("summary", ""))[:512],
+            "operation": operation["action"],
+            "target": payload["target"],
+            "before": operation["before"],
+            "after": operation["after"],
+        }
+    else:
+        preview = {
+            "action": "preview",
+            "id": record["id"],
+            "digest": digest,
+            "summary": str(record.get("summary", ""))[:512],
+            "operation": payload.get("action"),
+            "target": payload.get("target"),
+            "contents": contents,
+        }
     serialized = json.dumps(preview, ensure_ascii=True, separators=(",", ":"))
     if len(serialized.encode("ascii")) > MAX_PREVIEW_BYTES:
         raise MemoryAdminError("pending memory preview exceeds the review limit")
     return preview
+
+
+def _single_destructive_preview(payload: dict[str, Any]) -> dict[str, str | None]:
+    """Render exact pre/post text for one pinned patch/remove; never approve here."""
+    allowed_payload = {
+        "action",
+        "target",
+        "operations",
+        "old_text",
+        "content",
+        "new_text",
+        "matched_entry",
+    }
+    if set(payload) - allowed_payload:
+        raise MemoryAdminError("pending memory record has unrecognized fields")
+    if payload.get("action") in {"patch", "remove"}:
+        operation = payload
+    elif payload.get("action") == "batch" and set(payload) == {
+        "action",
+        "target",
+        "operations",
+    }:
+        operations = payload.get("operations")
+        if not isinstance(operations, list) or len(operations) != 1:
+            raise MemoryAdminError("preview supports only one patch/remove operation")
+        operation = operations[0]
+    else:
+        raise MemoryAdminError(
+            "pending memory record is outside the approved add/patch/remove policy"
+        )
+    if not isinstance(operation, dict) or operation.get("action") not in {
+        "patch",
+        "remove",
+    }:
+        raise MemoryAdminError("preview supports only one patch/remove operation")
+    if set(operation) - {"action", "old_text", "content", "new_text", "matched_entry"}:
+        raise MemoryAdminError("pending memory operation has unrecognized fields")
+    before, old = operation.get("matched_entry"), operation.get("old_text")
+    if (
+        not isinstance(before, str)
+        or not before
+        or not isinstance(old, str)
+        or not old.strip()
+        or old not in before
+    ):
+        raise MemoryAdminError(
+            "patch/remove preview is not pinned to an exact memory entry"
+        )
+    if operation["action"] == "remove":
+        after = None
+    else:
+        new = operation.get("content") or operation.get("new_text")
+        if not isinstance(new, str) or not new.strip():
+            raise MemoryAdminError("patch preview replacement is invalid")
+        occurrences = sum(
+            before.startswith(old, index) for index in range(len(before) - len(old) + 1)
+        )
+        if occurrences != 1:
+            raise MemoryAdminError("patch preview span is ambiguous")
+        after = before.replace(old, new, 1)
+        if after == before:
+            raise MemoryAdminError("patch preview would not change the entry")
+    return {"action": operation["action"], "before": before, "after": after}
 
 
 def _run_command(
@@ -206,6 +278,10 @@ def _run_command(
     if command == "pending":
         if pending_id is not None or expected_digest is not None:
             raise MemoryAdminError("pending does not accept an ID or digest")
+        mirror = build_runtime_approved_add_mirror(platform="cli")
+        prune = getattr(mirror, "prune_completed_journals", None)
+        if callable(prune):
+            prune(set(_list_pending_ids(wa)))
         ids = _list_pending_ids(wa)
         print(
             json.dumps(
@@ -228,6 +304,11 @@ def _run_command(
         print("No pending memory approval with that ID.")
         return 1
 
+    callback = build_runtime_approved_add_mirror(platform="cli")
+    prune = getattr(callback, "prune_completed_journals", None)
+    if callable(prune):
+        prune(set(_list_pending_ids(wa)))
+
     if command == "preview":
         if expected_digest is not None:
             raise MemoryAdminError("preview does not accept a digest")
@@ -246,14 +327,32 @@ def _run_command(
     if command == "reject":
         if expected_digest is not None:
             raise MemoryAdminError("reject does not accept a digest")
-        native_result = handle_pending_subcommand(wa.MEMORY, ["reject", pending_id])
+        native_result = handle_pending_subcommand(
+            wa.MEMORY,
+            ["reject", pending_id],
+            memory_store=load_on_disk_store(),
+            on_approved_memory_write=callback,
+        )
         if (
-            native_result == f"Rejected pending memory write '{pending_id}'."
+            isinstance(native_result, str)
+            and native_result.startswith(
+                f"Rejected pending memory write '{pending_id}'."
+            )
             and wa.get_pending(wa.MEMORY, pending_id) is None
         ):
             print(
                 json.dumps(
-                    {"action": "reject", "id": pending_id, "status": "rejected"},
+                    {
+                        "action": "reject",
+                        "id": pending_id,
+                        "status": "rejected",
+                        "journal": (
+                            "retained-ambiguous"
+                            if "journal was retained" in native_result
+                            or "journal could not be reconciled" in native_result
+                            else "cleared-or-absent"
+                        ),
+                    },
                     separators=(",", ":"),
                 )
             )
@@ -265,7 +364,6 @@ def _run_command(
 
     if expected_digest is None or not PENDING_DIGEST_RE.fullmatch(expected_digest):
         raise MemoryAdminError("approve requires the SHA-256 digest shown by preview")
-    callback = build_runtime_approved_add_mirror(platform="cli")
     # Compare only the fixed success string: other Hermes messages can include content.
     native_result = handle_pending_subcommand(
         wa.MEMORY,

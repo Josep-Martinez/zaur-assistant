@@ -75,6 +75,15 @@ def handle_pending_subcommand(
         return f"{_fmt_state(subsystem)}\n\n" + _fmt_pending_list(subsystem)
     sub, rest = args[0].lower(), args[1:]
     if sub == "pending":
+        if subsystem == wa.MEMORY and on_approved_memory_write is not None:
+            try:
+                _prune_completed_memory_journals(
+                    on_approved_memory_write, wa.list_pending(subsystem)
+                )
+            except Exception:
+                return (
+                    "Pending memory journal cleanup failed; no approvals were changed."
+                )
         return _fmt_pending_list(subsystem)
     if sub in {"approve", "apply"}:
         if (
@@ -96,6 +105,48 @@ def handle_pending_subcommand(
             expected_pending_digest=expected_pending_digest,
         )
     if sub in {"reject", "deny", "drop"}:
+        if subsystem == wa.MEMORY and on_approved_memory_write is not None:
+            rejected_records = (
+                wa.list_pending(subsystem)
+                if rest and rest[0].lower() == "all"
+                else [wa.get_pending(subsystem, rest[0])]
+                if rest
+                else []
+            )
+            rejected_records = [
+                item for item in rejected_records if isinstance(item, dict)
+            ]
+            response = _reject(subsystem, rest)
+            cleanup_notes = []
+            discard_prepared = getattr(
+                on_approved_memory_write, "discard_rejected_prepared", None
+            )
+            for record in rejected_records:
+                if (
+                    wa.get_pending(subsystem, str(record.get("id", ""))) is None
+                    and callable(discard_prepared)
+                    and _is_single_destructive_memory_payload(record.get("payload"))
+                ):
+                    try:
+                        if not discard_prepared(record, memory_store):
+                            cleanup_notes.append(
+                                "An interrupted memory journal was retained because canonical or SQLite state was ambiguous."
+                            )
+                    except Exception:
+                        cleanup_notes.append(
+                            "An interrupted memory journal could not be reconciled and was retained."
+                        )
+            try:
+                _prune_completed_memory_journals(
+                    on_approved_memory_write, wa.list_pending(subsystem)
+                )
+            except Exception:
+                cleanup_notes.append(
+                    "Completed memory journal cleanup remains pending."
+                )
+            if cleanup_notes:
+                return response + "\n" + "\n".join(cleanup_notes)
+            return response
         return _reject(subsystem, rest)
     if sub == "diff" and subsystem == wa.SKILLS:
         return _diff(rest)
@@ -120,6 +171,11 @@ def _approve(
         return _usage(subsystem)
     target = rest[0]
     records = wa.list_pending(subsystem)
+    if subsystem == wa.MEMORY and on_approved_memory_write is not None:
+        try:
+            _prune_completed_memory_journals(on_approved_memory_write, records)
+        except Exception:
+            return "Pending memory journal cleanup failed; no approvals were changed."
     if not records:
         return f"No pending {subsystem} writes."
     if target.lower() == "all":
@@ -141,18 +197,88 @@ def _approve(
 
     applied, failed, overwritten, patched, removed = 0, [], [], [], []
     for rec in targets:
-        # ZAUR's current SQLite mirror supports append-only approved writes. Reject edits
-        # before mutating Hermes' canonical Markdown store; silently mirroring only part of
-        # a mixed batch would make the two stores disagree.
+        transaction_managed = False
+        # Destructive mirror writes require one exact operator preview and the locked
+        # prepare/write/finalize hook. Multi-operation batches stay denied.
         if subsystem == wa.MEMORY and on_approved_memory_write is not None:
-            if not _is_add_only_memory_payload(rec.get("payload")):
+            destructive = _is_single_destructive_memory_payload(rec.get("payload"))
+            if not _is_add_only_memory_payload(rec.get("payload")) and not destructive:
                 failed.append(
-                    f"{rec.get('id', '<unknown>')}: ZAUR memory sync currently accepts approved add operations only; nothing was applied."
+                    f"{rec.get('id', '<unknown>')}: ZAUR memory sync accepts adds or one pinned patch/remove; nothing was applied."
                 )
                 continue
-        ok, msg, result = _apply_one(subsystem, rec, memory_store)
+            if destructive and (
+                not expected_pending_digest
+                or not re.fullmatch(r"[a-f0-9]{64}", expected_pending_digest)
+            ):
+                failed.append(
+                    f"{rec.get('id', '<unknown>')}: patch/remove requires the exact operator preview digest; nothing was applied."
+                )
+                continue
+            locked_transaction = getattr(
+                on_approved_memory_write, "transaction_callback", None
+            )
+            if destructive or callable(locked_transaction):
+                try:
+                    if destructive:
+                        recovery = on_approved_memory_write.prepare(
+                            rec, memory_store, expected_pending_digest
+                        )
+                        if recovery == "recover":
+                            on_approved_memory_write.recover(
+                                rec, memory_store, expected_pending_digest
+                            )
+                            ok, msg, result = (
+                                True,
+                                "",
+                                {"success": True, "recovered": True},
+                            )
+                        elif recovery == "apply":
+                            from tools.memory_tool_store import (
+                                approved_sqlite_memory_sync,
+                            )
+
+                            callback = locked_transaction(rec, expected_pending_digest)
+                            with approved_sqlite_memory_sync(callback):
+                                ok, msg, result = _apply_one(
+                                    subsystem, rec, memory_store
+                                )
+                            if ok and not on_approved_memory_write.is_finalized(
+                                rec["id"]
+                            ):
+                                raise ValueError(
+                                    "SQLite memory journal was not finalized"
+                                )
+                        else:
+                            raise ValueError("invalid approved memory recovery state")
+                    else:
+                        from tools.memory_tool_store import approved_sqlite_memory_sync
+
+                        callback = locked_transaction(rec, expected_pending_digest)
+                        with approved_sqlite_memory_sync(callback):
+                            ok, msg, result = _apply_one(subsystem, rec, memory_store)
+                        if ok and not on_approved_memory_write.is_finalized(rec["id"]):
+                            raise ValueError("SQLite memory journal was not finalized")
+                    transaction_managed = True
+                except Exception:
+                    logger.warning(
+                        "Approved Hermes memory write could not be synchronized to ZAUR SQLite"
+                    )
+                    failed.append(
+                        f"{rec.get('id', '<unknown>')}: memory sync failed; the approval remains pending for retry or review."
+                    )
+                    continue
+            elif not callable(locked_transaction):
+                ok, msg, result = _apply_one(subsystem, rec, memory_store)
+        else:
+            ok, msg, result = _apply_one(subsystem, rec, memory_store)
         if ok:
-            if subsystem == wa.MEMORY and on_approved_memory_write is not None:
+            if (
+                not transaction_managed
+                and subsystem == wa.MEMORY
+                and on_approved_memory_write is not None
+                and _is_add_only_memory_payload(rec.get("payload"))
+            ):
                 try:
                     on_approved_memory_write(rec, result)
                 except Exception:
@@ -166,6 +292,20 @@ def _approve(
                     )
                     continue
             wa.discard_pending(subsystem, rec["id"])
+            if wa.get_pending(subsystem, rec["id"]) is not None:
+                failed.append(
+                    f"{rec['id']}: canonical and SQLite state are committed, but pending approval cleanup did not confirm; retry is safe."
+                )
+                continue
+            if subsystem == wa.MEMORY and on_approved_memory_write is not None:
+                try:
+                    _prune_completed_memory_journals(
+                        on_approved_memory_write, wa.list_pending(subsystem)
+                    )
+                except Exception:
+                    failed.append(
+                        f"{rec['id']}: approval completed; completed journal cleanup will retry on the next admin command."
+                    )
             applied += 1
             overwritten.extend(
                 f"  {rec['id']}: {text}"
@@ -223,6 +363,63 @@ def _is_add_only_memory_payload(payload: Any) -> bool:
             and bool((operation.get("content") or operation.get("new_text")).strip())
             for operation in operations
         )
+    )
+
+
+def _prune_completed_memory_journals(mirror, pending_records) -> None:
+    prune = getattr(mirror, "prune_completed_journals", None)
+    if not callable(prune):
+        return
+    pending_ids = {str(record.get("id", "")) for record in pending_records}
+    prune(pending_ids)
+
+
+def _is_single_destructive_memory_payload(payload: Any) -> bool:
+    if not isinstance(payload, dict) or payload.get("target") not in {"memory", "user"}:
+        return False
+    if any(key in payload for key in ("scope", "user_id", "identity")):
+        return False
+    allowed = {
+        "action",
+        "target",
+        "operations",
+        "old_text",
+        "content",
+        "new_text",
+        "matched_entry",
+    }
+    if set(payload) - allowed:
+        return False
+    if payload.get("action") in {"patch", "remove"}:
+        operation = payload
+    elif payload.get("action") == "batch" and set(payload) == {
+        "action",
+        "target",
+        "operations",
+    }:
+        operations = payload.get("operations")
+        if not isinstance(operations, list) or len(operations) != 1:
+            return False
+        operation = operations[0]
+    else:
+        return False
+    if not isinstance(operation, dict) or operation.get("action") not in {
+        "patch",
+        "remove",
+    }:
+        return False
+    if set(operation) - {"action", "old_text", "content", "new_text", "matched_entry"}:
+        return False
+    if (
+        not isinstance(operation.get("matched_entry"), str)
+        or not operation["matched_entry"]
+        or not isinstance(operation.get("old_text"), str)
+        or not operation["old_text"].strip()
+    ):
+        return False
+    replacement = operation.get("content") or operation.get("new_text")
+    return operation["action"] == "remove" or (
+        isinstance(replacement, str) and bool(replacement.strip())
     )
 
 

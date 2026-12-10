@@ -28,7 +28,8 @@ The tool and memory test profiles cannot be enabled together. Ordinary start has
 `sqlite-approved` is an operator-only synthetic-data profile; model tool writes remain staged
 by Hermes and SQLite changes happen only after a native approval.
 Only while that profile is running, `memory pending|preview ID|approve ID SHA256|reject ID`
-reviews one staged add-only memory write. Approval requires the digest returned by preview.
+reviews one staged add or one pinned patch/remove. Preview shows exact before/after text;
+approval requires the digest returned by preview. Multi-operation destructive batches are rejected.
 It is unavailable in the ordinary locked profile.
 
 start and restart use the experimental, network-disabled Docker runtime. Docker
