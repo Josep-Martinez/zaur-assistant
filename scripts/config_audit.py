@@ -100,6 +100,13 @@ def audit_config(path: Path) -> list[str]:
         is None
     ):
         errors.append("memory writes must require approval")
+    memory_section = re.search(r"(?ms)^memory:\n(?P<body>(?:[ \t]+[^\n]*\n)*)", text)
+    if not memory_section or not re.search(
+        r"(?m)^  provider: zaur_sqlite\s*$", memory_section.group("body")
+    ):
+        errors.append(
+            "ZAUR's bundled read-only SQLite memory provider must be selected"
+        )
     if re.search(r"(?ms)^plugins:\n  enabled: \[\]\s*$", text) is None:
         errors.append("plugins must start disabled")
     if re.search(r"(?ms)^platform_toolsets:\n  cli: \[\]\s*$", text) is None:

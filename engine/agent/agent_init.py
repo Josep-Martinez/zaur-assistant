@@ -1152,9 +1152,9 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
     if safe_worker_enabled() or not host_feature_enabled("builtin_memory"):  # hosted: not the agent's memory
         agent._memory_manager = None
         return
-    # These process-start opt-ins attach only ZAUR's bundled read-only SQLite retriever,
-    # and only while locked policy is active. The approved-write test profile also keeps
-    # Hermes' native proposal store available; writes still require /memory approval.
+    # ZAUR's checked-in locked config attaches the bundled read-only SQLite retriever;
+    # the operator-only approved-write test profile also retains Hermes' proposal store.
+    # SQLite writes still require native approval and are unavailable in the normal profile.
     memory_profile = os.environ.get("ZAUR_TEST_MEMORY_PROFILE", "")
     zaur_sqlite_test_requested = memory_profile in {"sqlite-readonly", "sqlite-approved"}
     zaur_sqlite_readonly_profile = memory_profile == "sqlite-readonly"
@@ -1166,6 +1166,18 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
             zaur_sqlite_test_enabled = bool(is_locked_mode())
         except Exception:
             zaur_sqlite_test_enabled = False
+    zaur_sqlite_runtime_recall_enabled = False
+    configured_memory = _cfg_dict(_agent_cfg, "memory")
+    if (
+        not zaur_sqlite_test_requested
+        and configured_memory.get("provider") == "zaur_sqlite"
+    ):
+        try:
+            from hermes_cli.zaur_policy import is_locked_mode
+
+            zaur_sqlite_runtime_recall_enabled = bool(is_locked_mode(_agent_cfg))
+        except Exception:
+            zaur_sqlite_runtime_recall_enabled = False
     # skip_memory skips the external *provider*; enabled_toolsets=["memory"] still gets the
     # built-in store so the memory tool never sees store=None.
     # Flush/background agents can still pass enabled_toolsets=["memory"] so the built-in file store exists
@@ -1236,6 +1248,29 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
         except Exception as error:
             _ra().logger.warning(
                 "ZAUR SQLite test memory is unavailable (%s)", type(error).__name__
+            )
+            agent._memory_manager = None
+    elif zaur_sqlite_runtime_recall_enabled and not skip_memory:
+        # ZAUR's explicitly configured provider is a bundled, read-only retrieval
+        # surface. Instantiate this exact provider directly: plugins.enabled stays
+        # empty and no user-installed memory-provider code is authorized.
+        try:
+            from agent.agent_init_memory_provider import _memory_provider_init_kwargs
+            from agent.memory_manager import MemoryManager
+            from plugins.memory.zaur_sqlite import ZaurSQLiteMemoryProvider
+
+            manager = MemoryManager()
+            manager.add_provider(ZaurSQLiteMemoryProvider())
+            provider_kwargs = _memory_provider_init_kwargs(agent, platform)
+            provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
+            if manager.initialize_for_agent(
+                say=agent._emit_startup_warning, **provider_kwargs
+            ):
+                agent._memory_manager = manager
+        except Exception as error:
+            _ra().logger.warning(
+                "ZAUR SQLite memory recall is unavailable (%s)",
+                type(error).__name__,
             )
             agent._memory_manager = None
     elif memory_manager is not None and not skip_memory:

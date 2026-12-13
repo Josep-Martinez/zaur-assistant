@@ -178,9 +178,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "a4b99e1e172b8a9fcfbc9429e269196cbda20a06a4cf1378fba3194f8ffc3553",
+      "local_sha256": "d6c798c85c4e0a9c672786973a93c2057224889b1b6b6974b23a21ce628586e7",
       "mode": "100644",
-      "reason": "Add locked server-derived memory test grants and suppress file-backed prompt memory only for the operator-approved SQLite test profile; require the exact compact schema and bind the local gateway test provider to the same owner scope as native approvals."
+      "reason": "In locked ZAUR only, instantiate the exact bundled zaur_sqlite provider selected by checked-in config as a scoped read-only prefetch; keep general memory-provider plugins disabled."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -276,9 +276,9 @@
     {
       "path": "agent/zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "c28c23cf556b7e3a703bfad390cce0b38502cb3a4ef6d99ff1295993dc1c1682",
+      "local_sha256": "3da0257a8ea7fade570295c8a47bcf20dab1d711855be69b12a95d497cb6d065",
       "mode": "100644",
-      "reason": "ZAUR-owned scoped SQLite memory with bounded FTS5 lexical retrieval, accent normalization, narrow Spanish/English preference synonyms, and bounded synonym expansion against the literal FTS index; read-only provider access, operator-approved atomic batches, and journaled single-entry patch/remove behind digest authorization."
+      "reason": "ZAUR-owned SQLite/FTS5 retrieval adds a bounded Spanish/English lexical alias vocabulary and synthetic in-sample/holdout recall regressions; no semantic model or external store."
     },
     {
       "path": "approval/context.py",
@@ -990,9 +990,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "74c4153743791d1162e09cd5674e802b51c4c46cff07b8be330625ebe7b832c0",
+      "local_sha256": "1c1eb4b62bec5c308c4bee70d1a59f2e235230a1885266a717ed4bd64849c836",
       "mode": "100644",
-      "reason": "Include the authenticated platform in the opaque memory scope and log only recall counts in explicit test profiles."
+      "reason": "Keep the provider read-only, bounded and profile-scoped; label retrieved content as untrusted Spanish context."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -1158,16 +1158,16 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "351ef50bc71e6f3474b83316c9c5b4a710281673d7b1bf5bf4816da4e95ea9b5",
+      "local_sha256": "1f4b350755ba2b4dfee560ac303808c3a0e9c73fcb2745faacf7233e18c8926e",
       "mode": "100644",
-      "reason": "Test approved/read-only SQLite provider injection, local gateway owner-scope continuity, and the approval staging store while file-backed memory is excluded from the synthetic profile prompt."
+      "reason": "Verify locked config activates only the bundled read-only SQLite provider with no tool schemas and preserves scope/read-only constraints."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "1f0a6123b086701a1917a6fa4ec85595f7c74d85c6730c62ed4e5f0b5fe6d1d1",
+      "local_sha256": "146ef4acc14659ff40ebbca870e070227ebb0acfc0441f4465acbc24cc207c0c",
       "mode": "100644",
-      "reason": "Tests SQLite memory batch atomicity, quotas, dedupe, scope isolation, FTS updates, Spanish lexical synonym recall, patch/remove authorization, recovery, rollback, and concurrency."
+      "reason": "Add synthetic Spanish natural-recall evaluation and separate paraphrase holdout, unanswered-query and top-ranked exact-result assertions."
     },
     {
       "path": "tests/approval/test_approval.py",
@@ -1837,9 +1837,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "5fe7f651a3753c4e9efa2fa78fbf14fc31cbc4b4f540975c58be9047a8e004bb",
+      "local_sha256": "e60dacc4e68fcee1e15bf23822823973732109faa7bc1d0be0c559aeee43a915",
       "mode": "100644",
-      "reason": "Test the platform-bound scope and deny-by-default approved-write bridge behavior."
+      "reason": "Assert the provider marks retrieved content as untrusted in Spanish."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",

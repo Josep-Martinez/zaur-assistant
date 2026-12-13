@@ -1,4 +1,4 @@
-"""The synthetic SQLite recall provider is injected only by its locked test profile."""
+"""ZAUR's bundled SQLite recall provider remains read-only and profile-scoped."""
 
 from __future__ import annotations
 
@@ -87,7 +87,9 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
         agent_identity="synthetic-profile",
         platform="cli",
     )
-    store = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    store = ZaurMemoryStore.for_state_home(
+        state_home, authorize_write=lambda *_: True
+    )
     store.put(
         scope=scope,
         category="preference",
@@ -113,6 +115,75 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
     )
     provider = agent._memory_manager.providers[0]
     assert provider._store._authorize_write(scope, "preference", "write") is False
+    agent._memory_manager.shutdown_all()
+
+
+def test_locked_config_activates_only_bundled_readonly_sqlite_recall(
+    tmp_path, monkeypatch
+):
+    import agent.agent_init as module
+    import agent.agent_init_memory_provider as provider_init
+    import agent.safe_worker_policy as safe_worker
+    from hermes_cli import zaur_policy
+    from tools import context
+
+    hermes_home = tmp_path / "hermes-runtime"
+    state_home = tmp_path / "zaur-runtime-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+    monkeypatch.delenv("ZAUR_TEST_MEMORY_PROFILE", raising=False)
+    monkeypatch.setattr(safe_worker, "safe_worker_enabled", lambda: False)
+    monkeypatch.setattr(context, "host_feature_enabled", lambda _feature: True)
+    monkeypatch.setattr(zaur_policy, "is_locked_mode", lambda *_args: True)
+    monkeypatch.setattr(
+        provider_init,
+        "_memory_provider_init_kwargs",
+        lambda _agent, _platform: {
+            "session_id": "synthetic-runtime-session",
+            "hermes_home": str(hermes_home),
+            "agent_identity": "synthetic-runtime-profile",
+            "platform": "cli",
+        },
+    )
+    scope = derive_memory_scope(
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-runtime-profile",
+        platform="cli",
+    )
+    store = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    store.put(
+        scope=scope,
+        category="preference",
+        content="La persona ficticia prefiere té de azafrán.",
+        provenance="synthetic-approved-memory",
+    )
+
+    agent = _agent()
+    agent.enabled_toolsets = []
+    agent.disabled_toolsets = ["memory"]
+    module._init_memory(
+        agent,
+        {
+            "zaur": {"security_profile": "locked-v1"},
+            "memory": {"provider": "zaur_sqlite"},
+        },
+        False,
+        "cli",
+    )
+
+    assert agent._memory_manager is not None
+    assert [provider.name for provider in agent._memory_manager.providers] == [
+        "zaur_sqlite"
+    ]
+    assert agent._memory_manager.get_all_tool_schemas() == []
+    recalled = agent._memory_manager.prefetch_all(
+        "¿Qué infusión prefiere la persona ficticia?",
+        session_id="new-synthetic-session",
+    )
+    assert "té de azafrán" in recalled
+    assert agent._memory_manager.providers[0]._store._read_only is True
     agent._memory_manager.shutdown_all()
 
 
@@ -155,9 +226,7 @@ def test_locked_sqlite_approved_profile_keeps_native_pending_store(
         agent_identity="synthetic-approved-profile",
         platform="cli",
     )
-    store = ZaurMemoryStore.for_state_home(
-        state_home, authorize_write=lambda *_: True
-    )
+    store = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
     store.put(
         scope=scope,
         category="preference",

@@ -88,6 +88,9 @@ skills:
 
 memory:
   write_approval: true
+  # Automatic recall is read-only and profile-scoped. The bundled implementation
+  # is instantiated directly by locked-v1; arbitrary memory-provider plugins stay off.
+  provider: zaur_sqlite
 
 # A migrated profile cannot silently turn approvals off; the runtime enforces this too.
 approvals:

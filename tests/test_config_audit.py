@@ -102,6 +102,19 @@ class ConfigAuditTests(unittest.TestCase):
             errors = audit_config(altered)
         self.assertTrue(any("memory writes" in error for error in errors))
 
+    def test_locked_profile_requires_sqlite_provider_under_memory_section(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered = original.replace(
+            "  provider: zaur_sqlite\n",
+            "\n# This unrelated key must not satisfy the memory provider policy.\n"
+            "other:\n  provider: zaur_sqlite\n",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yaml"
+            config.write_text(altered)
+            errors = audit_config(config)
+        self.assertTrue(any("SQLite memory provider" in error for error in errors))
+
     def test_mcp_server_declaration_is_rejected(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         altered_text = original.replace(

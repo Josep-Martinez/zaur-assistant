@@ -95,6 +95,180 @@ def test_spanish_preference_recall_tolerates_surface_rewording(tmp_path):
     assert [record.id for record in matches] == [stored]
 
 
+def test_synthetic_natural_memory_recall_evaluation(tmp_path):
+    """Measure bounded lexical recall across natural Spanish paraphrases."""
+    store = ZaurMemoryStore(
+        tmp_path / "memory-eval.sqlite3", authorize_write=lambda *_: True
+    )
+    scope = "user:synthetic-eval"
+    corpus = {
+        "travel-seat": (
+            "Prefiere sentarse junto a la ventana cuando viaja.",
+            [
+                "¿Qué asiento debería elegir para mi próximo viaje?",
+                "¿Recuerdas dónde me gusta sentarme?",
+                "¿Qué tipo de plaza suelo preferir?",
+                "¿Prefiero ventana o pasillo cuando viajo?",
+            ],
+        ),
+        "diet": (
+            "La usuaria ficticia prefiere dieta vegetariana y evita la carne.",
+            [
+                "¿Qué alimentación prefiere la usuaria ficticia?",
+                "¿Qué restricciones alimentarias tiene la usuaria?",
+                "¿Es vegetariana la dieta que prefiero?",
+                "¿Qué dieta evita carne la usuaria ficticia?",
+            ],
+        ),
+        "meeting": (
+            "Reunión de Alba cada martes a las nueve y media.",
+            [
+                "¿Cuándo es la reunión de Alba?",
+                "¿Qué día tenemos revisión con Alba?",
+                "¿A qué hora es la reunión semanal de Alba?",
+                "¿Qué reunión recurrente hay los martes con Alba?",
+            ],
+        ),
+        "contact": (
+            "Contacto profesional: Nuria Soler de Brisa Labs. Seguimiento del proyecto Nube previsto para enero.",
+            [
+                "¿Quién es el contacto de Brisa Labs para Nube?",
+                "¿A quién debo contactar por el proyecto Nube?",
+                "¿Qué seguimiento tengo para Nuria Soler?",
+                "¿Quién trabaja en Brisa Labs?",
+            ],
+        ),
+        "task": (
+            "Pendiente: enviar el borrador a Diego antes del 18 de marzo.",
+            [
+                "¿Qué tarea tengo para Diego?",
+                "¿Cuándo debo enviar el borrador a Diego?",
+                "¿Qué pendiente vence el 18 de marzo?",
+                "¿Cuál es mi siguiente tarea para Diego?",
+            ],
+        ),
+        "instruction": (
+            "Para informes del proyecto Faro, entregar un resumen breve en formato de viñetas.",
+            [
+                "¿Qué formato debo usar en los informes de Faro?",
+                "¿Cómo debo presentar los resultados de Faro?",
+                "¿Qué estilo tienen los informes del proyecto Faro?",
+                "¿Qué formato acordé para el proyecto Faro?",
+            ],
+        ),
+    }
+    expected_ids = {
+        key: store.put(
+            scope=scope,
+            category="fact",
+            content=content,
+            provenance="synthetic-evaluation",
+        )
+        for key, (content, _queries) in corpus.items()
+    }
+
+    relevant_total = 0
+    relevant_hits = 0
+    for key, (_content, queries) in corpus.items():
+        for query in queries:
+            relevant_total += 1
+            recalled = store.search(scope=scope, query=query, limit=5)
+            relevant_hits += bool(recalled and recalled[0].id == expected_ids[key])
+            assert [record.id for record in recalled] == [expected_ids[key]]
+
+    assert relevant_total == 24
+    assert relevant_hits / relevant_total >= 0.90
+
+    unanswered_queries = [
+        "¿Qué música escuché ayer?",
+        "¿Cuál es la contraseña bancaria?",
+        "¿Qué coche conduzco?",
+        "¿Dónde está mi casa?",
+    ]
+    assert all(
+        store.search(scope=scope, query=query, limit=5) == []
+        for query in unanswered_queries
+    )
+
+
+def test_synthetic_natural_memory_recall_holdout(tmp_path):
+    """Keep paraphrase queries separate from the recall tuning cases above."""
+    store = ZaurMemoryStore(
+        tmp_path / "memory-holdout.sqlite3", authorize_write=lambda *_: True
+    )
+    scope = "user:synthetic-holdout"
+    records = [
+        (
+            "travel-seat",
+            "Prefiere sentarse junto a la ventana cuando viaja.",
+            [
+                "¿En los viajes me conviene pedir una ventanilla?",
+                "¿Qué sitio elijo al viajar, junto a la ventana?",
+            ],
+        ),
+        (
+            "diet",
+            "La usuaria ficticia prefiere dieta vegetariana y evita la carne.",
+            [
+                "¿Qué tipo de dieta vegetariana sigue la usuaria ficticia?",
+                "¿Qué alimentación prefiere la usuaria y por qué evita la carne?",
+            ],
+        ),
+        (
+            "meeting",
+            "Reunión de Alba cada martes a las nueve y media.",
+            [
+                "Revisamos Alba los martes, ¿a qué hora?",
+                "¿Cuál era el día de la revisión con Alba?",
+            ],
+        ),
+        (
+            "contact",
+            "Contacto profesional: Nuria Soler de Brisa Labs. Seguimiento del proyecto Nube previsto para enero.",
+            [
+                "¿Qué persona de Brisa lleva lo de Nube?",
+                "¿A quién escribo para dar seguimiento a Nuria?",
+            ],
+        ),
+        (
+            "task",
+            "Pendiente: enviar el borrador a Diego antes del 18 de marzo.",
+            [
+                "Recuérdame la entrega de Diego del 18 de marzo.",
+                "¿Qué debo hacer con el borrador de Diego?",
+            ],
+        ),
+        (
+            "instruction",
+            "Para informes del proyecto Faro, entregar un resumen breve en formato de viñetas.",
+            [
+                "Resume cómo presentar los informes de Faro.",
+                "¿Qué formato prefiere el proyecto Faro?",
+            ],
+        ),
+    ]
+    expected_ids = {
+        key: store.put(
+            scope=scope,
+            category="fact",
+            content=content,
+            provenance="synthetic-holdout",
+        )
+        for key, content, _queries in records
+    }
+
+    hits = total = 0
+    for key, _content, queries in records:
+        for query in queries:
+            total += 1
+            recalled = store.search(scope=scope, query=query, limit=5)
+            hits += bool(recalled and recalled[0].id == expected_ids[key])
+            assert [record.id for record in recalled] == [expected_ids[key]]
+
+    assert total == 12
+    assert hits / total >= 0.90
+
+
 def test_write_and_delete_require_positive_server_authorization(tmp_path):
     approved = True
 
