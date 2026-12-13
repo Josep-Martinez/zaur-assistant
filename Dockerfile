@@ -24,6 +24,7 @@ RUN groupadd --gid 10001 zaur \
     && install -d -o 10001 -g 10001 \
         /home/zaur/.local/bin \
         /opt/zaur/config \
+        /opt/zaur/hermes-runtime \
         /opt/zaur/scripts \
         /opt/zaur/scripts/macos \
         /opt/hermes-agent \
@@ -64,6 +65,7 @@ COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/conta
 COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py
 COPY --chown=10001:10001 scripts/config_audit.py /opt/zaur/scripts/config_audit.py
 COPY --chown=10001:10001 scripts/check_hermes_runtime_artifacts.py /opt/zaur/scripts/check_hermes_runtime_artifacts.py
+COPY --chown=10001:10001 scripts/prune_hermes_runtime.py /opt/zaur/scripts/prune_hermes_runtime.py
 COPY --chown=10001:10001 scripts/stage_hermes_payload.py /opt/zaur/scripts/stage_hermes_payload.py
 COPY --chown=10001:10001 scripts/install-hermes.sh /opt/zaur/scripts/install-hermes.sh
 COPY --chown=10001:10001 versions.env /opt/zaur/versions.env
@@ -74,7 +76,8 @@ WORKDIR /opt/zaur
 RUN ./scripts/install-hermes.sh \
         --install-dir /opt/hermes-agent \
         --hermes-home /var/lib/zaur/hermes \
-    && python3 ./scripts/check_hermes_runtime_artifacts.py
+    && python3 ./scripts/prune_hermes_runtime.py --profile zaur-locked \
+    && python3 ./scripts/check_hermes_runtime_artifacts.py --runtime-profile zaur-locked
 
 # Final image: copy only the filtered install and its launcher. The upstream
 # source stays in the builder stage and remains intact in the repository.
@@ -82,11 +85,11 @@ FROM runtime-base AS runtime
 
 COPY --from=hermes-builder --chown=10001:10001 /opt/hermes-agent/ /opt/hermes-agent/
 COPY --from=hermes-builder --chown=10001:10001 /home/zaur/.local/bin/hermes /home/zaur/.local/bin/hermes
-# Hermes launchers and PM records resolve their pinned tools and venv through
-# HERMES_HOME. Keep both trees at the same absolute paths. Compose's new named
-# data volume is initialized from these synthetic build artifacts on first use.
-COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/tools/ /var/lib/zaur/hermes/tools/
-COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/installs/ /var/lib/zaur/hermes/installs/
+# Runtime executables and dependency environments live in the immutable image
+# tree. The entrypoint links HERMES_HOME/tools and installs to these directories
+# on a new data volume, and refuses automatic migration of populated legacy trees.
+COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/tools/ /opt/zaur/hermes-runtime/tools/
+COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/installs/ /opt/zaur/hermes-runtime/installs/
 COPY --chown=10001:10001 config/hermes.yaml /opt/zaur/config/hermes.yaml
 COPY --chown=10001:10001 scripts/container-entrypoint.sh /opt/zaur/scripts/container-entrypoint.sh
 COPY --chown=10001:10001 scripts/container-health.py /opt/zaur/scripts/container-health.py

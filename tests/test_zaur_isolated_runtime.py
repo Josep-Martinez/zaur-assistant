@@ -60,6 +60,8 @@ def compose_config() -> dict[str, object]:
                 "environment": {
                     "HOME": "/home/zaur",
                     "HERMES_HOME": runtime.HERMES_HOME,
+                    "HERMES_RUNTIME_PROFILE": "zaur-locked",
+                    "HERMES_RUNTIME_ROOT": "/opt/zaur/hermes-runtime",
                     "XDG_STATE_HOME": "/var/lib/zaur/hermes/state",
                     "ZAUR_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
                     "ZAUR_DEFAULT_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
@@ -102,6 +104,8 @@ def inspect_container() -> dict[str, object]:
                 "PYTHONUNBUFFERED=1",
                 "HOME=/home/zaur",
                 "HERMES_HOME=/var/lib/zaur/hermes",
+                "HERMES_RUNTIME_PROFILE=zaur-locked",
+                "HERMES_RUNTIME_ROOT=/opt/zaur/hermes-runtime",
                 "XDG_STATE_HOME=/var/lib/zaur/hermes/state",
                 "ZAUR_CONFIG_FILE=/opt/zaur/config/hermes.yaml",
                 "ZAUR_DEFAULT_CONFIG_FILE=/opt/zaur/config/hermes.yaml",
@@ -1482,6 +1486,48 @@ class RuntimeManagerTests(unittest.TestCase):
         rendered = output.call_args.args[0]
         self.assertIn("\\u001b", rendered)
         self.assertNotIn("\x1b", rendered)
+
+    def test_memory_preview_accepts_exact_patch_and_remove_shapes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_memory_profile=runtime.TEST_MEMORY_APPROVED_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fixed/python")  # type: ignore[method-assign]
+
+            for operation, after in (
+                ("patch", "preferencia actualizada"),
+                ("remove", None),
+            ):
+                response = {
+                    "action": "preview",
+                    "id": "a1b2c3d4",
+                    "digest": "b" * 64,
+                    "summary": "synthetic destructive preview",
+                    "operation": operation,
+                    "target": "user",
+                    "before": "preferencia previa",
+                    "after": after,
+                }
+                manager._run = mock.Mock(
+                    return_value=mock.Mock(
+                        returncode=0, stdout=json.dumps(response), stderr=""
+                    )
+                )  # type: ignore[method-assign]
+                with self.subTest(operation=operation), mock.patch("builtins.print"):
+                    self.assertEqual(manager.memory_review("preview", "a1b2c3d4"), 0)
 
 
 if __name__ == "__main__":

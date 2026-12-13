@@ -56,6 +56,8 @@ def validate_runtime_artifacts(
     home: Path,
     install_root: Path,
     user_launcher: Path,
+    *,
+    runtime_profile: str = "hermes",
 ) -> int:
     """Check launchers, every active tool-store entry, and the selected app venv."""
     home = home.resolve()
@@ -65,6 +67,24 @@ def validate_runtime_artifacts(
     packages = store_facts.get("packages")
     if not isinstance(packages, dict):
         raise RuntimeArtifactError("Hermes tool-store facts have no package inventory")
+    if runtime_profile not in {"hermes", "zaur-locked"}:
+        raise RuntimeArtifactError("runtime profile is unsupported")
+    if runtime_profile == "zaur-locked":
+        forbidden = {"node", "npm", "pnpm"}.intersection(packages)
+        if forbidden:
+            raise RuntimeArtifactError(
+                f"ZAUR locked runtime contains forbidden toolchain facts: {', '.join(sorted(forbidden))}"
+            )
+        leftovers = sorted(
+            child.name
+            for child in store.iterdir()
+            if child.name.lower() in {"node", "npm", "pnpm"}
+            or child.name.lower().startswith(("node-", "npm-", "pnpm-"))
+        )
+        if leftovers:
+            raise RuntimeArtifactError(
+                f"ZAUR locked runtime contains untracked toolchain artifacts: {', '.join(leftovers)}"
+            )
 
     python_fact = packages.get("python")
     if not isinstance(python_fact, dict):
@@ -180,10 +200,16 @@ def main() -> int:
     parser.add_argument(
         "--user-launcher", type=Path, default=Path("/home/zaur/.local/bin/hermes")
     )
+    parser.add_argument(
+        "--runtime-profile", choices=("hermes", "zaur-locked"), default="hermes"
+    )
     args = parser.parse_args()
     try:
         count = validate_runtime_artifacts(
-            args.home, args.install_root, args.user_launcher
+            args.home,
+            args.install_root,
+            args.user_launcher,
+            runtime_profile=args.runtime_profile,
         )
     except RuntimeArtifactError as exc:
         print(f"Hermes runtime artifact check failed: {exc}", file=sys.stderr)

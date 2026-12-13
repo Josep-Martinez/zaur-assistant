@@ -18,6 +18,8 @@ services:
     environment:
       HOME: /home/zaur
       HERMES_HOME: /var/lib/zaur/hermes
+      HERMES_RUNTIME_PROFILE: zaur-locked
+      HERMES_RUNTIME_ROOT: /opt/zaur/hermes-runtime
       XDG_STATE_HOME: /var/lib/zaur/hermes/state
       ZAUR_CONFIG_FILE: /opt/zaur/config/hermes.yaml
       ZAUR_DEFAULT_CONFIG_FILE: /opt/zaur/config/hermes.yaml

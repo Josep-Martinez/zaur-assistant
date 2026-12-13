@@ -184,6 +184,8 @@ def _expected_compose_environment(
     return {
         "HOME": "/home/zaur",
         "HERMES_HOME": HERMES_HOME,
+        "HERMES_RUNTIME_PROFILE": "zaur-locked",
+        "HERMES_RUNTIME_ROOT": "/opt/zaur/hermes-runtime",
         "XDG_STATE_HOME": HERMES_HOME + "/state",
         "ZAUR_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
         "ZAUR_DEFAULT_CONFIG_FILE": "/opt/zaur/config/hermes.yaml",
@@ -617,6 +619,8 @@ def validate_container_inspect(
         {
             "ZAUR_MODEL_CONTEXT",
             "ZAUR_MODEL_MAX_OUTPUT_TOKENS",
+            "HERMES_RUNTIME_PROFILE",
+            "HERMES_RUNTIME_ROOT",
             "XDG_STATE_HOME",
             TEST_TOOL_PROFILE_ENV,
             TEST_MEMORY_PROFILE_ENV,
@@ -636,6 +640,8 @@ def validate_container_inspect(
         "ZAUR_MODEL_MAX_OUTPUT_TOKENS": "runtime output token limit differs from policy",
         "ZAUR_INFERENCE_PROFILE": "runtime inference profile differs from policy",
         "ZAUR_LLM_BASE_URL": "runtime inference endpoint differs from policy",
+        "HERMES_RUNTIME_PROFILE": "runtime profile differs from policy",
+        "HERMES_RUNTIME_ROOT": "runtime root differs from policy",
         "OLLAMA_NO_CLOUD": "runtime cloud inference gate differs from policy",
         "XDG_STATE_HOME": "runtime state directory differs from policy",
     }
@@ -2291,31 +2297,65 @@ class RuntimeSupervisor:
             )
             return 0
         if action == "preview":
-            contents = response.get("contents")
-            if (
-                set(response)
-                != {
-                    "action",
-                    "id",
-                    "digest",
-                    "summary",
-                    "operation",
-                    "target",
-                    "contents",
-                }
-                or response.get("action") != "preview"
-                or response.get("id") != pending_id
-                or not isinstance(response.get("digest"), str)
-                or not re.fullmatch(r"[a-f0-9]{64}", response["digest"])
-                or not isinstance(response.get("summary"), str)
-                or len(response["summary"]) > 512
-                or response.get("operation") not in {"add", "batch"}
-                or response.get("target") not in {"memory", "user"}
-                or not isinstance(contents, list)
-                or not 1 <= len(contents) <= 64
-                or not all(isinstance(item, str) and item.strip() for item in contents)
-                or sum(len(item.encode("utf-8")) for item in contents) > 5_000
-            ):
+            operation = response.get("operation")
+            base_is_valid = (
+                response.get("action") == "preview"
+                and response.get("id") == pending_id
+                and isinstance(response.get("digest"), str)
+                and re.fullmatch(r"[a-f0-9]{64}", response["digest"])
+                and isinstance(response.get("summary"), str)
+                and len(response["summary"]) <= 512
+                and response.get("target") in {"memory", "user"}
+            )
+            if operation in {"add", "batch"}:
+                contents = response.get("contents")
+                valid_operation = (
+                    set(response)
+                    == {
+                        "action",
+                        "id",
+                        "digest",
+                        "summary",
+                        "operation",
+                        "target",
+                        "contents",
+                    }
+                    and isinstance(contents, list)
+                    and 1 <= len(contents) <= 64
+                    and all(isinstance(item, str) and item.strip() for item in contents)
+                    and sum(len(item.encode("utf-8")) for item in contents) <= 5_000
+                )
+            elif operation in {"patch", "remove"}:
+                before, after = response.get("before"), response.get("after")
+                valid_operation = (
+                    set(response)
+                    == {
+                        "action",
+                        "id",
+                        "digest",
+                        "summary",
+                        "operation",
+                        "target",
+                        "before",
+                        "after",
+                    }
+                    and isinstance(before, str)
+                    and bool(before.strip())
+                    and (
+                        (operation == "remove" and after is None)
+                        or (
+                            operation == "patch"
+                            and isinstance(after, str)
+                            and bool(after.strip())
+                        )
+                    )
+                    and len(before.encode("utf-8"))
+                    + (len(after.encode("utf-8")) if isinstance(after, str) else 0)
+                    <= 5_000
+                )
+            else:
+                valid_operation = False
+            if not base_is_valid or not valid_operation:
                 raise RuntimeControlError(
                     "ZAUR memory review returned an invalid preview"
                 )

@@ -18,6 +18,14 @@ CHECKER_MODULE = module_from_spec(CHECKER_SPEC)
 CHECKER_SPEC.loader.exec_module(CHECKER_MODULE)
 RuntimeArtifactError = CHECKER_MODULE.RuntimeArtifactError
 validate_runtime_artifacts = CHECKER_MODULE.validate_runtime_artifacts
+PRUNE_SPEC = spec_from_file_location(
+    "prune_hermes_runtime", ROOT / "scripts/prune_hermes_runtime.py"
+)
+if PRUNE_SPEC is None or PRUNE_SPEC.loader is None:
+    raise RuntimeError("could not load the Hermes runtime pruning tool")
+PRUNE_MODULE = module_from_spec(PRUNE_SPEC)
+PRUNE_SPEC.loader.exec_module(PRUNE_MODULE)
+prune_locked_runtime = PRUNE_MODULE.prune_locked_runtime
 PREFLIGHT_SPEC = spec_from_file_location(
     "check_compose_smoke_preflight", ROOT / "scripts/check_compose_smoke_preflight.py"
 )
@@ -113,11 +121,11 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         runtime = dockerfile.split("FROM runtime-base AS runtime", maxsplit=1)[1]
         self.assertIn(
-            "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/tools/ /var/lib/zaur/hermes/tools/",
+            "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/tools/ /opt/zaur/hermes-runtime/tools/",
             runtime,
         )
         self.assertIn(
-            "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/installs/ /var/lib/zaur/hermes/installs/",
+            "COPY --from=hermes-builder --chown=10001:10001 /var/lib/zaur/hermes/installs/ /opt/zaur/hermes-runtime/installs/",
             runtime,
         )
         self.assertIn("scripts/check_hermes_runtime_artifacts.py", runtime)
@@ -142,6 +150,27 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             runtime,
         )
 
+    def test_locked_runtime_artifacts_are_immutable_and_separate_from_state(
+        self,
+    ) -> None:
+        """The locked runtime must not put executable trees in the writable state volume."""
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        runtime = dockerfile.split("FROM runtime-base AS runtime", maxsplit=1)[1]
+        hermes_service = compose.split("  hermes:\n", maxsplit=1)[1].split(
+            "  backup:\n", maxsplit=1
+        )[0]
+
+        self.assertIn("HERMES_RUNTIME_PROFILE: zaur-locked", hermes_service)
+        self.assertIn("HERMES_RUNTIME_ROOT: /opt/zaur/hermes-runtime", hermes_service)
+        self.assertIn("HERMES_HOME: /var/lib/zaur/hermes", hermes_service)
+        self.assertIn("- zaur_data:/var/lib/zaur/hermes", hermes_service)
+        self.assertIn("read_only: true", hermes_service)
+        self.assertIn("/opt/zaur/hermes-runtime", runtime)
+        self.assertNotIn(" /var/lib/zaur/hermes/tools/\n", runtime)
+        self.assertNotIn(" /var/lib/zaur/hermes/installs/\n", runtime)
+        self.assertNotIn("/opt/zaur/hermes-runtime:", hermes_service)
+
     def test_container_entrypoint_tightens_private_runtime_state_permissions(
         self,
     ) -> None:
@@ -155,6 +184,11 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         )
         self.assertIn("chmod 0600", entrypoint)
         self.assertIn('"$XDG_STATE_HOME" != "$HERMES_HOME/state"', entrypoint)
+        self.assertIn("runtime-state/installs/$runtime_install_key", entrypoint)
+        self.assertIn(
+            'install -d -m 0700 "$runtime_state/locks" "$runtime_state/leases"',
+            entrypoint,
+        )
 
     def test_locked_runtime_does_not_build_or_ship_the_hermes_webapp(self) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
@@ -281,7 +315,7 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             check_preflight(config, project, [], [], [])
 
     def _make_runtime_artifacts(
-        self, root: Path
+        self, root: Path, *, include_node: bool = True
     ) -> tuple[Path, Path, Path, Path, Path]:
         home = root / "var/lib/zaur/hermes"
         install_root = root / "opt/hermes-agent"
@@ -294,16 +328,18 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             path.chmod(0o755)
-        node_entry.mkdir(parents=True)
+        packages = {"python": {"entry": "python-3.14"}}
+        if include_node:
+            node_entry.mkdir(parents=True)
+            packages["node"] = {"entry": "node-22"}
         tools.mkdir(parents=True, exist_ok=True)
         (tools / "facts.json").write_text(
             json.dumps(
                 {
                     "schema": 1,
-                    "packages": {
-                        "python": {"entry": "python-3.14"},
-                        "node": {"entry": "node-22"},
-                    },
+                    # The PM facts contain only artifacts actually installed. A runtime
+                    # profile omission is represented by absence, never an empty/fake entry.
+                    "packages": packages,
                 }
             ),
             encoding="utf-8",
@@ -374,6 +410,122 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             node_entry.rmdir()
             with self.assertRaisesRegex(RuntimeArtifactError, "node.*missing"):
                 validate_runtime_artifacts(home, install_root, user_launcher)
+
+    def test_zaur_locked_checker_rejects_node_npm_and_pnpm_facts(self) -> None:
+        """Hermes' default profile remains intact; ZAUR locked rejects JS toolchains."""
+        with tempfile.TemporaryDirectory() as directory:
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory))
+            )
+            facts_path = home / "tools/facts.json"
+            facts = json.loads(facts_path.read_text(encoding="utf-8"))
+            for name in ("npm", "pnpm"):
+                entry_name = f"{name}-12"
+                (home / "tools" / entry_name).mkdir()
+                facts["packages"][name] = {"entry": entry_name}
+            facts_path.write_text(json.dumps(facts), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeArtifactError, "node|npm|pnpm"):
+                validate_runtime_artifacts(
+                    home,
+                    install_root,
+                    user_launcher,
+                    runtime_profile="zaur-locked",
+                )
+
+    def test_zaur_locked_checker_accepts_honest_facts_without_node_npm_or_pnpm(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory), include_node=False)
+            )
+            packages = json.loads(
+                (home / "tools/facts.json").read_text(encoding="utf-8")
+            )["packages"]
+            self.assertEqual(set(packages), {"python"})
+            self.assertEqual(
+                validate_runtime_artifacts(
+                    home,
+                    install_root,
+                    user_launcher,
+                    runtime_profile="zaur-locked",
+                ),
+                1,
+            )
+
+    def test_zaur_locked_checker_rejects_untracked_toolchain_bytes(self) -> None:
+        """Omitting PM facts must not hide a leftover executable tree in the image."""
+        with tempfile.TemporaryDirectory() as directory:
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory), include_node=False)
+            )
+            for name in ("node-22", "npm-12", "pnpm-12"):
+                entry = home / "tools" / name
+                entry.mkdir()
+                (entry / "tool-fixture").write_text("synthetic\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeArtifactError, "node|npm|pnpm"):
+                validate_runtime_artifacts(
+                    home,
+                    install_root,
+                    user_launcher,
+                    runtime_profile="zaur-locked",
+                )
+
+    def test_locked_pruner_removes_build_toolchains_and_preserves_python(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory))
+            )
+            tools = home / "tools"
+            facts_path = tools / "facts.json"
+            facts = json.loads(facts_path.read_text(encoding="utf-8"))
+            for name in ("npm", "pnpm"):
+                entry_name = f"{name}-12"
+                (tools / entry_name).mkdir()
+                facts["packages"][name] = {"entry": entry_name}
+            facts_path.write_text(json.dumps(facts), encoding="utf-8")
+
+            removed = prune_locked_runtime(home)
+
+            self.assertCountEqual(removed, ("node-22", "npm-12", "pnpm-12"))
+            cleaned_facts = json.loads(facts_path.read_text(encoding="utf-8"))
+            self.assertEqual(set(cleaned_facts["packages"]), {"python"})
+            self.assertTrue((tools / "python-3.14/bin/python3").is_file())
+            install_key = next((home / "installs").iterdir()).name
+            install_state = home / "installs" / install_key
+            self.assertEqual(
+                (install_state / "locks").readlink(),
+                Path(
+                    f"/var/lib/zaur/hermes/runtime-state/installs/{install_key}/locks"
+                ),
+            )
+            self.assertEqual(
+                (install_state / "leases").readlink(),
+                Path(
+                    f"/var/lib/zaur/hermes/runtime-state/installs/{install_key}/leases"
+                ),
+            )
+            self.assertEqual(
+                validate_runtime_artifacts(
+                    home,
+                    install_root,
+                    user_launcher,
+                    runtime_profile="zaur-locked",
+                ),
+                1,
+            )
+
+    def test_locked_pruner_refuses_toolchain_entries_that_escape_store(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, _install_root, _user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory))
+            )
+            facts_path = home / "tools/facts.json"
+            facts = json.loads(facts_path.read_text(encoding="utf-8"))
+            facts["packages"]["node"]["entry"] = "../outside"
+            facts_path.write_text(json.dumps(facts), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsafe"):
+                prune_locked_runtime(home)
 
     def test_runtime_artifact_checker_rejects_an_incomplete_selected_pm_runtime(
         self,
