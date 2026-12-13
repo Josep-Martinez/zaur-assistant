@@ -76,6 +76,25 @@ def test_scoped_memories_deduplicate_update_search_and_delete(tmp_path):
     ]
 
 
+def test_spanish_preference_recall_tolerates_surface_rewording(tmp_path):
+    store = ZaurMemoryStore(
+        tmp_path / "memory.sqlite3", authorize_write=lambda *_: True
+    )
+    stored = store.put(
+        scope="user:synthetic",
+        category="preference",
+        content="Preferencia de informe: viñetas breves y español de España",
+        provenance="synthetic",
+    )
+
+    matches = store.search(
+        scope="user:synthetic",
+        query="¿Qué estilo debo usar para mis informes?",
+    )
+
+    assert [record.id for record in matches] == [stored]
+
+
 def test_write_and_delete_require_positive_server_authorization(tmp_path):
     approved = True
 

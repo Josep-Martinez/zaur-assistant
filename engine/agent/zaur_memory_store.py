@@ -15,6 +15,7 @@ import re
 import sqlite3
 import time
 import uuid
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -92,6 +93,33 @@ _STOPWORDS = frozenset(
         "cuál",
     }
 )
+_NORMALIZED_STOPWORDS = frozenset(
+    "".join(
+        character
+        for character in unicodedata.normalize("NFKD", word.casefold())
+        if not unicodedata.combining(character)
+    )
+    for word in _STOPWORDS
+)
+_TERM_SYNONYMS = {
+    "estilo": "preferencia",
+    "estilos": "preferencia",
+    "formato": "preferencia",
+    "formatos": "preferencia",
+    "preference": "preferencia",
+    "prefer": "preferencia",
+    "prefers": "preferencia",
+    "prefiere": "preferencia",
+    "prefiero": "preferencia",
+    "prefieren": "preferencia",
+    "preferir": "preferencia",
+    "preferencias": "preferencia",
+    "informes": "informe",
+    "report": "informe",
+    "reports": "informe",
+    "reporte": "informe",
+    "reportes": "informe",
+}
 _MAX_CONTENT_CHARS = 8_000
 _MAX_METADATA_CHARS = 4_096
 _MAX_RESULTS = 20
@@ -100,6 +128,21 @@ _MAX_SCOPE_BYTES = 5 * 1024 * 1024
 _MAX_APPROVAL_JOURNAL_ROWS = 2_048
 _APPROVAL_ID_RE = re.compile(r"^[a-f0-9]{8}$")
 _DIGEST_RE = re.compile(r"^[a-f0-9]{64}$")
+
+
+def _normalized_memory_terms(text: str) -> list[str]:
+    """Normalize accents and a small Spanish/English preference vocabulary for lexical recall."""
+    terms: list[str] = []
+    for raw in _TOKEN_RE.findall(text):
+        term = "".join(
+            character
+            for character in unicodedata.normalize("NFKD", raw.casefold())
+            if not unicodedata.combining(character)
+        )
+        term = _TERM_SYNONYMS.get(term, term)
+        if term not in _NORMALIZED_STOPWORDS and term not in terms:
+            terms.append(term)
+    return terms
 
 
 class MemoryAuthorizationError(PermissionError):
@@ -1022,11 +1065,7 @@ class ZaurMemoryStore:
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
             raise ValueError("limit must be a positive integer")
         safe_limit = min(limit, _MAX_RESULTS)
-        terms = [
-            term
-            for term in _TOKEN_RE.findall(query)
-            if term.casefold() not in _STOPWORDS
-        ][:32]
+        terms = _normalized_memory_terms(query)[:32]
         if not terms:
             return []
         # Loose lexical matching tolerates natural questions that add words absent
@@ -1046,9 +1085,7 @@ class ZaurMemoryStore:
         records: list[MemoryRecord] = []
         for row in rows:
             record = self._record(row)
-            content_terms = {
-                term.casefold() for term in _TOKEN_RE.findall(record.content)
-            }
+            content_terms = set(_normalized_memory_terms(record.content))
             if len(query_terms & content_terms) >= minimum_overlap:
                 records.append(record)
             if len(records) >= safe_limit:
