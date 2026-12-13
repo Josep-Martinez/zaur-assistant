@@ -2292,13 +2292,13 @@
   ],
   "verified_on": "2026-12-13",
   "verification_method": "Clean archive verification passed with 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable. Content matching does not prove upstream authorship; signature unavailable.",
-  "current_checkout_followup": "2026-12-13: clean archive candidate from HEAD 2d1aa755 plus two reviewed working-tree files passed; see latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-runtime-min-memory-flow/hermes-source-inventory-final.jsonl.",
+  "current_checkout_followup": "2026-12-13: clean archive candidate from engine tree now committed at 9ac9bab9 passed; see latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-runtime-min-memory-flow/hermes-source-inventory-final.jsonl.",
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-13",
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "2d1aa755",
+    "head": "9ac9bab9",
     "working_tree_snapshot_sha256": "f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd",
-    "snapshot_method": "clean git archive of HEAD:engine with only the two reviewed current changes overlaid; sorted path/mode/size/content SHA-256 JSONL inventory",
+    "snapshot_method": "clean git archive of current engine tree at 9ac9bab9; sorted path/mode/size/content SHA-256 JSONL inventory",
     "tracked_engine_files": 28226,
     "authorized_local_additions": 23,
     "checkout_eol_normalized_files": 44,
@@ -2313,7 +2313,7 @@
     "result": "PASS",
     "signature_verified": false,
     "artifact_inventory": ".zaur/dev-evidence/20261213T-runtime-min-memory-flow/hermes-source-inventory-final.jsonl",
-    "note": "Clean archive verification passed with 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable."
+    "note": "Clean archive verification passed before commit of the same engine tree now at 9ac9bab9: 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable."
   },
   "post_verification_delta": "Before each commit touching engine/, update exact local_deltas path/hash/mode declarations and verify a clean archive of the staged source tree.",
   "exclusion_notes": {

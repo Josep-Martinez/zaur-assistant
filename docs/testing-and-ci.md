@@ -2,9 +2,31 @@
 
 **Revisión:** 13 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. No se conectaron cuentas ni se descargaron modelos.
 
-## Verificación de memoria y disponibilidad local — 13 de diciembre
+## Snapshot final de runtime y memoria aprobada — commit `78ac8161`
 
-Identidad exacta de esta continuación: rama `Fase_1C-Inferencia_local_real`, base `848a67ab` más cambios locales en revisión; Python de proyecto `3.14.9`, host macOS arm64. La ejecución actual se registra en `.zaur/dev-evidence/20261213T-memory-approved-context-block/`. La sección siguiente es el snapshot anterior a esta continuación.
+Rama `Fase_1C-Inferencia_local_real`. Evidencia asociada: [runtime mínimo y memoria viva](../.zaur/dev-evidence/20261213T-runtime-min-memory-flow/RESULTS.md). El rebuild actual `sha256:8ad1fb01ff28d80e3fceb1e7799c9aad823e1fe7b6806db9a15c7549c8c85de3` es Linux ARM64 para desarrollo en macOS, no un runtime nativo de producción. El ciclo de memoria se validó en la imagen anterior del mismo código (`cf1ca7ff…195ef8c8`); la calculadora se revalidó en este rebuild.
+
+| Comprobación | Resultado | Evidencia y límite |
+| --- | --- | --- |
+| Suite raíz ZAUR | **318 pasadas, 176 subpruebas**, exit 0 | `uv run --locked --project engine python -m pytest -q tests`; 10,70 s. |
+| Runtime, Docker layout y supervisor | **318 pasadas, 176 subpruebas** en suite raíz; **55 pasadas, 23 subpruebas** en supervisor focal | Incluye rechazo de artefactos Node/npm/PNPM, pruning seguro, preview patch/remove y regresión para resultado nativo de rechazo con estado de diario. |
+| Ruff, formato, shell y secretos | Exit 0 | Scripts y pruebas modificados; `bash -n scripts/container-entrypoint.sh`, `git diff --check`, `python3 scripts/check_secrets.py`. |
+| Runtime Hermes final | Build sin caché exit 0; `hermes --version`, health y chat live exit 0 | UID 10001, rootfs RO, red none, `libc6/libc-bin 2.39-0ubuntu8.13`; Qwen `qwen3.5:4b`, provider `custom`, fallback `null`, contexto reportado 4096. Datos sintéticos. |
+| Dependencias runtime | 4 entradas activas: Python, uv, ffmpeg, ripgrep | El builder instala Node 26.12.1, npm 12.2.2 y PNPM 12.15.0, pero el target final elimina sus directorios y sus registros de instalación. Rebuild actual 1.968.500.098 bytes, 15,6% menor que los 2.333.619.025 bytes de la build previa. `libc6/libc-bin` fijados a 2.39-0ubuntu8.13; el SBOM runtime no contiene Node/npm/PNPM/minimatch. |
+| Memoria viva | Add → reinicio → patch → remove en el rebuild previo del mismo código (`cf1ca7ff…195ef8c8`); aprobaciones digest-bound | Qwen propuso cada operación; el controlador mostró el preview, aprobó el digest exacto y reportó resultado real. Tras remove: 0 filas activas SQLite, 0 filas FTS5, 0 pendientes. La consulta en lenguaje natural tras reinicio se canceló por argumentos de tool inválidos repetidos; recall del modelo sigue pendiente. |
+| Contexto | Presupuesto 4096 conservado; no se demostró overflow de Ollama en el ciclo actual | El relay registra estimaciones sanitizadas y contadores de Ollama. En 65 registros acumulados en el volumen sintético (dos builds), 19 contienen conteo real de prompt 2.273–2.535; contexto configurado/enviado 4096, reserva 768, margen 256. El chat normal reportó metadata 4096. `context_effective=-1`; personalidad/instrucciones permanentes no se separan y la estimación por caracteres no es un tokenizador Qwen. |
+| Regresión Hermes focal | **97 pasaron, 4 omitidas**, exit 0 | `engine/tests/tools/test_local_env_blocklist.py` y `engine/tests/gateway/test_platform_env_overrides.py`; incluye nuevas regresiones para variables de WhatsApp desactivado y sus secretos. |
+| Suite canónica Hermes de CI | **Interrumpida**, no aprobada | `scripts/run_tests.sh` alcanzó ~4,5% (2.867 pruebas aprobadas visibles) y mostró seis fallos del blocklist; se detuvo el árbol de procesos de esa ejecución. La prueba focal tras el fix pasó 97/4. |
+| SBOM y vulnerabilidades de runtime | SPDX/SARIF generados para el rebuild ARM64 actual | 1.413 paquetes; 1.145 `NOASSERTION`; 44 paquetes vulnerables y 126 advisories únicos (7 findings high). SPDX SHA-256 `487e73cfad4846dd0cb520068aeceb81ac6d58801338f37d22165e46053a9c9d`; SARIF SHA-256 `b5b3bbe97fd37660114461daa95dceaea54e78cb19482fbe7d719d7a6c2625ba`. Ya no aparece el finding de glibc. Persisten referencias a `pip/_vendor` (msgpack 1.1.2, urllib3 2.7.0, setuptools 70.3.0) y `hermes-agent@0.0.0`; quedan bajo revisión. |
+| Licencias y CI hosted | Pendientes | No se declara resuelto el sentinel `hermes-agent@0.0.0`, licencias `NOASSERTION`, assets/marcas ni CI hosted. La cuarentena de minimatch no se eludió. |
+
+La verificación final de calculadora sobre el rebuild actual ejecutó `zaur_test_add` una vez y respondió `42`; streaming: 2 deltas, primera salida 5,6754 s, completada en 5,8413 s, 4.607 tokens de entrada/41 de salida. Evidencia: `calculator-final-live.txt`; evento del dispatcher verificado dentro del volumen sintético antes de limpiarlo. Cierre en `environment-close.txt`: siete volúmenes con etiquetas sintéticas y siete contenedores ZAUR detenidos eliminados; se preservó el volumen `zaur-macos-isolated` de origen incierto y datos de otros proyectos. Ollama y Docker Desktop quedaron cerrados, con dos comprobaciones de procesos/listeners limpias.
+
+Las secciones siguientes documentan ejecuciones anteriores; sus contadores y estados no sustituyen este snapshot ni deben presentarse como resultados de `78ac8161`.
+
+## Snapshot previo de contexto y disponibilidad local — 13 de diciembre
+
+Este bloque es histórico y describe el diagnóstico inicial anterior a la instrumentación y a la imagen mínima final; sus estados de bloqueo quedaron supersedidos por el snapshot superior. Identidad exacta de aquella revisión: rama `Fase_1C-Inferencia_local_real`, base `848a67ab` más cambios locales en revisión; Python de proyecto `3.14.9`, host macOS arm64. La ejecución actual se registra en `.zaur/dev-evidence/20261213T-memory-approved-context-block/`. La sección siguiente es el snapshot anterior a esta continuación.
 
 ### Revalidación de esta continuación — 13 de diciembre
 
