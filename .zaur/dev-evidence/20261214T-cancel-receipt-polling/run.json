@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "branch": "Fase_1C-Inferencia_local_real",
+  "pre_patch_image": "sha256:4da672d088cf75c18e30f56ac81fa2540385d835c9619d9e43d6287d582021cb",
+  "model": "qwen3.5:4b",
+  "cancel_rpc_initial_state": "started",
+  "terminal_receipt": "terminal/interrupted",
+  "same_session_followup": "OK",
+  "health_after_direct_async_cancel": "passed",
+  "live_rebuild_retest": "pending"
+}

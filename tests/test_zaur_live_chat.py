@@ -42,6 +42,7 @@ class FakeWebSocket:
         resume_snapshot_overrides: dict[str, Any] | None = None,
         pre_resume_events: list[dict[str, Any]] | None = None,
         cancel_result: dict[str, Any] | None = None,
+        receipt_results: list[dict[str, Any]] | None = None,
     ):
         self.subprotocol = subprotocol
         self.model = model
@@ -63,6 +64,7 @@ class FakeWebSocket:
             "status": "terminal",
             "outcome": "cancelled",
         }
+        self.receipt_results = deque(receipt_results or [])
         self.sent: list[dict[str, Any]] = []
         self.incoming: deque[str] = deque(
             [
@@ -222,6 +224,19 @@ class FakeWebSocket:
                 {
                     "admission_id": request["params"]["admission_id"],
                     **self.cancel_result,
+                },
+            )
+        elif method == "prompt.receipt":
+            result = (
+                self.receipt_results.popleft()
+                if self.receipt_results
+                else {"status": "unknown", "outcome": None}
+            )
+            self._reply(
+                request,
+                {
+                    "admission_id": request["params"]["admission_id"],
+                    **result,
                 },
             )
         else:
@@ -647,6 +662,31 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             ):
                 await session.submit("synthetic interrupted turn", turn_timeout=0.02)
         self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
+
+    async def test_started_turn_waits_for_terminal_interrupted_receipt(self) -> None:
+        websocket = FakeWebSocket(
+            complete_on_submit=False,
+            cancel_result={"status": "started", "outcome": None},
+            receipt_results=[
+                {"status": "started", "outcome": None},
+                {"status": "terminal", "outcome": "interrupted"},
+            ],
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            with self.assertRaisesRegex(
+                chat.ZaurChatError, "turn timed out; cancellation acknowledged"
+            ):
+                await session.submit("synthetic pending interrupt", turn_timeout=0.02)
+        self.assertIn("prompt.receipt", [frame["method"] for frame in websocket.sent])
 
     async def test_timeout_reports_unconfirmed_cancellation(self) -> None:
         websocket = FakeWebSocket(

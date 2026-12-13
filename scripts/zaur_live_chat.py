@@ -52,6 +52,7 @@ RPC_TIMEOUT_SECONDS = 15
 # total-request deadline is 180 seconds and does not accept a caller override.
 MAX_TURN_TIMEOUT_SECONDS = 180
 TURN_TIMEOUT_SECONDS = MAX_TURN_TIMEOUT_SECONDS
+CANCEL_CONFIRM_TIMEOUT_SECONDS = 5
 ISOLATED_INFERENCE_PROFILE = "macos-isolated-docker"
 NORMAL_INFERENCE_PORT = 11434
 ISOLATED_INFERENCE_PORT = 11435
@@ -664,13 +665,18 @@ class LiveSession:
         except asyncio.CancelledError:
             try:
                 await asyncio.wait_for(
-                    asyncio.shield(self._cancel_admission(admission_id)), timeout=5
+                    asyncio.shield(self._cancel_admission(admission_id)), timeout=10
                 )
             except (TimeoutError, ZaurChatError):
                 pass
             raise
 
     async def _cancel_admission(self, admission_id: str) -> bool:
+        def terminal_cancel(receipt: Mapping[str, Any]) -> bool:
+            return receipt.get("status") == "terminal" and receipt.get(
+                "outcome"
+            ) in {"cancelled", "interrupted"}
+
         try:
             result = await self._rpc.call(
                 "prompt.cancel",
@@ -683,10 +689,34 @@ class LiveSession:
         except ZaurChatError:
             # Cancellation is best-effort; retain the original timeout/cancel result.
             return False
-        return (
-            result.get("status") == "terminal"
-            and result.get("outcome") in {"cancelled", "interrupted"}
-        )
+        if terminal_cancel(result):
+            return True
+        if result.get("status") not in {"queued", "started"}:
+            return False
+
+        # A started admission's cancel RPC first requests interruption; Hermes then
+        # settles the admission asynchronously as terminal/interrupted. Confirm that
+        # durable receipt instead of reporting an accepted stop as unconfirmed.
+        deadline = asyncio.get_running_loop().time() + CANCEL_CONFIRM_TIMEOUT_SECONDS
+        while asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.1)
+            remaining = deadline - asyncio.get_running_loop().time()
+            try:
+                receipt = await self._rpc.call(
+                    "prompt.receipt",
+                    {
+                        "session_id": self.runtime_session_id,
+                        "admission_id": admission_id,
+                    },
+                    timeout_seconds=min(1, max(0.1, remaining)),
+                )
+            except ZaurChatError:
+                return False
+            if terminal_cancel(receipt):
+                return True
+            if receipt.get("status") == "terminal":
+                return False
+        return False
 
 
 @asynccontextmanager
