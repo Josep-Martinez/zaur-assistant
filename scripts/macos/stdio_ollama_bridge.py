@@ -64,8 +64,12 @@ MAX_TOOL_ARGUMENT_BYTES = 2 * 1024
 MAX_TOOL_RESULT_CHARS = 512
 TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
 TEST_TOOL_PROFILE = "calculator"
+TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
+TEST_MEMORY_PROFILE = "sqlite-approved"
 TEST_TOOL_NAME = "zaur_test_add"
+TEST_MEMORY_TOOL_NAME = "memory"
 TEST_TOOL_LIMIT = 1_000_000_000
+MAX_MEMORY_ARGUMENT_TEXT_CHARS = 1_024
 FRAME_CHUNK_BYTES = 24 * 1024
 HTTP_TIMEOUT_SECONDS = 180.0
 HTTP_REQUEST_READ_TIMEOUT_SECONDS = 30.0
@@ -165,10 +169,21 @@ POLICY_REASON_CODES = {
 }
 
 
-def test_tool_profile_enabled(env: Mapping[str, str] | None = None) -> bool:
-    """Only the explicitly selected calculator test profile may expose a tool."""
+def selected_test_tool_profile(env: Mapping[str, str] | None = None) -> str | None:
+    """Return one explicitly selected isolated test tool profile, if unambiguous."""
     source = os.environ if env is None else env
-    return source.get(TEST_TOOL_PROFILE_ENV) == TEST_TOOL_PROFILE
+    calculator = source.get(TEST_TOOL_PROFILE_ENV, "")
+    memory = source.get(TEST_MEMORY_PROFILE_ENV, "")
+    if calculator == TEST_TOOL_PROFILE and not memory:
+        return TEST_TOOL_PROFILE
+    if memory == TEST_MEMORY_PROFILE and not calculator:
+        return TEST_MEMORY_PROFILE
+    return None
+
+
+def test_tool_profile_enabled(env: Mapping[str, str] | None = None) -> bool:
+    """Whether one explicitly selected isolated test tool profile is active."""
+    return selected_test_tool_profile(env) is not None
 
 
 def _test_tool_schema() -> dict[str, Any]:
@@ -192,10 +207,56 @@ def _test_tool_schema() -> dict[str, Any]:
     }
 
 
-def _validate_test_tool_request(tools: Any, *, enabled: bool) -> list[dict[str, Any]]:
-    if not enabled:
+def _test_memory_tool_schema() -> dict[str, Any]:
+    """Canonical schema copied from the narrowly gated Hermes memory profile."""
+    return {
+        "type": "function",
+        "function": {
+            "name": TEST_MEMORY_TOOL_NAME,
+            "description": "Prepares one memory change. Nothing is saved until the operator approves the exact proposal.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["add", "patch", "remove"],
+                        "description": "Add, replace, or remove an entry.",
+                    },
+                    "target": {
+                        "type": "string",
+                        "enum": ["memory", "user"],
+                        "description": "The enabled memory store.",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "New text for add or replacement text for patch.",
+                    },
+                    "old_text": {
+                        "type": "string",
+                        "description": "Exact existing text to patch or remove.",
+                    },
+                },
+                "required": ["action", "target"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+def _selected_tool_schema(profile: str | None) -> dict[str, Any]:
+    if profile == TEST_TOOL_PROFILE:
+        return _test_tool_schema()
+    if profile == TEST_MEMORY_PROFILE:
+        return _test_memory_tool_schema()
+    raise ProtocolError("tools are not allowed")
+
+
+def _validate_test_tool_request(
+    tools: Any, *, profile: str | None
+) -> list[dict[str, Any]]:
+    if profile is None:
         raise ProtocolError("tools are not allowed")
-    canonical = _test_tool_schema()
+    canonical = _selected_tool_schema(profile)
     try:
         raw = json.dumps(tools, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
@@ -217,8 +278,66 @@ def _validate_test_tool_arguments(arguments: Any) -> dict[str, int]:
     return {"a": arguments["a"], "b": arguments["b"]}
 
 
+def _validate_memory_tool_arguments(arguments: Any) -> dict[str, str]:
+    if (
+        not isinstance(arguments, dict)
+        or not {"action", "target"}.issubset(arguments)
+        or set(arguments) - {"action", "target", "content", "old_text"}
+    ):
+        raise ProtocolError("tool call arguments are invalid")
+    action = arguments["action"]
+    target = arguments["target"]
+    if (
+        not isinstance(action, str)
+        or action not in {"add", "patch", "remove"}
+        or not isinstance(target, str)
+        or target not in {"memory", "user"}
+    ):
+        raise ProtocolError("tool call arguments are invalid")
+    content = arguments.get("content", "")
+    old_text = arguments.get("old_text", "")
+    if (
+        not isinstance(content, str)
+        or not isinstance(old_text, str)
+        or len(content) > MAX_MEMORY_ARGUMENT_TEXT_CHARS
+        or len(old_text) > MAX_MEMORY_ARGUMENT_TEXT_CHARS
+        or (action in {"add", "patch"} and not content.strip())
+        or (action in {"patch", "remove"} and not old_text.strip())
+        or (action == "add" and old_text)
+        or (action == "remove" and content)
+    ):
+        raise ProtocolError("tool call arguments are invalid")
+    result = {"action": action, "target": target}
+    if "content" in arguments:
+        result["content"] = content
+    if "old_text" in arguments:
+        result["old_text"] = old_text
+    return result
+
+
+def _validate_selected_tool_arguments(
+    arguments: Any, profile: str | None = None
+) -> dict[str, Any]:
+    selected = selected_test_tool_profile() if profile is None else profile
+    if selected == TEST_TOOL_PROFILE:
+        return _validate_test_tool_arguments(arguments)
+    if selected == TEST_MEMORY_PROFILE:
+        return _validate_memory_tool_arguments(arguments)
+    raise ProtocolError("tool call shape is invalid")
+
+
+def _selected_tool_name(profile: str | None = None) -> str:
+    selected = selected_test_tool_profile() if profile is None else profile
+    if selected == TEST_TOOL_PROFILE:
+        return TEST_TOOL_NAME
+    if selected == TEST_MEMORY_PROFILE:
+        return TEST_MEMORY_TOOL_NAME
+    raise ProtocolError("tool call shape is invalid")
+
+
 def _validate_tool_history(messages: list[dict[str, Any]]) -> None:
     """Validate the single-tool request/result pair Hermes replays on the next turn."""
+    profile = selected_test_tool_profile()
     pending: str | None = None
     for message in messages:
         role = message.get("role")
@@ -239,7 +358,7 @@ def _validate_tool_history(messages: list[dict[str, Any]]) -> None:
                 or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call["id"])
                 or not isinstance(call.get("function"), dict)
                 or set(call["function"]) != {"name", "arguments"}
-                or call["function"].get("name") != TEST_TOOL_NAME
+                or call["function"].get("name") != _selected_tool_name(profile)
                 or not isinstance(call["function"].get("arguments"), str)
             ):
                 raise ProtocolError("tool call is invalid")
@@ -254,7 +373,7 @@ def _validate_tool_history(messages: list[dict[str, Any]]) -> None:
                 )
             except (UnicodeDecodeError, json.JSONDecodeError, ProtocolError):
                 raise ProtocolError("tool call is invalid") from None
-            _validate_test_tool_arguments(args)
+            _validate_selected_tool_arguments(args, profile)
             pending = call["id"]
         elif role == "tool":
             if (
@@ -272,12 +391,18 @@ def _validate_tool_history(messages: list[dict[str, Any]]) -> None:
                 if not content.startswith("Error:"):
                     raise ProtocolError("tool result is invalid") from None
             else:
-                if (
-                    not isinstance(result, dict)
-                    or set(result) != {"result"}
-                    or type(result["result"]) is not int
-                    or abs(result["result"]) > TEST_TOOL_LIMIT * 2
-                ):
+                if profile == TEST_TOOL_PROFILE:
+                    if (
+                        not isinstance(result, dict)
+                        or set(result) != {"result"}
+                        or type(result["result"]) is not int
+                        or abs(result["result"]) > TEST_TOOL_LIMIT * 2
+                    ):
+                        raise ProtocolError("tool result is invalid")
+                elif profile == TEST_MEMORY_PROFILE:
+                    if not isinstance(result, dict):
+                        raise ProtocolError("tool result is invalid")
+                else:
                     raise ProtocolError("tool result is invalid")
             pending = None
         elif pending is not None:
@@ -310,6 +435,30 @@ def _apply_request_deadline(
 def _policy_reason_code(error: ProtocolError) -> str:
     """Return a fixed diagnostic label without copying request data into logs."""
     return POLICY_REASON_CODES.get(str(error), "unclassified")
+
+
+def _client_policy_error(error: ProtocolError) -> str:
+    """Return a sanitized response that cannot be mistaken for context overflow."""
+    code = _policy_reason_code(error)
+    if code in {
+        "tools_rejected",
+        "tool_schema_invalid",
+        "tool_call_invalid",
+        "tool_call_shape",
+        "tool_call_content",
+        "tool_call_arguments",
+        "tool_call_arguments_limit",
+        "tool_call_conflict",
+        "tool_call_after_call",
+        "tool_arguments_shape",
+        "tool_arguments_types",
+        "tool_arguments_bounds",
+        "tool_result_invalid",
+    }:
+        return "unsupported parameter: tools"
+    if code == "unsupported_field":
+        return "unsupported parameter: request"
+    return "invalid request field"
 
 
 def _record_container_rejection(error: ProtocolError, body: bytes = b"") -> None:
@@ -350,6 +499,136 @@ def _record_container_rejection(error: ProtocolError, body: bytes = b"") -> None
             os.close(descriptor)
     except OSError:
         pass
+
+
+def _record_context_metrics(
+    body: bytes,
+    *,
+    actual_prompt_tokens: int | None = None,
+    actual_completion_tokens: int | None = None,
+) -> None:
+    """Append numeric-only context accounting; prompt and response text never leave memory."""
+    try:
+        payload = json.loads(body.decode("utf-8"))
+        messages = payload["messages"]
+        system_text = "\n".join(
+            message["content"]
+            for message in messages
+            if message.get("role") == "system"
+        )
+        non_system_text = "\n".join(
+            message["content"]
+            for message in messages
+            if message.get("role") != "system"
+        )
+        last_user_text = next(
+            (
+                message["content"]
+                for message in reversed(messages)
+                if message.get("role") == "user"
+            ),
+            "",
+        )
+        memory_text_chars = sum(
+            len(match.group(1))
+            for match in re.finditer(
+                r"<memory-context>\s*(.*?)\s*</memory-context>",
+                "\n".join(message["content"] for message in messages),
+                flags=re.DOTALL,
+            )
+        )
+        schemas = payload.get("tools", [])
+        schema_bytes = len(
+            json.dumps(schemas, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        )
+        context = configured_context()
+        output_reserve = payload.get("max_tokens", configured_max_output_tokens())
+        # This is deliberately labelled an estimate; Qwen/Ollama tokenization differs
+        # from a character heuristic. Ollama's prompt_eval_count is recorded separately.
+        system_est = math.ceil(len(system_text) / 4)
+        history_est = math.ceil(len(non_system_text) / 4)
+        user_est = math.ceil(len(last_user_text) / 4)
+        memory_est = math.ceil(memory_text_chars / 4)
+        schema_est = math.ceil(schema_bytes / 4)
+        estimated_total = system_est + history_est + schema_est
+        safety_margin = 256
+        fields = {
+            "context_configured": context,
+            "context_sent": context,
+            "context_effective": -1,
+            "system_prompt_tokens_estimate": system_est,
+            "personality_tokens_estimate": -1,
+            "permanent_instructions_tokens_estimate": -1,
+            "history_tokens_estimate": history_est,
+            "latest_user_tokens_estimate": user_est,
+            "memory_tokens_estimate": memory_est,
+            "tool_count": len(schemas),
+            "tool_schema_bytes": schema_bytes,
+            "tool_schema_tokens_estimate": schema_est,
+            "output_reserved_tokens": output_reserve,
+            "reasoning_budget_tokens": 0,
+            "safety_margin_tokens": safety_margin,
+            "total_tokens_estimate": estimated_total,
+            "available_after_reserve_estimate": context
+            - output_reserve
+            - safety_margin
+            - estimated_total,
+            "ollama_prompt_eval_tokens": (
+                actual_prompt_tokens if actual_prompt_tokens is not None else -1
+            ),
+            "ollama_eval_tokens": (
+                actual_completion_tokens if actual_completion_tokens is not None else -1
+            ),
+        }
+        record = "event=context_budget " + " ".join(
+            f"{name}={value}" for name, value in fields.items()
+        )
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError, ProtocolError):
+        return
+    root = Path(os.environ.get("HERMES_HOME", "/var/lib/zaur/hermes"))
+    path = root / "logs" / "zaur-context-budget.log"
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        descriptor = os.open(
+            path,
+            os.O_CREAT | os.O_APPEND | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        try:
+            os.fchmod(descriptor, 0o600)
+            os.write(descriptor, (record + "\n").encode("ascii"))
+        finally:
+            os.close(descriptor)
+    except OSError:
+        pass
+
+
+def _sse_usage_metrics(chunk: bytes) -> tuple[int, int] | None:
+    """Extract token counters from one bounded OpenAI usage SSE event only."""
+    if b'"usage"' not in chunk or not chunk.startswith(b"data: "):
+        return None
+    for line in chunk.splitlines():
+        if not line.startswith(b"data: "):
+            continue
+        try:
+            event = json.loads(line[6:])
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        usage = event.get("usage") if isinstance(event, dict) else None
+        if not isinstance(usage, dict):
+            continue
+        prompt = usage.get("prompt_tokens")
+        completion = usage.get("completion_tokens")
+        if (
+            type(prompt) is int
+            and prompt >= 0
+            and type(completion) is int
+            and completion >= 0
+        ):
+            return prompt, completion
+    return None
 
 
 def configured_model(env: Mapping[str, str] | None = None) -> str:
@@ -776,9 +1055,10 @@ def validate_chat_body(
         or payload.get("model") != expected_model
     ):
         raise ProtocolError("only the configured local model is allowed")
-    tool_enabled = test_tool_profile_enabled()
+    tool_profile = selected_test_tool_profile()
+    tool_enabled = tool_profile is not None
     if "tools" in payload:
-        _validate_test_tool_request(payload["tools"], enabled=tool_enabled)
+        _validate_test_tool_request(payload["tools"], profile=tool_profile)
         if "response_format" in payload:
             raise ProtocolError("tool schema is invalid")
     messages = payload.get("messages")
@@ -931,7 +1211,7 @@ def ollama_native_chat_body(
 
 
 def _test_tool_schema_list() -> list[dict[str, Any]]:
-    return [_test_tool_schema()]
+    return [_selected_tool_schema(selected_test_tool_profile())]
 
 
 def _native_tool_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -953,7 +1233,7 @@ def _native_tool_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]
                 "tool_calls": [
                     {
                         "function": {
-                            "name": TEST_TOOL_NAME,
+                            "name": _selected_tool_name(),
                             "arguments": args,
                         }
                     }
@@ -1036,7 +1316,7 @@ def validate_ollama_chat_event(
             or not {"name", "arguments"}.issubset(function)
             or ("index" in function and type(function["index"]) is not int)
             or ("index" in function and function["index"] != 0)
-            or function.get("name") != TEST_TOOL_NAME
+            or function.get("name") != _selected_tool_name()
         ):
             raise ProtocolError("tool call shape is invalid")
         try:
@@ -1051,12 +1331,17 @@ def validate_ollama_chat_event(
             raise ProtocolError("tool call arguments are invalid") from None
         if arguments_size > MAX_TOOL_ARGUMENT_BYTES:
             raise ProtocolError("tool call arguments exceed limit")
-        validated_arguments = _validate_test_tool_arguments(function["arguments"])
+        validated_arguments = _validate_selected_tool_arguments(function["arguments"])
         if event.get("done") and event.get("done_reason") not in (None, "stop"):
             raise ProtocolError("tool call is invalid")
         message = dict(message)
         message["tool_calls"] = [
-            {"function": {"name": TEST_TOOL_NAME, "arguments": validated_arguments}}
+            {
+                "function": {
+                    "name": _selected_tool_name(),
+                    "arguments": validated_arguments,
+                }
+            }
         ]
     if type(event.get("done")) is not bool:
         raise ProtocolError("native Ollama completion flag is invalid")
@@ -1171,7 +1456,7 @@ def ollama_chat_event_to_sse(
                                     "id": tool_call_id,
                                     "type": "function",
                                     "function": {
-                                        "name": TEST_TOOL_NAME,
+                                        "name": _selected_tool_name(),
                                         "arguments": arguments,
                                     },
                                 }
@@ -1241,7 +1526,7 @@ def ollama_chat_event_to_openai_response(
                 "id": tool_call_id,
                 "type": "function",
                 "function": {
-                    "name": TEST_TOOL_NAME,
+                    "name": _selected_tool_name(),
                     "arguments": json.dumps(
                         function["arguments"],
                         separators=(",", ":"),
@@ -1398,7 +1683,7 @@ def validate_nonstream_response(
                 or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call["id"])
                 or not isinstance(call.get("function"), dict)
                 or set(call["function"]) != {"name", "arguments"}
-                or call["function"].get("name") != TEST_TOOL_NAME
+                or call["function"].get("name") != _selected_tool_name()
                 or not isinstance(call["function"].get("arguments"), str)
             ):
                 raise ProtocolError("tool call is invalid")
@@ -1413,7 +1698,7 @@ def validate_nonstream_response(
                 )
             except (json.JSONDecodeError, ProtocolError):
                 raise ProtocolError("tool call is invalid") from None
-            _validate_test_tool_arguments(arguments)
+            _validate_selected_tool_arguments(arguments)
         else:
             if choice.get("finish_reason") == "tool_calls":
                 raise ProtocolError("tool call is invalid")
@@ -1559,7 +1844,7 @@ class HostBroker:
                 file=sys.stderr,
                 flush=True,
             )
-            self._send_error(request_id, 400, "invalid inference request")
+            self._send_error(request_id, 400, _client_policy_error(error))
             return
         with self.inflight_lock:
             if self.inflight:
@@ -2239,9 +2524,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
         try:
             validate_chat_body(body, model_name=self.channel.model_name)
             request_id, result_queue = self.channel.request(body)
+            _record_context_metrics(body)
         except ProtocolError as error:
             _record_container_rejection(error, body)
-            self._reply_json(400, "invalid inference request")
+            self._reply_json(400, _client_policy_error(error))
             return
         self.close_connection = True
         started = False
@@ -2286,6 +2572,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     total += len(chunk)
                     if total > MAX_RESPONSE_BYTES:
                         raise ProtocolError("response exceeds limit")
+                    usage = _sse_usage_metrics(chunk)
+                    if usage is not None:
+                        _record_context_metrics(
+                            body,
+                            actual_prompt_tokens=usage[0],
+                            actual_completion_tokens=usage[1],
+                        )
                     if chunk:
                         self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii"))
                         self.wfile.write(chunk + b"\r\n")
