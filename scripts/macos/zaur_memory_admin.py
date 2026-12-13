@@ -233,7 +233,14 @@ def _single_destructive_preview(payload: dict[str, Any]) -> dict[str, str | None
         "remove",
     }:
         raise MemoryAdminError("preview supports only one patch/remove operation")
-    if set(operation) - {"action", "old_text", "content", "new_text", "matched_entry"}:
+    if set(operation) - {
+        "action",
+        "target",
+        "old_text",
+        "content",
+        "new_text",
+        "matched_entry",
+    }:
         raise MemoryAdminError("pending memory operation has unrecognized fields")
     before, old = operation.get("matched_entry"), operation.get("old_text")
     if (

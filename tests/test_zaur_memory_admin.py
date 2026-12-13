@@ -204,6 +204,29 @@ def test_preview_shows_pinned_patch_before_and_after():
     assert preview["after"] == "Synthetic likes mint tea"
 
 
+def test_preview_accepts_native_single_patch_with_target():
+    record = {
+        "id": "ab12cd34",
+        "summary": "synthetic patch",
+        "payload": {
+            "action": "patch",
+            "target": "user",
+            "matched_entry": "Synthetic likes cobalt tea",
+            "old_text": "cobalt",
+            "content": "mint",
+        },
+    }
+    preview = admin._preview_record(
+        record,
+        digest="a" * 64,
+        extract_add_contents=lambda _payload: (_ for _ in ()).throw(ValueError()),
+    )
+    assert preview["operation"] == "patch"
+    assert preview["target"] == "user"
+    assert preview["before"] == "Synthetic likes cobalt tea"
+    assert preview["after"] == "Synthetic likes mint tea"
+
+
 def test_preview_rejects_world_readable_pending_file(tmp_path, monkeypatch):
     home, _, _ = _runtime_dirs(tmp_path, monkeypatch)
     record, path = _record(home)
