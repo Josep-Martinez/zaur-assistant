@@ -276,9 +276,9 @@
     {
       "path": "agent/zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "c848b307a521d11de9c5f94f56e33261d5c25d2a879f55c6cfdf61ee929d4cbe",
+      "local_sha256": "c28c23cf556b7e3a703bfad390cce0b38502cb3a4ef6d99ff1295993dc1c1682",
       "mode": "100644",
-      "reason": "ZAUR-owned scoped SQLite memory with bounded FTS5 lexical retrieval, accent normalization and narrow Spanish/English preference synonyms; read-only provider access, operator-approved atomic batches, and journaled single-entry patch/remove behind digest authorization."
+      "reason": "ZAUR-owned scoped SQLite memory with bounded FTS5 lexical retrieval, accent normalization, narrow Spanish/English preference synonyms, and bounded synonym expansion against the literal FTS index; read-only provider access, operator-approved atomic batches, and journaled single-entry patch/remove behind digest authorization."
     },
     {
       "path": "approval/context.py",
@@ -1165,7 +1165,7 @@
     {
       "path": "tests/agent/test_zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "7e26d956c6df75ac91ba3bfc1b4a678283d1a5a7460165eefbe48200e05c061b",
+      "local_sha256": "1f0a6123b086701a1917a6fa4ec85595f7c74d85c6730c62ed4e5f0b5fe6d1d1",
       "mode": "100644",
       "reason": "Tests SQLite memory batch atomicity, quotas, dedupe, scope isolation, FTS updates, Spanish lexical synonym recall, patch/remove authorization, recovery, rollback, and concurrency."
     },

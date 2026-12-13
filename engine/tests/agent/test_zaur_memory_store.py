@@ -83,7 +83,7 @@ def test_spanish_preference_recall_tolerates_surface_rewording(tmp_path):
     stored = store.put(
         scope="user:synthetic",
         category="preference",
-        content="Preferencia de informe: viñetas breves y español de España",
+        content="Prefiero informes breves, con viñetas y en español de España.",
         provenance="synthetic",
     )
 

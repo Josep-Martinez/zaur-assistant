@@ -120,6 +120,12 @@ _TERM_SYNONYMS = {
     "reporte": "informe",
     "reportes": "informe",
 }
+_FTS_TERM_VARIANTS: dict[str, tuple[str, ...]] = {}
+for _surface, _canonical in _TERM_SYNONYMS.items():
+    _FTS_TERM_VARIANTS.setdefault(_canonical, ())
+    _FTS_TERM_VARIANTS[_canonical] = tuple(
+        sorted(set(_FTS_TERM_VARIANTS[_canonical]) | {_surface})
+    )
 _MAX_CONTENT_CHARS = 8_000
 _MAX_METADATA_CHARS = 4_096
 _MAX_RESULTS = 20
@@ -1071,7 +1077,18 @@ class ZaurMemoryStore:
         # Loose lexical matching tolerates natural questions that add words absent
         # from a stored sentence. Ranking remains FTS5 lexical; this is not semantic
         # or embedding retrieval.
-        fts_query = " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
+        # FTS5 indexes the original text, while the overlap/ranking pass uses
+        # normalized terms. Expand canonical words back to their known lexical
+        # surfaces so e.g. "prefiero informes" is findable from "estilo ... informes"
+        # even though FTS5 itself does not know those are preference synonyms.
+        fts_terms = {
+            variant
+            for term in terms
+            for variant in (term, *_FTS_TERM_VARIANTS.get(term, ()))
+        }
+        fts_query = " OR ".join(
+            '"' + term.replace('"', '""') + '"' for term in sorted(fts_terms)
+        )
         with self._connect() as db:
             rows = db.execute(
                 """SELECT m.* FROM memories_fts f
