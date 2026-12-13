@@ -306,7 +306,11 @@ def test_approve_calls_native_handler_with_single_id_and_current_mirror(
         assert kwargs["expected_pending_digest"] == "a" * 64
         path.unlink()
         wa.record = None
-        return "Approved 1 memory write(s)."
+        return (
+            "Approved 1 memory write(s).\n"
+            "Patched entry (as it was before the edit):\n"
+            "  ab12cd34: Synthetic likes cobalt tea"
+        )
 
     stdout = io.StringIO()
     with redirect_stdout(stdout):

@@ -380,7 +380,8 @@ def _run_command(
         on_approved_memory_write=callback,
     )
     if (
-        native_result == "Approved 1 memory write(s)."
+        isinstance(native_result, str)
+        and native_result.startswith("Approved 1 memory write(s).")
         and wa.get_pending(wa.MEMORY, pending_id) is None
     ):
         print(
