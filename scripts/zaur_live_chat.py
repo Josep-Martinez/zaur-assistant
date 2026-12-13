@@ -684,7 +684,8 @@ class LiveSession:
             # Cancellation is best-effort; retain the original timeout/cancel result.
             return False
         return (
-            result.get("status") == "terminal" and result.get("outcome") == "cancelled"
+            result.get("status") == "terminal"
+            and result.get("outcome") in {"cancelled", "interrupted"}
         )
 
 

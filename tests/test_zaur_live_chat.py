@@ -627,6 +627,27 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                 await session.submit("synthetic timeout", turn_timeout=0.02)
         self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
 
+    async def test_started_turn_interrupt_is_confirmed_as_cancellation(self) -> None:
+        websocket = FakeWebSocket(
+            complete_on_submit=False,
+            cancel_result={"status": "terminal", "outcome": "interrupted"},
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            with self.assertRaisesRegex(
+                chat.ZaurChatError, "turn timed out; cancellation acknowledged"
+            ):
+                await session.submit("synthetic interrupted turn", turn_timeout=0.02)
+        self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
+
     async def test_timeout_reports_unconfirmed_cancellation(self) -> None:
         websocket = FakeWebSocket(
             complete_on_submit=False, cancel_result={"status": "started"}
