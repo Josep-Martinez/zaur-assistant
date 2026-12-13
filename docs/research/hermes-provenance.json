@@ -178,9 +178,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "531a1e1fc64849cd6d2e95c6969cea6f8bebcccb84094f5c6523a4eff0d3e3b9",
+      "local_sha256": "a4b99e1e172b8a9fcfbc9429e269196cbda20a06a4cf1378fba3194f8ffc3553",
       "mode": "100644",
-      "reason": "Add locked server-derived memory test grants and suppress file-backed prompt memory only for the operator-approved SQLite test profile; require the exact compact schema for its 4K context gate."
+      "reason": "Add locked server-derived memory test grants and suppress file-backed prompt memory only for the operator-approved SQLite test profile; require the exact compact schema and bind the local gateway test provider to the same owner scope as native approvals."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -1158,9 +1158,9 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "983c43cc85660fd365097864c879035bf0b5809f914d5314352ca3390f1fb463",
+      "local_sha256": "351ef50bc71e6f3474b83316c9c5b4a710281673d7b1bf5bf4816da4e95ea9b5",
       "mode": "100644",
-      "reason": "Test approved/read-only SQLite provider injection and verify the approval staging store remains enabled while file-backed memory is excluded from the synthetic profile prompt."
+      "reason": "Test approved/read-only SQLite provider injection, local gateway owner-scope continuity, and the approval staging store while file-backed memory is excluded from the synthetic profile prompt."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",

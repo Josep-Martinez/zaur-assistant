@@ -1223,6 +1223,11 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
             manager = MemoryManager()
             manager.add_provider(ZaurSQLiteMemoryProvider())
             provider_kwargs = _memory_provider_init_kwargs(agent, platform)
+            # The operator-only SQLite test profile always represents this one
+            # local owner, even when its chat turn arrived through the local
+            # gateway. The approval mirror uses the same canonical CLI scope;
+            # external messaging platforms never enter this test profile.
+            provider_kwargs["platform"] = "cli"
             provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
             if manager.initialize_for_agent(
                 say=agent._emit_startup_warning, **provider_kwargs

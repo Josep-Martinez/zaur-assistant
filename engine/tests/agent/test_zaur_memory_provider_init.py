@@ -142,16 +142,31 @@ def test_locked_sqlite_approved_profile_keeps_native_pending_store(
     monkeypatch.setattr(
         provider_init,
         "_memory_provider_init_kwargs",
-        lambda _agent, _platform: {
+        lambda _agent, platform: {
             "session_id": "synthetic-approved-session",
             "hermes_home": str(hermes_home),
             "agent_identity": "synthetic-approved-profile",
-            "platform": "cli",
+            "platform": platform,
         },
     )
 
+    scope = derive_memory_scope(
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-approved-profile",
+        platform="cli",
+    )
+    store = ZaurMemoryStore.for_state_home(
+        state_home, authorize_write=lambda *_: True
+    )
+    store.put(
+        scope=scope,
+        category="preference",
+        content="Synthetic user prefers short Spanish reports",
+        provenance="explicit-test-approval",
+    )
+
     agent = _agent()
-    module._init_memory(agent, {}, True, "cli")
+    module._init_memory(agent, {}, True, "gateway")
 
     assert agent._memory_store is not None
     assert agent._memory_store.memory_enabled is True
@@ -163,6 +178,10 @@ def test_locked_sqlite_approved_profile_keeps_native_pending_store(
         "zaur_sqlite"
     ]
     assert agent._memory_manager.get_all_tool_schemas() == []
+    assert "short Spanish reports" in agent._memory_manager.prefetch_all(
+        "What style does the synthetic user prefer for reports?",
+        session_id="new-gateway-session",
+    )
     agent._memory_manager.shutdown_all()
 
 
