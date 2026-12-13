@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-14",
+  "branch": "Fase_1C-Inferencia_local_real",
+  "synthetic_project": "zaur-f1c-recall-20261213",
+  "model": "qwen3.5:4b",
+  "finding": "local gateway agent platform is cli and carries a hashed transient user_id that split the owner memory scope",
+  "focused_pytest": "37 passed",
+  "root_pytest": "319 passed, 176 subtests passed",
+  "live_rebuild_retest": "pending"
+}

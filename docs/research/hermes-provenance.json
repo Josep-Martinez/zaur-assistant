@@ -178,9 +178,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "805d9d7a97cf62dba52ec75eae86e8ce1f062732d9cf470b31e6f8677ee24169",
+      "local_sha256": "660e7cfe3d177e2ef83f62ff9ffb45401b7d4dd4f07eb2ef0d84dce38822ff44",
       "mode": "100644",
-      "reason": "In locked ZAUR only, instantiate the bundled read-only SQLite retriever for configured primary-local turns even when ignore_rules skips general memory; normalize local owner identity and clear transient user IDs."
+      "reason": "In locked ZAUR only, instantiate the bundled read-only SQLite retriever for configured primary-local turns even when ignore_rules skips general memory; normalize local owner identity and clear transient user IDs on all local transports."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -1158,9 +1158,9 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "f418c3f8ccece6a9a46416a172810726a5599e131bca387ea0e17bd887f85f9a",
+      "local_sha256": "4a9826b228287b7bf7358bcd836b84fb7bb551957f6ee02488fe6a02c5293f19",
       "mode": "100644",
-      "reason": "Verify locked local primary prefetch survives ignore_rules without schemas, shares the CLI owner scope, and drops transient local user IDs."
+      "reason": "Verify locked local primary prefetch survives ignore_rules on local gateway/CLI, shares the canonical owner scope, exposes no schemas, and discards transient local user IDs."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",

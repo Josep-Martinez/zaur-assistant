@@ -1271,9 +1271,14 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
             manager = MemoryManager()
             manager.add_provider(ZaurSQLiteMemoryProvider())
             provider_kwargs = _memory_provider_init_kwargs(agent, platform)
-            if platform == "local":
-                # The local gateway is the owner's local transport, not a separate
-                # remote user namespace. Match approved CLI writes for this profile.
+            if str(platform or "").strip().lower() in {
+                "cli",
+                "local",
+                "tui",
+                "desktop",
+            }:
+                # Local transports represent the same owner profile, not separate
+                # user namespaces. Match approved local writes for this profile.
                 provider_kwargs["user_id"] = None
             provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
             if manager.initialize_for_agent(

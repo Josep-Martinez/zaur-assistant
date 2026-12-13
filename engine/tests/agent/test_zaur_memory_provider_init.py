@@ -245,7 +245,7 @@ def test_locked_local_gateway_reuses_owner_memory_scope(tmp_path, monkeypatch):
             "memory": {"provider": "zaur_sqlite"},
         },
         True,
-        "local",
+        "cli",
     )
 
     assert agent._memory_manager is not None
