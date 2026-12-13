@@ -404,7 +404,7 @@ def _calculator_tool_schema():
 
 
 class TestZaurLockedCalculatorContext:
-    """Only the exact operator-only bounded test schema shares the 4K local chat floor."""
+    """Only exact operator-only test schemas share the 4K local chat floor."""
 
     def _agent(self, *, tools, names, selection):
         from types import SimpleNamespace
@@ -490,6 +490,83 @@ class TestZaurLockedCalculatorContext:
             assert not _zaur_test_calculator_context_surface_matches(
                 agent, raw, expected_selection
             )
+
+    def test_exact_approved_memory_schema_matches_its_test_surface(self, monkeypatch):
+        from agent.agent_init import _zaur_test_memory_context_surface_matches
+        from hermes_cli import zaur_policy
+        from tools.schemas import get_tool_definitions
+        from tools.toolsets import tool_selection_key
+
+        monkeypatch.setattr(
+            zaur_policy, "locked_test_memory_profile_enabled", lambda: True
+        )
+        selection = tool_selection_key(["memory"], None)
+        raw = get_tool_definitions(
+            enabled_toolsets=["memory"],
+            quiet_mode=True,
+            skip_tool_search_assembly=True,
+        )
+        assert [item["function"]["name"] for item in raw] == ["memory"]
+        agent = self._agent(tools=raw, names={"memory"}, selection=selection)
+        assert _zaur_test_memory_context_surface_matches(agent, raw, selection)
+
+        extra = {"type": "function", "function": {"name": "terminal_run"}}
+        expanded = self._agent(
+            tools=raw + [extra],
+            names={"memory", "terminal_run"},
+            selection=selection,
+        )
+        assert not _zaur_test_memory_context_surface_matches(
+            expanded, raw + [extra], selection
+        )
+
+    def test_approved_memory_profile_accepts_exact_schema_at_4k(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from agent.agent_init import _enforce_minimum_context
+        from hermes_cli import zaur_policy
+        from tools.schemas import get_tool_definitions
+        from tools.toolsets import tool_selection_key
+
+        monkeypatch.setenv("ZAUR_TEST_MEMORY_PROFILE", "sqlite-approved")
+        monkeypatch.setattr(zaur_policy, "locked_test_memory_profile_enabled", lambda: True)
+        monkeypatch.setenv("ZAUR_CONFIG_FILE", "/tmp/zaur-locked-test.yaml")
+        monkeypatch.setenv("ZAUR_INFERENCE_PROFILE", "macos-isolated-docker")
+        config = {
+            "zaur": {"security_profile": "locked-v1"},
+            "model": {
+                "provider": "custom",
+                "default": "qwen3.5:4b",
+                "base_url": "http://127.0.0.1:11435/v1",
+                "context_length": 4096,
+                "ollama_num_ctx": 4096,
+            },
+            "fallback_providers": [],
+            "plugins": {"enabled": []},
+            "mcp_servers": {},
+        }
+        schemas = get_tool_definitions(
+            enabled_toolsets=["memory"],
+            quiet_mode=True,
+            skip_tool_search_assembly=True,
+        )
+        agent = SimpleNamespace(
+            context_compressor=SimpleNamespace(context_length=4096),
+            _ollama_num_ctx=None,
+            _config_context_length=4096,
+            provider="custom",
+            model="qwen3.5:4b",
+            base_url="http://127.0.0.1:11435/v1",
+            enabled_toolsets=["memory"],
+            disabled_toolsets=None,
+            tools=schemas,
+            valid_tool_names={"memory"},
+            _tool_snapshot_selection=tool_selection_key(["memory"], None),
+        )
+
+        _enforce_minimum_context(agent, config)
+
+        assert agent._zaur_locked_small_context_allowed is True
 
 
 class TestFloorRefusalNamesTheLocalServerHonestly:

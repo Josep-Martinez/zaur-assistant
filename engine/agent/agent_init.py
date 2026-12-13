@@ -1000,12 +1000,18 @@ def _load_tools(agent, enabled_toolsets, disabled_toolsets):
     try:
         from hermes_cli.zaur_policy import (
             TEST_TOOLSET,
+            locked_test_memory_tool_call_allowed,
             locked_test_tool_call_allowed,
         )
 
         skip_test_tool_deferral = (
             enabled_toolsets == [TEST_TOOLSET]
             and locked_test_tool_call_allowed(enabled_toolsets, disabled_toolsets)
+        ) or (
+            enabled_toolsets == ["memory"]
+            and locked_test_memory_tool_call_allowed(
+                enabled_toolsets, disabled_toolsets
+            )
         )
     except Exception:
         skip_test_tool_deferral = False
@@ -1195,6 +1201,11 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
                     user_profile_enabled=agent._user_profile_enabled,
                 )
                 agent._memory_store.load_from_disk()
+                if memory_profile == "sqlite-approved" and zaur_sqlite_test_enabled:
+                    # Keep Hermes' store available to the native approval-backed memory tool,
+                    # but don't inject old MEMORY.md/USER.md into this synthetic 4K test prompt.
+                    # ZAUR's SQLite provider remains the sole retrieval surface for the test.
+                    agent._memory_enabled = agent._user_profile_enabled = False
 
     agent._memory_manager = None  # external memory provider plugin (one at a time, alongside built-in)
     if zaur_sqlite_test_requested and not zaur_sqlite_test_enabled:
@@ -1963,6 +1974,41 @@ def _zaur_test_calculator_context_surface_matches(
     )
 
 
+def _zaur_test_memory_context_surface_matches(agent, raw_tools, expected_selection) -> bool:
+    """Match only the compact single-operation schema under the approved test grant."""
+    if not isinstance(raw_tools, list) or len(raw_tools) != 1:
+        return False
+    tool = raw_tools[0]
+    if not isinstance(tool, dict) or tool.get("type") != "function":
+        return False
+    function = tool.get("function")
+    if not isinstance(function, dict) or function.get("name") != "memory":
+        return False
+    parameters = function.get("parameters")
+    if not isinstance(parameters, dict):
+        return False
+    properties = parameters.get("properties")
+    return (
+        function.get("description") == (
+            "Prepares one memory change. Nothing is saved until the operator approves "
+            "the exact proposal."
+        )
+        and set(parameters) == {"type", "properties", "required", "additionalProperties"}
+        and parameters.get("type") == "object"
+        and isinstance(properties, dict)
+        and set(properties) == {"action", "target", "content", "old_text"}
+        and all(isinstance(properties.get(key), dict) for key in properties)
+        and properties["action"].get("enum") == ["add", "patch", "remove"]
+        and isinstance(properties["target"].get("enum"), list)
+        and set(properties["target"]["enum"]) in ({"memory"}, {"user"}, {"memory", "user"})
+        and parameters.get("required") == ["action", "target"]
+        and parameters.get("additionalProperties") is False
+        and agent._tool_snapshot_selection == expected_selection
+        and agent.tools == raw_tools
+        and agent.valid_tool_names == {"memory"}
+    )
+
+
 def _enforce_minimum_context(agent, config=None):
     # Reject windows below the 64K floor needed for reliable tool-calling; an explicit
     # positive model.context_length on LM Studio is allowed below the floor.
@@ -1982,9 +2028,9 @@ def _enforce_minimum_context(agent, config=None):
         and not isinstance(agent._config_context_length, bool)
         and agent._config_context_length > 0
     )
-    # ZAUR's locked profile may expose no tools, or the exact bounded synthetic calculator
-    # under an operator-only test profile. Hermes' general tool-call floor is unnecessary for
-    # that schema; permit a canonical local loopback window from 4K upward. Any other tool or
+    # ZAUR's locked profile may expose no tools, the exact bounded synthetic calculator, or
+    # Hermes' single memory tool under the operator-only approval-backed SQLite profile.
+    # These narrowly checked schemas may use the canonical local 4K window. Any other tool or
     # route retains the 64K floor. is_local_server() is deliberately too broad here because it
     # also accepts LAN/private hosts.
     _allow_locked_local_chat_below_floor = False
@@ -1993,6 +2039,8 @@ def _enforce_minimum_context(agent, config=None):
             from hermes_cli.zaur_policy import (
                 TEST_TOOLSET,
                 is_locked_mode,
+                locked_test_memory_profile_enabled,
+                locked_test_memory_tool_call_allowed,
                 locked_test_tool_call_allowed,
                 locked_test_tool_profile_enabled,
                 locked_local_model_config_problem,
@@ -2008,6 +2056,7 @@ def _enforce_minimum_context(agent, config=None):
                 and agent.base_url == _model_config.get("base_url")
             )
             _calculator_schema_only = False
+            _memory_schema_only = False
             if (
                 _locked_local_route
                 and locked_test_tool_profile_enabled()
@@ -2032,11 +2081,36 @@ def _enforce_minimum_context(agent, config=None):
                 _calculator_schema_only = _zaur_test_calculator_context_surface_matches(
                     agent, _raw_tools, _expected_selection
                 )
+            if (
+                _locked_local_route
+                and locked_test_memory_profile_enabled()
+                and locked_test_memory_tool_call_allowed(
+                    getattr(agent, "enabled_toolsets", None),
+                    getattr(agent, "disabled_toolsets", None),
+                )
+                and getattr(agent, "enabled_toolsets", None) == ["memory"]
+                and isinstance(getattr(agent, "tools", None), list)
+            ):
+                from tools.schemas import get_tool_definitions
+                from tools.toolsets import tool_selection_key
+
+                _disabled = getattr(agent, "disabled_toolsets", None)
+                _expected_selection = tool_selection_key(["memory"], _disabled)
+                _raw_tools = get_tool_definitions(
+                    enabled_toolsets=["memory"],
+                    disabled_toolsets=_disabled,
+                    quiet_mode=True,
+                    skip_tool_search_assembly=True,
+                )
+                _memory_schema_only = _zaur_test_memory_context_surface_matches(
+                    agent, _raw_tools, _expected_selection
+                )
             _allow_locked_local_chat_below_floor = bool(
                 _locked_local_route
                 and (
                     not getattr(agent, "tools", None)
                     or _calculator_schema_only
+                    or _memory_schema_only
                 )
             )
         except Exception as exc:

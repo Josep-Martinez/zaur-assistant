@@ -34,6 +34,11 @@ TEST_TOOL_PROFILE = "calculator"
 TEST_TOOLSET = "zaur-test-calculator"
 TEST_TOOL_NAME = "zaur_test_add"
 TEST_TOOL_DESCRIPTION = "Add two bounded integers (ZAUR test profile only)."
+TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
+TEST_MEMORY_PROFILES = {"", "sqlite-readonly", "sqlite-approved"}
+TEST_MEMORY_TOOLSET = "memory"
+TEST_MEMORY_TOOL_NAME = "memory"
+TEST_MEMORY_TOOL_DESCRIPTION = "Prepares one memory change."
 GATEWAY_PROTOCOL = "hermes-gateway-v1"
 TICKET_PROTOCOL_PREFIX = "hermes-gateway-ticket."
 MAX_PROMPT_CHARS = 20_000
@@ -174,24 +179,36 @@ def _expected_test_tool_policy(
     env: Mapping[str, str],
 ) -> dict[str, Any]:
     """Return effective operator schemas; session.info tool metadata is not authority."""
-    profile = env.get(TEST_TOOL_PROFILE_ENV, "")
-    if profile == "":
-        return {"total": 0, "sections": []}
-    if profile != TEST_TOOL_PROFILE:
+    tool_profile = env.get(TEST_TOOL_PROFILE_ENV, "")
+    memory_profile = env.get(TEST_MEMORY_PROFILE_ENV, "")
+    if tool_profile and memory_profile:
+        raise ZaurChatError("ZAUR test tool profiles cannot be combined")
+    if tool_profile not in {"", TEST_TOOL_PROFILE}:
         raise ZaurChatError(
             "ZAUR_TEST_TOOL_PROFILE is not an authorized operator profile"
         )
-    return {
-        "total": 1,
-        "sections": [
-            {
-                "name": TEST_TOOLSET,
-                "tools": [
-                    {"name": TEST_TOOL_NAME, "description": TEST_TOOL_DESCRIPTION}
-                ],
-            }
-        ],
-    }
+    if memory_profile not in TEST_MEMORY_PROFILES:
+        raise ZaurChatError(
+            "ZAUR_TEST_MEMORY_PROFILE is not an authorized operator profile"
+        )
+    if tool_profile == TEST_TOOL_PROFILE:
+        section = {
+            "name": TEST_TOOLSET,
+            "tools": [{"name": TEST_TOOL_NAME, "description": TEST_TOOL_DESCRIPTION}],
+        }
+    elif memory_profile == "sqlite-approved":
+        section = {
+            "name": TEST_MEMORY_TOOLSET,
+            "tools": [
+                {
+                    "name": TEST_MEMORY_TOOL_NAME,
+                    "description": TEST_MEMORY_TOOL_DESCRIPTION,
+                }
+            ],
+        }
+    else:
+        return {"total": 0, "sections": []}
+    return {"total": 1, "sections": [section]}
 
 
 def _validate_attach_info(attach: AttachInfo) -> None:

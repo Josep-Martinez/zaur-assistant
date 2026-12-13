@@ -154,8 +154,10 @@ def test_locked_sqlite_approved_profile_keeps_native_pending_store(
     module._init_memory(agent, {}, True, "cli")
 
     assert agent._memory_store is not None
-    assert agent._memory_enabled is True
-    assert agent._user_profile_enabled is True
+    assert agent._memory_store.memory_enabled is True
+    assert agent._memory_store.user_profile_enabled is True
+    assert agent._memory_enabled is False
+    assert agent._user_profile_enabled is False
     assert agent._memory_manager is not None
     assert [provider.name for provider in agent._memory_manager.providers] == [
         "zaur_sqlite"

@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 304,
-    "authorized_local_additions": 22,
+    "verified_local_deltas": 305,
+    "authorized_local_additions": 23,
     "local_modifications": 282,
-    "verified_files": 28225,
-    "verified_bytes": 275461944,
+    "verified_files": 28226,
+    "verified_bytes": 275478218,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,8 +34,8 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261213T-memory-stability-post-4e6e77cc/hermes-provenance-current.log",
-    "post_verification_delta": "Verified a clean temporary git archive of tracked engine/ at HEAD 4e6e77cc; the engine worktree diff was empty. Inventory has 28,203 upstream files, 198 intentional exclusions, 304 exact deltas (22 additions), 44 EOL normalizations, 28,225 files and zero unexpected differences. Ignored build/test artifacts were excluded from the archive and preserved in the checkout. See hermes-source-inventory.jsonl; SHA-256 609b254a1a9a2e73a0960d613e560b1462ed8e12d829f4d5c03dfeb77571ad04."
+    "artifacts": ".zaur/dev-evidence/20261213T-memory-approved-context-block/RESULTS.md",
+    "post_verification_delta": "Validated a clean git archive of staged engine tree 6639c6581516f690b6f5bb48660116b6fbd6c22a from base HEAD 848a67ab: 28,203 upstream files, 198 exclusions, 305 exact deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,478,218 bytes, zero unexpected differences. Inventory SHA-256 93c0ba2c2f53d5e9765a8d130db6085721c62bf7409d468650b3a1156741a056. Content matching does not prove upstream authorship; signature unavailable."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -178,9 +178,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "0db8baf2f5baeac833843c92cfa574f1103e2431d3c922b98b1eb4b880e2a0b9",
+      "local_sha256": "531a1e1fc64849cd6d2e95c6969cea6f8bebcccb84094f5c6523a4eff0d3e3b9",
       "mode": "100644",
-      "reason": "Add an operator-only locked local context gate and read-only ZAUR SQLite memory provider initialization; covered by focused context/provider regressions."
+      "reason": "Add locked server-derived memory test grants and suppress file-backed prompt memory only for the operator-approved SQLite test profile; require the exact compact schema for its 4K context gate."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -633,9 +633,9 @@
     {
       "path": "gateway/session_local.py",
       "upstream_git_blob_sha1": "f1dc2a61b96d296cbddae9e196a52166ad1a306c",
-      "local_sha256": "d854b9779a4e63277408ec7fce38fb518070ce756d30e65309a5e74c931a1773",
+      "local_sha256": "9e75dba81218312151789c7e929ab5b64275284d7f4395174a1d65f1dc40d959",
       "mode": "100644",
-      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+      "reason": "Derives exact locked test tool grants server-side; the approval-backed memory grant is restricted to the explicit synthetic SQLite profile."
     },
     {
       "path": "gateway/session_policy.py",
@@ -906,9 +906,9 @@
     {
       "path": "hermes_cli/zaur_policy.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "06427820bb5735897599e96371d4f8c193805216169afaa61a853a3e35d1b47d",
+      "local_sha256": "4337f969a88fb164ca1589b1c590dd72a808f542eaadb46b1719d8cbb47caa26",
       "mode": "100644",
-      "reason": "Restricts locked Hermes sessions and dispatch to the operator-authorized synthetic calculator profile; no host, filesystem, network, or credential capability is added."
+      "reason": "Restricts locked sessions to server-derived exact toolsets; adds a memory-only grant solely for the operator-started approval-backed synthetic SQLite test profile."
     },
     {
       "path": "justfile",
@@ -1130,9 +1130,9 @@
     {
       "path": "tests/agent/test_ollama_num_ctx.py",
       "upstream_git_blob_sha1": "1f24cc05bef90c6df37b1f68756f3498682d3979",
-      "local_sha256": "332b65a3fa1e2b424beb1d165829a6d6460eaae07afdf00a18622b5a53b9f806",
+      "local_sha256": "f369993e7e0c4de7de6866c1bf4a9ac0bfb9d9badeaac3835a958afd5eb26f0e",
       "mode": "100644",
-      "reason": "Test the locked local inference context floor, bounded output budget, and no-compression profile behavior."
+      "reason": "Test the locked local inference context floor, bounded output budget, no-compression behavior, and the exact approval-backed memory tool surface at 4K."
     },
     {
       "path": "tests/agent/test_private_credential_writers.py",
@@ -1158,9 +1158,9 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "251f685f5bf6a3ea5b756c1e695661c6b443cb5152873426dc7dd32f2f2576b5",
+      "local_sha256": "983c43cc85660fd365097864c879035bf0b5809f914d5314352ca3390f1fb463",
       "mode": "100644",
-      "reason": "Test approved/read-only SQLite provider injection, trusted profile identity, and channel-scope separation."
+      "reason": "Test approved/read-only SQLite provider injection and verify the approval staging store remains enabled while file-backed memory is excluded from the synthetic profile prompt."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",
@@ -1891,6 +1891,13 @@
       "reason": "Covers reviewed-digest authorization, atomic approved memory batch mirroring, patch/remove recovery, quotas, rollback, concurrency, and symlink-safe deletion."
     },
     {
+      "path": "tests/tools/test_zaur_memory_test_profile.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "b527f758cdb3a476ed15096ce1cf2f064bb8bda572ff8f4e54d954e93b4a84f9",
+      "mode": "100644",
+      "reason": "Verify locked profile grants, the compact one-operation schema, and suppression of file-backed prompt memory while retaining the approval store."
+    },
+    {
       "path": "tests/tools/test_zaur_test_calculator_profile.py",
       "upstream_git_blob_sha1": null,
       "local_sha256": "72925cd1d518c944c539948945c78078ea8894623a44f1ea4cc5a6ae0e60ccc6",
@@ -1942,9 +1949,9 @@
     {
       "path": "tools/memory_tool.py",
       "upstream_git_blob_sha1": "c3756355fd74217dcd58144dd0d934bb945af263",
-      "local_sha256": "4fe0d10e61e9be163de2a05bc3e09cb26ee756c4377216ccff3e8711c3d38364",
+      "local_sha256": "e141de204692bfae308da93a050441955ac1d3c8e3474fe0022b1dae4c1e968f",
       "mode": "100644",
-      "reason": "Falla cerrada si el gate nativo de aprobación de memoria no se puede importar; añade una denegación y regresión de escritura sintética."
+      "reason": "Keep ordinary memory schema unchanged; use a compact one-operation schema only for the locked, operator-approved synthetic profile; live context validation remains open."
     },
     {
       "path": "tools/memory_tool_store.py",
@@ -2277,31 +2284,32 @@
     }
   ],
   "verified_on": "2026-12-13",
-  "verification_method": "On 2026-12-13, a clean temporary git archive of tracked engine/ at HEAD 4e6e77cc (with no engine worktree diff) was checked against the pinned upstream Git tree. It found 28,203 upstream files, 198 intentional exclusions, 304 exact deltas (22 additions), 44 EOL normalizations, and zero unexpected path/content/mode differences. Ignored build/test artifacts were excluded from the snapshot and preserved in the checkout. This establishes file correspondence, not authorship; the pinned tag/commit has no verifiable signature.",
-  "current_checkout_followup": "On 2026-12-13, the tracked engine snapshot at HEAD 4e6e77cc passed pinned-tree provenance after its current ZAUR deltas were declared; engine worktree diff was empty. See latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-memory-stability-post-4e6e77cc/hermes-provenance-current.log.",
+  "verification_method": "On 2026-12-13, clean archive of staged engine index tree 6639c6581516f690b6f5bb48660116b6fbd6c22a passed pinned upstream verification: 28,203 upstream files, 198 exclusions, 305 exact deltas (23 additions), 44 EOL normalizations, 28,226 files and zero unexpected path/content/mode differences. Ignored build/test artifacts were excluded and preserved. Content correspondence does not prove authorship; the pinned tag has no verifiable signature.",
+  "current_checkout_followup": "On 2026-12-13, staged engine source tree 6639c6581516f690b6f5bb48660116b6fbd6c22a based on HEAD 848a67ab passed the pinned Hermes verifier from a clean archive. See latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-memory-approved-context-block/RESULTS.md.",
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-13",
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "4e6e77cc991ab60af1ed44de28f2214df99a07f4",
-    "working_tree_snapshot_sha256": "609b254a1a9a2e73a0960d613e560b1462ed8e12d829f4d5c03dfeb77571ad04",
-    "snapshot_method": "git archive HEAD engine into a temporary directory after confirming git diff HEAD -- engine was empty; inventory hashes sorted relative path/mode/size/content SHA-256 JSONL",
-    "tracked_engine_files": 28225,
-    "authorized_local_additions": 22,
+    "head": "848a67ab",
+    "working_tree_snapshot_sha256": "93c0ba2c2f53d5e9765a8d130db6085721c62bf7409d468650b3a1156741a056",
+    "snapshot_method": "git archive of staged index tree 6639c6581516f690b6f5bb48660116b6fbd6c22a into a clean temporary directory; inventory of sorted relative path/mode/size/content SHA-256 JSONL",
+    "tracked_engine_files": 28226,
+    "authorized_local_additions": 23,
     "checkout_eol_normalized_files": 44,
     "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "excluded_upstream_files": 198,
-    "verified_bytes": 275461944,
-    "verified_files": 28225,
-    "verified_local_deltas": 304,
+    "verified_bytes": 275478218,
+    "verified_files": 28226,
+    "verified_local_deltas": 305,
     "verified_upstream_files": 28203,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261213T-memory-stability-post-4e6e77cc/hermes-source-inventory.jsonl",
-    "note": "Verified the tracked code corresponding to HEAD 4e6e77cc; ignored checkout artifacts were preserved and excluded. This proves content correspondence, not authorship; upstream signature is unavailable."
+    "artifact_inventory": ".zaur/dev-evidence/20261213T-memory-approved-context-block/hermes-source-inventory.jsonl",
+    "note": "Validated a clean git archive of staged engine tree 6639c6581516f690b6f5bb48660116b6fbd6c22a from base HEAD 848a67ab: 28,203 upstream files, 198 exclusions, 305 exact deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,478,218 bytes, zero unexpected differences. Inventory SHA-256 93c0ba2c2f53d5e9765a8d130db6085721c62bf7409d468650b3a1156741a056. Content matching does not prove upstream authorship; signature unavailable.",
+    "git_index_tree": "6639c6581516f690b6f5bb48660116b6fbd6c22a"
   },
-  "post_verification_delta": "Future engine edits require updating exact local_deltas path/hash/mode declarations and rerunning verification against a clean tracked source snapshot.",
+  "post_verification_delta": "Before each commit touching engine/, update exact local_deltas path/hash/mode declarations and verify a clean archive of the staged source tree.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",

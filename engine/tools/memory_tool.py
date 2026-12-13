@@ -457,6 +457,46 @@ def _build_memory_schema_overrides() -> dict[str, Any]:
     parameters = copy.deepcopy(MEMORY_SCHEMA["parameters"])
     target_schema, description = parameters["properties"]["target"], MEMORY_SCHEMA["description"]
     target_schema["enum"] = targets
+    try:
+        from hermes_cli.zaur_policy import locked_test_memory_profile_enabled
+
+        approval_backed_test_profile = locked_test_memory_profile_enabled()
+    except Exception:
+        approval_backed_test_profile = False
+    if approval_backed_test_profile:
+        # This operator-only profile exercises one approved mutation at a time. Keep its
+        # advertised schema small; normal sessions retain the full batch contract and tests.
+        return {
+            "description": (
+                "Prepares one memory change. Nothing is saved until the operator approves "
+                "the exact proposal."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["add", "patch", "remove"],
+                        "description": "Add, replace, or remove an entry.",
+                    },
+                    "target": {
+                        "type": "string",
+                        "enum": targets,
+                        "description": "The enabled memory store.",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "New text for add or replacement text for patch.",
+                    },
+                    "old_text": {
+                        "type": "string",
+                        "description": "Exact existing text to patch or remove.",
+                    },
+                },
+                "required": ["action", "target"],
+                "additionalProperties": False,
+            },
+        }
     if narrowed := _SINGLE_TARGET_TEXT.get(tuple(targets)):
         target_schema["description"], replacement = narrowed
         description = description.replace(

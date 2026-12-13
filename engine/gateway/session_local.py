@@ -320,8 +320,8 @@ def stage_local_session(authority, actor, params, *, trusted_policy=None, truste
     if locked:
         if problem := locked_session_create_problem(params):
             raise AuthorityRefusal('permission_denied', detail=problem)
-        # Session-create callers never select tools. The only non-empty locked grant is derived
-        # here from the operator-only calculator test profile at process startup.
+        # Session-create callers never select tools. Any non-empty locked test grant is derived
+        # here from an exact operator-selected process profile at startup.
         from hermes_cli.zaur_policy import locked_test_toolsets
         params = {**params, 'source': params.get('source', 'cli'), 'ignore_rules': True,
                   'toolsets': locked_test_toolsets()}

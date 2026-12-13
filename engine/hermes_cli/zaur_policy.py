@@ -19,14 +19,16 @@ LOCKED_PROFILE = "locked-v1"
 TEST_TOOL_PROFILE_ENV = "ZAUR_TEST_TOOL_PROFILE"
 TEST_TOOL_PROFILE_NAME = "calculator"
 TEST_TOOLSET = "zaur-test-calculator"
+TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
+TEST_MEMORY_PROFILE_NAME = "sqlite-approved"
+TEST_MEMORY_TOOLSET = "memory"
 
 
 def locked_test_tool_profile_enabled() -> bool:
-    """Whether this process was explicitly started with the calculator-only test profile.
+    """Whether this process has the explicit calculator-only test profile.
 
-    This is an operator launch setting, not a session-create field. It is intentionally valid
-    only for an identified locked ZAUR runtime; setting it on a general Hermes process does not
-    expose the test tool.
+    This operator launch setting is not a session-create field and is valid only for a locked
+    ZAUR runtime.
     """
     return (
         os.environ.get(TEST_TOOL_PROFILE_ENV) == TEST_TOOL_PROFILE_NAME
@@ -35,8 +37,36 @@ def locked_test_tool_profile_enabled() -> bool:
 
 
 def locked_test_toolsets() -> list[str]:
-    """The server-derived toolset selection for the explicitly enabled synthetic test profile."""
-    return [TEST_TOOLSET] if locked_test_tool_profile_enabled() else []
+    """The server-derived selection for an exact operator-started test profile."""
+    if locked_test_tool_profile_enabled():
+        return [TEST_TOOLSET]
+    if locked_test_memory_profile_enabled():
+        return [TEST_MEMORY_TOOLSET]
+    return []
+
+
+def locked_test_memory_profile_enabled() -> bool:
+    """Whether the isolated, approval-backed synthetic SQLite test profile is active."""
+    return (
+        os.environ.get(TEST_MEMORY_PROFILE_ENV) == TEST_MEMORY_PROFILE_NAME
+        and is_locked_mode()
+    )
+
+
+def locked_test_memory_tool_call_allowed(
+    enabled_toolsets: Any, disabled_toolsets: Any = None
+) -> bool:
+    """Require the operator-started memory profile and its exact single-tool grant."""
+    return (
+        locked_test_memory_profile_enabled()
+        and isinstance(enabled_toolsets, list)
+        and enabled_toolsets == [TEST_MEMORY_TOOLSET]
+        and (
+            disabled_toolsets is None
+            or isinstance(disabled_toolsets, list)
+            and TEST_MEMORY_TOOLSET not in disabled_toolsets
+        )
+    )
 
 
 def locked_test_tool_call_allowed(enabled_toolsets: Any, disabled_toolsets: Any = None) -> bool:
@@ -333,9 +363,9 @@ def locked_session_create_problem(params: Any, *, internal: bool = False) -> str
     """Explain why a session.create request is outside the locked-v1 chat contract.
 
     ``internal`` is only for the gateway's deterministic policy builder, which adds the safe
-    ``ignore_rules`` and server-derived toolsets after validating the wire request. The only
-    non-empty locked selection is the single synthetic calculator toolset, and only when its
-    process-start test profile is explicitly enabled.
+    ``ignore_rules`` and server-derived toolsets after validating the wire request. Non-empty
+    locked selections are limited to the exact operator-started calculator or approval-backed
+    memory test profile.
     """
     if not isinstance(params, Mapping):
         return "creation parameters must be an object"

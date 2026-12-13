@@ -806,6 +806,57 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(session.runtime_session_id, websocket.session_id)
         self.assertIn("session.resume", [frame["method"] for frame in websocket.sent])
 
+    async def test_sqlite_approved_profile_accepts_only_memory_schema(self) -> None:
+        websocket = FakeWebSocket(
+            schema_total=1,
+            schema_sections=[
+                {
+                    "name": "memory",
+                    "tools": [
+                        {
+                            "name": "memory",
+                            "description": "Prepares one memory change.",
+                        }
+                    ],
+                }
+            ],
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={
+                **LOCAL_ENV,
+                "ZAUR_LIVE_OLLAMA": "1",
+                "ZAUR_TEST_MEMORY_PROFILE": "sqlite-approved",
+            },
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            self.assertEqual(session.runtime_session_id, websocket.session_id)
+        self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
+
+    def test_memory_tool_inventory_is_empty_without_approved_profile(self) -> None:
+        self.assertEqual(
+            chat._expected_test_tool_policy(
+                {"ZAUR_TEST_MEMORY_PROFILE": "sqlite-readonly"}
+            ),
+            {"total": 0, "sections": []},
+        )
+        with self.assertRaisesRegex(chat.ZaurChatError, "not an authorized"):
+            chat._expected_test_tool_policy(
+                {"ZAUR_TEST_MEMORY_PROFILE": "sqlite-admin"}
+            )
+        with self.assertRaisesRegex(chat.ZaurChatError, "cannot be combined"):
+            chat._expected_test_tool_policy(
+                {
+                    "ZAUR_TEST_TOOL_PROFILE": "calculator",
+                    "ZAUR_TEST_MEMORY_PROFILE": "sqlite-approved",
+                }
+            )
+
     async def test_calculator_profile_rejects_mismatched_or_extra_tools(self) -> None:
         valid = {
             "total": 1,
