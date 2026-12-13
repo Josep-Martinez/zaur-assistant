@@ -1067,9 +1067,9 @@
     {
       "path": "terminal_backends/local_env_policy.py",
       "upstream_git_blob_sha1": "5a81ba30d2723d1f353265761e05363341086fdc",
-      "local_sha256": "d023a55153bcb9f66369d15805af3ec955f400b07f1f1f17b64d5e48c4dee522",
+      "local_sha256": "9768827eb9891af0edd16614cc005bb985ef17f8703086a3c464dc5f7b23f601",
       "mode": "100644",
-      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+      "reason": "Block disabled WhatsApp channel configuration and WhatsApp Cloud/Photon adapter secrets from Hermes child processes; ZAUR does not authorize these adapters."
     },
     {
       "path": "tests-js/electron-runtime.test.mjs",
@@ -1476,6 +1476,13 @@
       "local_sha256": "688e2d398b7995074c7e7f0763623448baf826389d6210eea62992f4b79cf3eb",
       "mode": "100644",
       "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_platform_env_overrides.py",
+      "upstream_git_blob_sha1": "6ade9cfc3d6f1555e5bc084f856e68f245f3b0b5",
+      "local_sha256": "4eb1315023e292d510b546b573707cc0015498179d239c0128e0e6333a066e02",
+      "mode": "100644",
+      "reason": "Keep ZAUR-disabled WhatsApp platform enum values out of the discovered gateway registry while preserving adapter environment bridge coverage."
     },
     {
       "path": "tests/gateway/test_profile_routing.py",
@@ -2284,30 +2291,29 @@
     }
   ],
   "verified_on": "2026-12-13",
-  "verification_method": "On 2026-12-13, clean archive of staged engine index tree 6639c6581516f690b6f5bb48660116b6fbd6c22a passed pinned upstream verification: 28,203 upstream files, 198 exclusions, 305 exact deltas (23 additions), 44 EOL normalizations, 28,226 files and zero unexpected path/content/mode differences. Ignored build/test artifacts were excluded and preserved. Content correspondence does not prove authorship; the pinned tag has no verifiable signature.",
-  "current_checkout_followup": "On 2026-12-13, staged engine source tree 6639c6581516f690b6f5bb48660116b6fbd6c22a based on HEAD 848a67ab passed the pinned Hermes verifier from a clean archive. See latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-memory-approved-context-block/RESULTS.md.",
+  "verification_method": "Clean archive verification passed with 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable. Content matching does not prove upstream authorship; signature unavailable.",
+  "current_checkout_followup": "2026-12-13: clean archive candidate from HEAD 2d1aa755 plus two reviewed working-tree files passed; see latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-runtime-min-memory-flow/hermes-source-inventory-final.jsonl.",
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-13",
     "branch": "Fase_1C-Inferencia_local_real",
-    "head": "848a67ab",
-    "working_tree_snapshot_sha256": "93c0ba2c2f53d5e9765a8d130db6085721c62bf7409d468650b3a1156741a056",
-    "snapshot_method": "git archive of staged index tree 6639c6581516f690b6f5bb48660116b6fbd6c22a into a clean temporary directory; inventory of sorted relative path/mode/size/content SHA-256 JSONL",
+    "head": "2d1aa755",
+    "working_tree_snapshot_sha256": "f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd",
+    "snapshot_method": "clean git archive of HEAD:engine with only the two reviewed current changes overlaid; sorted path/mode/size/content SHA-256 JSONL inventory",
     "tracked_engine_files": 28226,
     "authorized_local_additions": 23,
     "checkout_eol_normalized_files": 44,
     "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "excluded_upstream_files": 198,
-    "verified_bytes": 275478218,
+    "verified_bytes": 275483526,
     "verified_files": 28226,
-    "verified_local_deltas": 305,
+    "verified_local_deltas": 306,
     "verified_upstream_files": 28203,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261213T-memory-approved-context-block/hermes-source-inventory.jsonl",
-    "note": "Validated a clean git archive of staged engine tree 6639c6581516f690b6f5bb48660116b6fbd6c22a from base HEAD 848a67ab: 28,203 upstream files, 198 exclusions, 305 exact deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,478,218 bytes, zero unexpected differences. Inventory SHA-256 93c0ba2c2f53d5e9765a8d130db6085721c62bf7409d468650b3a1156741a056. Content matching does not prove upstream authorship; signature unavailable.",
-    "git_index_tree": "6639c6581516f690b6f5bb48660116b6fbd6c22a"
+    "artifact_inventory": ".zaur/dev-evidence/20261213T-runtime-min-memory-flow/hermes-source-inventory-final.jsonl",
+    "note": "Clean archive verification passed with 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable."
   },
   "post_verification_delta": "Before each commit touching engine/, update exact local_deltas path/hash/mode declarations and verify a clean archive of the staged source tree.",
   "exclusion_notes": {
