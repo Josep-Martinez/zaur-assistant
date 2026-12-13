@@ -899,7 +899,7 @@
     {
       "path": "hermes_cli/write_approval_commands.py",
       "upstream_git_blob_sha1": "48c6c912fe51bfbc690ef5ea5e68f7eb5e60da07",
-      "local_sha256": "f5a7f83883f737d50e6f081cfcdea9bf0e74e9e98f161b114055fd769ec2c4e3",
+      "local_sha256": "e34982b847e0abd43ff5b405bc4367aa1284fbba887fac12bfe611129629e9ae",
       "mode": "100644",
       "reason": "Extend Hermes memory approval with atomic ZAUR SQLite batch mirroring and operator-reviewed digest-bound single-entry patch/remove operations."
     },
@@ -997,7 +997,7 @@
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "590a068b365ae996a06ca2b1539a30989176b04580975303e5be80d12f45008f",
+      "local_sha256": "b5838e37addd772f1e1798f92499e9acc6fc40412f927d00bc6c8041c451d993",
       "mode": "100644",
       "reason": "Synchronize authorized memory batches and digest-bound single-entry patch/remove with crash-recoverable SQLite journaling under the canonical memory lock."
     },
@@ -1886,7 +1886,7 @@
     {
       "path": "tests/tools/test_write_approval.py",
       "upstream_git_blob_sha1": "86c371924fc3b6bc569ea7265bdb541b97fdbbaf",
-      "local_sha256": "daa5775cc00350514d870fdf76852badf2eb27d7e36a08c4ecdc4e4631f3a88d",
+      "local_sha256": "cf34f1e1af1dbbb79831d8ac9eb80620cf37ac17dcfc91c7a00f6e5626365258",
       "mode": "100644",
       "reason": "Covers reviewed-digest authorization, atomic approved memory batch mirroring, patch/remove recovery, quotas, rollback, concurrency, and symlink-safe deletion."
     },

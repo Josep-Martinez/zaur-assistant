@@ -408,7 +408,14 @@ def _is_single_destructive_memory_payload(payload: Any) -> bool:
         "remove",
     }:
         return False
-    if set(operation) - {"action", "old_text", "content", "new_text", "matched_entry"}:
+    if set(operation) - {
+        "action",
+        "target",
+        "old_text",
+        "content",
+        "new_text",
+        "matched_entry",
+    }:
         return False
     if (
         not isinstance(operation.get("matched_entry"), str)

@@ -363,7 +363,7 @@ def test_approved_sqlite_sync_callback_runs_inside_canonical_file_lock(
 
 
 def _stage_pinned_sqlite_patch(
-    hermes_home, tmp_path, entry="Synthetic likes cobalt tea"
+    hermes_home, tmp_path, entry="Synthetic likes cobalt tea", flat=False
 ):
     from approval import write_approval as wa
     from agent.zaur_memory_store import ZaurMemoryStore
@@ -384,20 +384,29 @@ def _stage_pinned_sqlite_patch(
     memory_id = sqlite.put(
         scope=scope, category="profile", content=entry, provenance="synthetic-test"
     )
+    payload = {
+        "action": "batch",
+        "target": "user",
+        "operations": [
+            {
+                "action": "patch",
+                "old_text": "cobalt",
+                "content": "mint",
+                "matched_entry": entry,
+            }
+        ],
+    }
+    if flat:
+        payload = {
+            "action": "patch",
+            "target": "user",
+            "old_text": "cobalt",
+            "content": "mint",
+            "matched_entry": entry,
+        }
     record = wa.stage_write(
         wa.MEMORY,
-        {
-            "action": "batch",
-            "target": "user",
-            "operations": [
-                {
-                    "action": "patch",
-                    "old_text": "cobalt",
-                    "content": "mint",
-                    "matched_entry": entry,
-                }
-            ],
-        },
+        payload,
         summary="synthetic patch",
         origin="foreground",
     )
@@ -409,6 +418,37 @@ def _stage_pinned_sqlite_patch(
         user_id=None,
     )
     return canonical, sqlite, memory_id, scope, record, mirror
+
+
+def test_approved_sqlite_flat_patch_commits_both_stores_under_lock(
+    hermes_home, tmp_path
+):
+    from approval import write_approval as wa
+    from agent.zaur_memory_store import ZaurMemoryStore
+    from hermes_cli.write_approval_commands import (
+        handle_pending_subcommand,
+        pending_record_digest,
+    )
+
+    canonical, sqlite, memory_id, scope, record, mirror = _stage_pinned_sqlite_patch(
+        hermes_home, tmp_path, flat=True
+    )
+    output = handle_pending_subcommand(
+        wa.MEMORY,
+        ["approve", record["id"]],
+        memory_store=canonical,
+        expected_pending_digest=pending_record_digest(record),
+        on_approved_memory_write=mirror,
+    )
+    assert "Approved 1" in output
+    assert canonical.user_entries == ["Synthetic likes mint tea"]
+    reopened = ZaurMemoryStore.open_read_only_for_state_home(
+        sqlite.database.parent.parent
+    )
+    assert (
+        reopened.get(scope=scope, memory_id=memory_id).content
+        == "Synthetic likes mint tea"
+    )
 
 
 def test_approved_sqlite_single_patch_commits_both_stores_under_lock(

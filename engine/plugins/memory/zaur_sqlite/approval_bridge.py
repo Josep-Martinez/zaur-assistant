@@ -414,7 +414,14 @@ def _single_mutation(payload):
         "remove",
     }:
         raise ValueError("only a single patch/remove operation is supported")
-    if set(operation) - {"action", "old_text", "content", "new_text", "matched_entry"}:
+    if set(operation) - {
+        "action",
+        "target",
+        "old_text",
+        "content",
+        "new_text",
+        "matched_entry",
+    }:
         raise ValueError("approved memory operation has unrecognized fields")
     if (
         not isinstance(operation.get("matched_entry"), str)
