@@ -1416,6 +1416,43 @@ class RuntimeManagerTests(unittest.TestCase):
                 manager.memory_review("approval", "a1b2c3d4")
         manager._run.assert_not_called()
 
+    def test_memory_review_accepts_native_rejection_journal_status(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._locked = mock.Mock(return_value=nullcontext())  # type: ignore[method-assign]
+            record = runtime.RuntimeRecord(
+                CONTAINER_ID,
+                "desktop-linux",
+                IMAGE_ID,
+                2345,
+                "start",
+                manager._broker_command(CONTAINER_ID),
+                test_memory_profile=runtime.TEST_MEMORY_APPROVED_PROFILE,
+            )
+            manager._validate_context = mock.Mock()  # type: ignore[method-assign]
+            manager._record = mock.Mock(return_value=record)  # type: ignore[method-assign]
+            manager._broker_matches = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._validated_container = mock.Mock(return_value=CONTAINER_ID)  # type: ignore[method-assign]
+            manager._probe = mock.Mock(return_value=True)  # type: ignore[method-assign]
+            manager._resolve_chat_python = mock.Mock(return_value="/fixed/python")  # type: ignore[method-assign]
+            manager._run = mock.Mock(
+                return_value=mock.Mock(
+                    returncode=0,
+                    stdout=(
+                        '{"action":"reject","id":"a1b2c3d4",'
+                        '"status":"rejected","journal":"cleared-or-absent"}'
+                    ),
+                    stderr="",
+                )
+            )  # type: ignore[method-assign]
+
+            with mock.patch("builtins.print") as output:
+                self.assertEqual(manager.memory_review("reject", "a1b2c3d4"), 0)
+
+        output.assert_called_once_with(
+            "Memory rejected: a1b2c3d4 (journal=cleared-or-absent)"
+        )
+
     def test_memory_review_rejects_output_over_limit_or_multiline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manager = self.manager(tmp)
@@ -1447,6 +1484,21 @@ class RuntimeManagerTests(unittest.TestCase):
                 with self.subTest(error=error), mock.patch("builtins.print"):
                     with self.assertRaisesRegex(runtime.RuntimeControlError, error):
                         manager.memory_review("pending")
+            manager._run = mock.Mock(
+                return_value=mock.Mock(
+                    returncode=0,
+                    stdout=(
+                        '{"action":"reject","id":"a1b2c3d4",'
+                        '"status":"rejected","journal":"unknown"}'
+                    ),
+                    stderr="",
+                )
+            )  # type: ignore[method-assign]
+            with mock.patch("builtins.print"):
+                with self.assertRaisesRegex(
+                    runtime.RuntimeControlError, "invalid result"
+                ):
+                    manager.memory_review("reject", "a1b2c3d4")
 
     def test_memory_preview_is_validated_and_terminal_escaped(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

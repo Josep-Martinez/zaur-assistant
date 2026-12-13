@@ -2362,14 +2362,26 @@ class RuntimeSupervisor:
             print(json.dumps(response, ensure_ascii=True, indent=2))
             return 0
         expected_status = "approved" if action == "approve" else "rejected"
+        expected_fields = {"action", "id", "status"}
+        journal_state: str | None = None
+        if action == "reject":
+            expected_fields.add("journal")
+            journal_state = response.get("journal")
         if (
-            set(response) != {"action", "id", "status"}
+            set(response) != expected_fields
             or response.get("action") != action
             or response.get("id") != pending_id
             or response.get("status") != expected_status
+            or (
+                action == "reject"
+                and journal_state not in {"cleared-or-absent", "retained-ambiguous"}
+            )
         ):
             raise RuntimeControlError("ZAUR memory review returned an invalid result")
-        print(f"Memory {expected_status}: {pending_id}")
+        print(
+            f"Memory {expected_status}: {pending_id}"
+            + (f" (journal={journal_state})" if journal_state is not None else "")
+        )
         return 0
 
     def chat(
