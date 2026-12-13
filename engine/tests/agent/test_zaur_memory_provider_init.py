@@ -80,6 +80,7 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
             "hermes_home": str(hermes_home),
             "agent_identity": "synthetic-profile",
             "platform": "cli",
+            "user_id": "synthetic-session-user",
         },
     )
     scope = derive_memory_scope(
@@ -114,6 +115,7 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
         "What tea does the synthetic user like?", session_id="other-session"
     )
     provider = agent._memory_manager.providers[0]
+    assert provider._scope == scope
     assert provider._store._authorize_write(scope, "preference", "write") is False
     agent._memory_manager.shutdown_all()
 
@@ -187,6 +189,76 @@ def test_locked_config_activates_only_bundled_readonly_sqlite_recall(
     agent._memory_manager.shutdown_all()
 
 
+def test_locked_local_gateway_reuses_owner_memory_scope(tmp_path, monkeypatch):
+    import agent.agent_init as module
+    import agent.agent_init_memory_provider as provider_init
+    import agent.safe_worker_policy as safe_worker
+    from hermes_cli import zaur_policy
+    from tools import context
+
+    hermes_home = tmp_path / "hermes-local-gateway"
+    state_home = tmp_path / "state-local-gateway"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+    monkeypatch.delenv("ZAUR_TEST_MEMORY_PROFILE", raising=False)
+    monkeypatch.setattr(safe_worker, "safe_worker_enabled", lambda: False)
+    monkeypatch.setattr(context, "host_feature_enabled", lambda _feature: True)
+    monkeypatch.setattr(zaur_policy, "is_locked_mode", lambda *_args: True)
+    monkeypatch.setattr(
+        provider_init,
+        "_memory_provider_init_kwargs",
+        lambda _agent, platform: {
+            "session_id": "synthetic-local-session",
+            "hermes_home": str(hermes_home),
+            "agent_identity": "synthetic-local-profile",
+            "platform": platform,
+            "user_id": "synthetic-transient-local-user",
+        },
+    )
+    cli_scope = derive_memory_scope(
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-local-profile",
+        platform="cli",
+    )
+    assert derive_memory_scope(
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-local-profile",
+        platform="local",
+    ) == cli_scope
+    store = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    store.put(
+        scope=cli_scope,
+        category="preference",
+        content="La persona ficticia prefiere sentarse junto a la ventana cuando viaja.",
+        provenance="synthetic-approved-memory",
+    )
+
+    agent = _agent()
+    agent.enabled_toolsets = []
+    agent.disabled_toolsets = ["memory"]
+    module._init_memory(
+        agent,
+        {
+            "zaur": {"security_profile": "locked-v1"},
+            "memory": {"provider": "zaur_sqlite"},
+        },
+        True,
+        "local",
+    )
+
+    assert agent._memory_manager is not None
+    provider = agent._memory_manager.providers[0]
+    assert provider._scope == cli_scope
+    assert "ventana" in agent._memory_manager.prefetch_all(
+        "¿Qué tipo de plaza suelo preferir cuando viajo?",
+        session_id="fresh-local-session",
+    )
+    assert agent._memory_manager.get_all_tool_schemas() == []
+    agent._memory_manager.shutdown_all()
+
+
 def test_locked_sqlite_approved_profile_keeps_native_pending_store(
     tmp_path, monkeypatch
 ):
@@ -218,6 +290,7 @@ def test_locked_sqlite_approved_profile_keeps_native_pending_store(
             "hermes_home": str(hermes_home),
             "agent_identity": "synthetic-approved-profile",
             "platform": platform,
+            "user_id": "synthetic-session-user",
         },
     )
 
@@ -246,6 +319,7 @@ def test_locked_sqlite_approved_profile_keeps_native_pending_store(
     assert [provider.name for provider in agent._memory_manager.providers] == [
         "zaur_sqlite"
     ]
+    assert agent._memory_manager.providers[0]._scope == scope
     assert agent._memory_manager.get_all_tool_schemas() == []
     assert "short Spanish reports" in agent._memory_manager.prefetch_all(
         "What style does the synthetic user prefer for reports?",

@@ -18,7 +18,7 @@ from agent.zaur_memory_store import ZaurMemoryStore
 
 logger = logging.getLogger(__name__)
 
-_LOCAL_PLATFORMS = frozenset({"cli", "tui", "desktop"})
+_LOCAL_PLATFORMS = frozenset({"cli", "local", "tui", "desktop"})
 _MAX_PREFETCH_CHARS = 3_200
 _MAX_RECORDS = 5
 _MAX_RECORD_CONTENT_CHARS = 900
@@ -43,6 +43,10 @@ def derive_memory_scope(
     if not isinstance(agent_identity, str) or not agent_identity.strip():
         return None
     normalized_platform = str(platform or "").strip().lower()
+    # Hermes' local gateway and CLI are two transports for the same single local
+    # owner. Keep their profile memory aligned; remote channel names remain isolated.
+    if normalized_platform == "local":
+        normalized_platform = "cli"
     normalized_user = user_id.strip() if isinstance(user_id, str) else ""
     if normalized_platform not in _LOCAL_PLATFORMS and not normalized_user:
         return None

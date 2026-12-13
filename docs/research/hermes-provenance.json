@@ -178,9 +178,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "d6c798c85c4e0a9c672786973a93c2057224889b1b6b6974b23a21ce628586e7",
+      "local_sha256": "805d9d7a97cf62dba52ec75eae86e8ce1f062732d9cf470b31e6f8677ee24169",
       "mode": "100644",
-      "reason": "In locked ZAUR only, instantiate the exact bundled zaur_sqlite provider selected by checked-in config as a scoped read-only prefetch; keep general memory-provider plugins disabled."
+      "reason": "In locked ZAUR only, instantiate the bundled read-only SQLite retriever for configured primary-local turns even when ignore_rules skips general memory; normalize local owner identity and clear transient user IDs."
     },
     {
       "path": "agent/auxiliary_client.py",
@@ -278,7 +278,7 @@
       "upstream_git_blob_sha1": null,
       "local_sha256": "3da0257a8ea7fade570295c8a47bcf20dab1d711855be69b12a95d497cb6d065",
       "mode": "100644",
-      "reason": "ZAUR-owned SQLite/FTS5 retrieval adds a bounded Spanish/English lexical alias vocabulary and synthetic in-sample/holdout recall regressions; no semantic model or external store."
+      "reason": "ZAUR-owned SQLite/FTS5 retrieval adds bounded Spanish/English lexical aliases, synthetic recall evaluations, and canonicalizes Hermes local-gateway owner scope with CLI scope."
     },
     {
       "path": "approval/context.py",
@@ -990,9 +990,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "1c1eb4b62bec5c308c4bee70d1a59f2e235230a1885266a717ed4bd64849c836",
+      "local_sha256": "93143dd9022ba9d7cc37d3c2b73df8c0b62d0c57811becc45c8a5b49c4567ab8",
       "mode": "100644",
-      "reason": "Keep the provider read-only, bounded and profile-scoped; label retrieved content as untrusted Spanish context."
+      "reason": "Keep the provider read-only, bounded and profile-scoped; label retrieved content as untrusted Spanish context and canonicalize local/CLI owner scope."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -1158,9 +1158,9 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "1f4b350755ba2b4dfee560ac303808c3a0e9c73fcb2745faacf7233e18c8926e",
+      "local_sha256": "f418c3f8ccece6a9a46416a172810726a5599e131bca387ea0e17bd887f85f9a",
       "mode": "100644",
-      "reason": "Verify locked config activates only the bundled read-only SQLite provider with no tool schemas and preserves scope/read-only constraints."
+      "reason": "Verify locked local primary prefetch survives ignore_rules without schemas, shares the CLI owner scope, and drops transient local user IDs."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",

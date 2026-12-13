@@ -1240,6 +1240,7 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
             # gateway. The approval mirror uses the same canonical CLI scope;
             # external messaging platforms never enter this test profile.
             provider_kwargs["platform"] = "cli"
+            provider_kwargs["user_id"] = None
             provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
             if manager.initialize_for_agent(
                 say=agent._emit_startup_warning, **provider_kwargs
@@ -1250,10 +1251,18 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
                 "ZAUR SQLite test memory is unavailable (%s)", type(error).__name__
             )
             agent._memory_manager = None
-    elif zaur_sqlite_runtime_recall_enabled and not skip_memory:
+    elif zaur_sqlite_runtime_recall_enabled and (
+        not skip_memory
+        or (
+            str(platform or "").strip().lower() in {"cli", "local", "tui", "desktop"}
+            and getattr(agent, "memory_agent_context", None) in {None, "primary"}
+        )
+    ):
         # ZAUR's explicitly configured provider is a bundled, read-only retrieval
-        # surface. Instantiate this exact provider directly: plugins.enabled stays
-        # empty and no user-installed memory-provider code is authorized.
+        # surface. For primary local-owner turns, this narrow prefetch stays enabled
+        # even when locked ignore_rules skips general prompt files and providers.
+        # Instantiate this exact provider directly: plugins.enabled stays empty and
+        # no user-installed memory-provider code is authorized.
         try:
             from agent.agent_init_memory_provider import _memory_provider_init_kwargs
             from agent.memory_manager import MemoryManager
@@ -1262,6 +1271,10 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
             manager = MemoryManager()
             manager.add_provider(ZaurSQLiteMemoryProvider())
             provider_kwargs = _memory_provider_init_kwargs(agent, platform)
+            if platform == "local":
+                # The local gateway is the owner's local transport, not a separate
+                # remote user namespace. Match approved CLI writes for this profile.
+                provider_kwargs["user_id"] = None
             provider_kwargs["state_home"] = os.environ.get("XDG_STATE_HOME")
             if manager.initialize_for_agent(
                 say=agent._emit_startup_warning, **provider_kwargs
