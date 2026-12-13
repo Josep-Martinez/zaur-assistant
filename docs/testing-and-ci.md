@@ -1,6 +1,25 @@
 # Pruebas, CI y estado de validación
 
-**Revisión:** 9 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. No se conectaron cuentas ni se descargaron modelos.
+**Revisión:** 13 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. No se conectaron cuentas ni se descargaron modelos.
+
+## Verificación de memoria y disponibilidad local — 13 de diciembre
+
+Identidad exacta: rama `Fase_1C-Inferencia_local_real`, commit `4e6e77cc991ab60af1ed44de28f2214df99a07f4`; Python de proyecto `3.14.9`, host macOS Darwin 27.2 arm64. La evidencia está en `.zaur/dev-evidence/20261213T-memory-stability-post-4e6e77cc/`.
+
+| Comprobación | Resultado | Evidencia y límite |
+| --- | --- | --- |
+| Suite raíz ZAUR | **297 pruebas y 172 subpruebas**, exit 0 | `root-suite.log`; ejecución con `-p no:cacheprovider` en Python 3.14.9. |
+| Memoria, approval bridge y provider | **77 pasaron**, exit 0 | `engine-memory-focal.log`; incluye SQLite store/provider y aprobación. Suite dirigida, no toda la suite Hermes. |
+| CLI de memoria | **18 pasaron**, exit 0 | `memory-admin.log`. |
+| Cache guard del gateway | **6 pasaron**, exit 0 | `cache-guard-regression-after-ignore.log`; el sentinel generado del root ahora se ignora en Git y se retiró la copia versionada accidental. |
+| Ruff | **ruff check pasó**; `ruff format --check` informó 44 archivos ya formateados | `ruff-check.log`, `ruff-format-check.log`; formato coincide con el alcance del workflow (scripts/tests), no reescribe todos los archivos upstream de `engine/`. |
+| Procedencia Hermes | **PASS** para el `engine/` versionado de HEAD `4e6e77cc`: 28.203 upstream, 198 exclusiones, 304 deltas, 44 normalizaciones CRLF, 28.225 archivos y cero diferencias inesperadas | `hermes-provenance-current.log`; el archive limpio se creó desde HEAD tras confirmar que `git diff HEAD -- engine` estaba vacío. Inventario SHA-256 `609b254a1a9a2e73a0960d613e560b1462ed8e12d829f4d5c03dfeb77571ad04`. Artefactos ignorados del checkout se excluyeron del snapshot y se conservaron. Firma upstream no verificada. |
+| Memoria aprobada | **Implementación y pruebas deterministas superadas**: add batch con preflight/una transacción SQLite; patch/remove único vinculado a preview digest y entrada exacta; journals y recover/reject seguros | Tests cubren preflight de cuota antes de escribir Hermes, rollback si falla el segundo INSERT, retry, dedupe/colisión normalizada, carrera add-patch/remove, migración redactada y limpieza de prepared rechazado solo con preimagen exacta. La imagen de ejecución no se reconstruyó: no hay prueba live de patch/remove en este commit. |
+| Ollama local | **Runtime temporal verificado**, sin inferencia en esta repetición: v0.40.21, release asset SHA-256 `f6eb3742fafa6ed9bfe337ddcb8047a4fc369bb75f4eb4097761624e19c012ac`, firma Apple Developer ID válida; `OLLAMA_NO_CLOUD=1`, escucha `127.0.0.1:11434` | `ollama-runtime.txt`, `ollama-server.log`, `ollama-listener.txt`. `qwen3.5:4b` preexistía, digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, `nvfp4`; `ollama ps` quedó vacío. No se hizo pull ni se usó `qwen2.5:3b`. |
+| Inferencia ZAUR live y Docker | **Pendiente por daemon ausente** | Docker CLI devolvió `Cannot connect to the Docker daemon at unix:///Users/josep/.docker/run/docker.sock. Is the docker daemon running?`; `./zaur macos status` salió 1. No abrí Docker Desktop porque no se podían enumerar sus contenedores persistidos antes del arranque y podría reactivar proyectos ajenos. No se considera superada ninguna prueba de inferencia live nueva sobre `4e6e77cc`. |
+| Herramientas locales | Ruff disponible; ShellCheck y actionlint no se hallaron en PATH | `environment-limitations.txt`. CI hosted no se ejecutó. No se hizo push. |
+
+Esta repetición no utilizó un modelo en inferencia ni accedió a conversaciones reales. La única petición local fue lectura de tags/model info; el servidor temporal quedó cloud-off y loopback. El flujo ZAUR→Ollama del 9 dic sigue como evidencia histórica de la revisión de la imagen `21df3d36…3370ffdf`, no como validación del nuevo commit.
 
 ## Verificación posterior a commits locales — 9 de diciembre de 2026 UTC
 
@@ -8,9 +27,9 @@ La rama quedó en `9b1a9d299138728124fdb28b94ce9f3418031715` (`fix: align live c
 
 La recuperación de streams incompletos tiene **28/28 pruebas dirigidas** en `engine/tests/agent/test_partial_stream_finish_reason.py`; evidencia `20261209T-session-memory-tools-streaming/final-checks/hermes-partial-stream-recovery-final.log`. Hermes marca el stream truncado y limita a cuatro sus continuaciones. Si se agotan, el transcript puede conservar una respuesta parcial con estado de fallo; ZAUR no la ingiere automáticamente como recuerdo SQLite. El EOF chunked real no está cubierto junto con el cliente HTTP del proveedor, y `eval_count` solo se conoce al final. Los deltas visibles son provisionales hasta un evento completo; no se ejecutan tool calls desde ellos.
 
-## Validación incremental — snapshot de trabajo sobre HEAD a556171 (9 de diciembre)
+## Validación incremental histórica — snapshot de trabajo sobre HEAD a556171 (9 de diciembre)
 
-Identidad: rama `Fase_1C-Inferencia_local_real`, HEAD base `a55617169fd27fb0a278ba158290bb10661ed98f` más el árbol local staged/unstaged y archivos fuente nuevos. Evidencia del bloque y del motor en `.zaur/dev-evidence/20261209T-session-memory-tools-streaming/`. La verificación de procedencia más reciente usa un inventario limpio de `engine/` con SHA-256 `c34233072a3c2024e25e9b2bf09a4ede786df550ca6d4b3c7176673f6fa77da9`: 28.225 archivos, 303 deltas declarados y cero diferencias inesperadas; el JSON y el JSONL están en `final-checks/hermes-provenance-final-snapshot.json` y `final-checks/hermes-source-inventory-final.jsonl`. El modelo live se probó en la imagen `sha256:21df3d36021bd8e1931dff6f4464671c7150a21129ca2f781f6170b13370ffdf`. Estos cambios aún no se han publicado; CI hosted no los ha ejecutado.
+Identidad: rama `Fase_1C-Inferencia_local_real`, HEAD base `a55617169fd27fb0a278ba158290bb10661ed98f` más el árbol local staged/unstaged y archivos fuente nuevos. Evidencia del bloque y del motor en `.zaur/dev-evidence/20261209T-session-memory-tools-streaming/`. En esa revisión, el inventario limpio de `engine/` tenía SHA-256 `c34233072a3c2024e25e9b2bf09a4ede786df550ca6d4b3c7176673f6fa77da9`: 28.225 archivos, 303 deltas declarados y cero diferencias inesperadas; el JSON y el JSONL están en `final-checks/hermes-provenance-final-snapshot.json` y `final-checks/hermes-source-inventory-final.jsonl`. La verificación posterior de HEAD `4e6e77cc` se registra al inicio de este documento. El modelo live se probó en la imagen `sha256:21df3d36021bd8e1931dff6f4464671c7150a21129ca2f781f6170b13370ffdf`. Estos cambios aún no se han publicado; CI hosted no los ha ejecutado.
 
 | Comprobación | Resultado | Evidencia y límite |
 | --- | --- | --- |

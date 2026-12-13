@@ -10,7 +10,7 @@ Los ADR registran decisiones estables. Una decisión aceptada no prueba que la i
 | [0004](0004-least-privilege.md) | Permisos mínimos y efectos autorizados | Aceptada |
 | [0005](0005-hermes-source-management.md) | Propuesta histórica de espejo Hermes y submódulo | Supersedida por ADR 0007 |
 | [0006](0006-zaur-webapp-boundary.md) | UI propia y frontera local-only con Hermes Webapp | Aceptada; UI no implementada, validación de red pendiente |
-| [0007](0007-vendor-hermes-source.md) | Incorporar Hermes como fuente vendorizada en `engine/` | Snapshot actual limpio HEAD base `a556171` + cambios locales: 303 deltas, 28.225 archivos, cero diferencias inesperadas; firma no verificada. Licencias/SBOM y CI remoto pendientes |
+| [0007](0007-vendor-hermes-source.md) | Incorporar Hermes como fuente vendorizada en `engine/` | Snapshot limpio versionado de HEAD `4e6e77cc`: 304 deltas, 28.225 archivos, cero diferencias inesperadas; firma no verificada. Licencias/SBOM y CI remoto pendientes |
 | [0008](0008-local-sqlite-memory.md) | Memoria local SQLite con autorización explícita | Aceptada experimentalmente: añadido sintético aprobado y recuperado por FTS5; schema auxiliar live validado con Qwen; semántica y update/delete operativos pendientes |
 
 Crear ADR cuando cambie runtime, fuente/actualización, frontera de seguridad, persistencia, método de instalación, permisos externos o arquitectura de interfaz.
