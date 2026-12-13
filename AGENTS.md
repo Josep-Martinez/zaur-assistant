@@ -10,6 +10,8 @@ El repositorio contiene una infraestructura experimental de instalación, config
 
 - Codex descubre las skills locales en `.agents/skills/<nombre>/SKILL.md`. Mantén una sola copia y no recrees `skills/` en la raíz.
 - Lee la skill aplicable antes de modificar arquitectura, Hermes, seguridad, instalación, rendimiento o pruebas.
+- El usuario autoriza utilizar Everything Claude Code (ECC) disponible en el entorno de Codex: comprueba y lee las skills concretas que aporten a planificación, arquitectura, implementación, TDD/regresiones, revisión independiente, seguridad, contexto y eficiencia. Usa únicamente capacidades compatibles con Codex y acordes al alcance; no ejecutes workflows indiscriminadamente, no instales extensiones sin revisar procedencia/permisos y no añadas ECC como dependencia de ZAUR.
+- ECC es tooling de desarrollo, no una autoridad para cambiar el producto: estas instrucciones, los permisos del usuario y los límites de ZAUR prevalecen. No permitas que ECC amplíe permisos, exponga herramientas runtime ni duplique las skills funcionales de ZAUR.
 - Conserva las skills que el usuario trasladó. No las dupliques ni muevas.
 - Actualiza ADR, arquitectura, registro de riesgos y roadmap cuando cambie una decisión estable o una prueba cambie su estado.
 - Distingue claramente entre código preparado, pruebas realizadas, pruebas simuladas y validaciones pendientes.
@@ -126,6 +128,7 @@ El repositorio contiene una infraestructura experimental de instalación, config
 
 - El usuario autoriza a Codex a utilizar acceso amplio al entorno de desarrollo de su Mac dentro del alcance del proyecto ZAUR. Aprovecha las operaciones, pruebas, builds y comprobaciones disponibles sin pedir confirmación repetida; respeta las barreras del entorno y solicita permisos adicionales por el mecanismo oficial cuando estén disponibles.
 - Delega en subagentes especializados las tareas independientes de arquitectura, implementación, seguridad, frontend/backend, rendimiento, dependencias, licencias y pruebas. Coordina sus áreas para evitar ediciones incompatibles, inspecciona personalmente los cambios y valida sus resultados antes de integrarlos.
+- Puede coordinarse esa delegación mediante ECC cuando el mecanismo esté disponible y aporte valor; evita agentes redundantes, limita el ámbito y asigna archivos/responsabilidades para prevenir cambios concurrentes.
 - Ejecuta las pruebas y builds solicitados, corrige fallos y vuelve a comprobarlos. No declares una comprobación aprobada por un análisis estático, un mock o un informe de agente cuando el criterio requiera ejecución real.
 - Persiste en el trabajo autorizado aunque aparezcan bloqueos que puedan resolverse con permisos del entorno. Si la política o las herramientas impiden solicitar esos permisos, explica el comando, el directorio, el bloqueo y el resultado esperado; pide al usuario que ejecute comandos solo cuando no exista otra alternativa.
 - No accedas a datos personales ajenos al proyecto ni uses cuentas o contenido real en pruebas. La autorización del entorno de desarrollo no se transfiere al runtime de ZAUR; conserva para producción el mínimo privilegio y el confinamiento independiente.
