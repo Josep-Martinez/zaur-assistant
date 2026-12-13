@@ -1,0 +1,5 @@
+Snapshot: da510b3f929fd91df3490a542e0d1bb11646c963
+Platform: macOS arm64, Python engine/.venv
+Command: ./engine/.venv/bin/python -m pytest -q tests
+Exit: 0
+Result: 323 passed, 176 subtests passed in 16.95s

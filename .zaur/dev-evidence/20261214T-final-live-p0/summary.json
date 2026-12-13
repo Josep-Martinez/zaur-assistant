@@ -1,0 +1,86 @@
+{
+  "recorded_at": "2026-12-14T00:31:00+01:00",
+  "branch": "Fase_1C-Inferencia_local_real",
+  "git_commit": "da510b3f929fd91df3490a542e0d1bb11646c963",
+  "git_tree": "3a0bfc55dcbb141f405827c7503c436a0f66b4f7",
+  "host": "macOS arm64 Apple M5 development host; Docker Desktop Linux arm64",
+  "container": {
+    "project": "zaur-f1c-recall-20261213",
+    "container_id": "430a24624404243f93a97d52ab8c0de9ae9754ddfcde1661ddefb268b987c975",
+    "image_id": "sha256:45b5715f37b34dab468d5e262b4b26ab5c194c81520a0b9333fddd66f8e812f1",
+    "image_config_digest": "sha256:e2f5a1accfdb6f593a82bda24fcc8bc1b00622a3703c5fb65d212ac3adbfa9cf",
+    "volume": "zaur-f1c-recall-20261213_hermes_data",
+    "compose_file": "compose.macos-isolated.yaml",
+    "volume_data": "synthetic only"
+  },
+  "ollama": {
+    "version": "0.40.22",
+    "endpoint": "http://127.0.0.1:11434",
+    "cloud_disabled": true,
+    "model": "qwen3.5:4b",
+    "digest": "7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13",
+    "observed_context": 4096,
+    "other_installed_models": "qwen2.5:3b was present but not used or modified"
+  },
+  "tests": {
+    "root_suite": {
+      "command": "./engine/.venv/bin/python -m pytest -q tests",
+      "exit_code": 0,
+      "result": "323 passed, 176 subtests passed in 16.95s"
+    },
+    "focused_suite": {
+      "command": "./engine/.venv/bin/python -m pytest -q tests/test_zaur_live_chat.py tests/test_config_audit.py tests/test_isolated_gateway_supervisor.py tests/test_zaur_memory_admin.py engine/tests/agent/test_zaur_memory_provider_init.py engine/tests/agent/test_zaur_memory_store.py engine/tests/plugins/memory/test_zaur_sqlite_provider.py",
+      "exit_code": 0,
+      "result": "127 passed, 42 subtests passed in 6.84s"
+    },
+    "failed_command": {
+      "command": "./engine/.venv/bin/python -m pytest -q engine/tests/agent/test_zaur_memory_provider_init.py engine/tests/agent/test_zaur_memory_store.py engine/tests/plugins/memory/test_zaur_sqlite_provider.py tests/test_zaur_live_chat.py tests/test_zaur_runtime_supervisor.py",
+      "exit_code": 4,
+      "result": "No tests ran: wrong file path; corrected command above"
+    },
+    "hermes_regression_subset": {
+      "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh on 6 recorded files (engine cwd)",
+      "exit_code": 0,
+      "result": "51 passed, 0 failed in 4.3s"
+    },
+    "cancellation_client": {
+      "result": "Current focused suite includes the new cancellation receipt race tests; independent report: 49 passed / 37 subtests for test_zaur_live_chat.py, 14 passed / 5 subtests for test_config_audit.py."
+    }
+  },
+  "live_results": {
+    "natural_memory_retrieval_only": "24/24 in-sample, 12/12 holdout, 4/4 no-result retrieval cases; lexical SQLite/FTS5 evaluation only",
+    "final_answer_known_memory": "6/6 synthetic paraphrased questions answered correctly after prompt update; one profile fact in the live test fixture",
+    "variability": "3/3 repeated known seat-preference queries answered correctly; two unknown-car queries avoided asserting a user fact",
+    "streaming": "visible text deltas observed before terminal completion on live Ollama",
+    "cancel": "cancel during active generation after first visible delta; client observed acknowledgement after receipt became terminal/interrupted; same-session follow-up succeeded and health passed",
+    "json": "Hermes auxiliary title-generation route produced JSON that passed json.loads and JSON Schema validation; this is not a general structured-output API",
+    "tool_call": "calculator test profile invoked zaur_test_add exactly once for 17+25 and returned 42; profile was restored to ordinary afterward",
+    "memory_lifecycle": "approved add, restart/new session retrieval, approved patch, approved delete; SQLite/FTS5 absence and no pending operations checked on image sha256:4da672d0... at commit 6e6345f1; this lifecycle predates the final prompt-only image da510b3f",
+    "limitations": [
+      "Small generation evaluation with a single stored profile fact; does not establish a representative 90% acceptance rate.",
+      "Retrieval is lexical FTS5 with bounded aliases, not semantic search.",
+      "Ollama prompt_eval_count is available, but effective per-request num_ctx was not independently exposed by this runner.",
+      "Host terminal Ctrl-C caused a bridge health hang until isolated compose restart; controlled RPC cancellation passed.",
+      "Live errors, stream disconnect/backpressure matrix, and full outage/recovery matrix remain incomplete."
+    ],
+    "cancel_submit_receipt_window": "Unit regression added after independent review; lost receipt is recovered by reusing same input_id and payload, then cancellation. Not reproduced live."
+  },
+  "remote_ci": {
+    "run_id": 49171317444,
+    "tested_head": "585b157fc674ffa2db9176b9613f791f2bbe58d1",
+    "result": "overall failure",
+    "passed": [
+      "Containers linux/amd64",
+      "Containers linux/arm64",
+      "Policy and scripts",
+      "Native macOS ARM64"
+    ],
+    "failed": [
+      "Dependencies and licenses"
+    ],
+    "cancelled": [
+      "Native Linux AMD64 during Hermes runtime regression subset after about 50 minutes"
+    ],
+    "applies_to_current_commit": false
+  }
+}

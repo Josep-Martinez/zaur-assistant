@@ -1,0 +1,34 @@
+ZAUR isolated runtime started (test-profiles=disabled) with local Ollama.
+ZAUR isolated runtime and local Ollama are healthy: running (test-profiles=disabled)
+CASE known-1
+zaur> Mejor sentarse junto al pasillo para tener más libertad de movimientos si es necesario.
+zaur-metrics {"stream_delta_count":19,"first_text_delta_seconds":1.2542,"last_text_delta_seconds":1.837,"message_complete_seconds":1.9946,"turn_with_stats_seconds":2.001,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":708,"output_tokens_delta":19,"session_avg_latency_seconds":1.51,"session_tokens_per_second":12.57,"model_metadata_context_length":4096}
+exit= 0
+CASE known-2
+zaur> Prefieres el pasillo.
+zaur-metrics {"stream_delta_count":6,"first_text_delta_seconds":0.7368,"last_text_delta_seconds":0.8996,"message_complete_seconds":0.9976,"turn_with_stats_seconds":1.0022,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":704,"output_tokens_delta":6,"session_avg_latency_seconds":0.92,"session_tokens_per_second":6.51,"model_metadata_context_length":4096}
+exit= 0
+CASE known-3
+zaur> En el pasillo.
+zaur-metrics {"stream_delta_count":5,"first_text_delta_seconds":0.2721,"last_text_delta_seconds":0.3997,"message_complete_seconds":0.5141,"turn_with_stats_seconds":0.5185,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":709,"output_tokens_delta":5,"session_avg_latency_seconds":0.43,"session_tokens_per_second":11.74,"model_metadata_context_length":4096}
+exit= 0
+CASE known-4
+zaur> Elija el asiento junto al pasillo, como prefiere su perfil de viaje registrado.
+zaur-metrics {"stream_delta_count":20,"first_text_delta_seconds":0.3593,"last_text_delta_seconds":0.9558,"message_complete_seconds":1.0989,"turn_with_stats_seconds":1.1034,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":706,"output_tokens_delta":20,"session_avg_latency_seconds":0.98,"session_tokens_per_second":20.42,"model_metadata_context_length":4096}
+exit= 0
+CASE known-5
+zaur> Sentarte junto al pasillo.
+zaur-metrics {"stream_delta_count":7,"first_text_delta_seconds":0.3212,"last_text_delta_seconds":0.5169,"message_complete_seconds":0.6377,"turn_with_stats_seconds":0.6408,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":705,"output_tokens_delta":7,"session_avg_latency_seconds":0.54,"session_tokens_per_second":12.9,"model_metadata_context_length":4096}
+exit= 0
+CASE known-6
+zaur> You prefer sitting by the aisle while traveling.zaur-metrics {"stream_delta_count":9,"first_text_delta_seconds":0.7108,"last_text_delta_seconds":0.97,"message_complete_seconds":1.0866,"turn_with_stats_seconds":1.0904,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":706,"output_tokens_delta":9,"session_avg_latency_seconds":0.99,"session_tokens_per_second":9.05,"model_metadata_context_length":4096}
+
+exit= 0
+CASE unknown-1
+zaur> No tengo acceso a tu dispositivo ni a la información de dónde conduces.
+zaur-metrics {"stream_delta_count":15,"first_text_delta_seconds":0.2503,"last_text_delta_seconds":0.7207,"message_complete_seconds":0.8316,"turn_with_stats_seconds":0.8358,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":553,"output_tokens_delta":15,"session_avg_latency_seconds":0.74,"session_tokens_per_second":20.17,"model_metadata_context_length":4096}
+exit= 0
+CASE unknown-2
+zaur> No existe una "contraseña bancaria" universal; cada banco tiene sus credenciales únicas y no comparto información financiera ni códigos de autenticación. Si sospechas que su seguridad está comprometida, contacte directamente a su entidad financiera o reporte el incidente a la autoridad reguladora correspondiente en su país.
+zaur-metrics {"stream_delta_count":61,"first_text_delta_seconds":0.2697,"last_text_delta_seconds":2.2988,"message_complete_seconds":2.4357,"turn_with_stats_seconds":2.4393,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":554,"output_tokens_delta":61,"session_avg_latency_seconds":2.33,"session_tokens_per_second":26.23,"model_metadata_context_length":4096}
+exit= 0

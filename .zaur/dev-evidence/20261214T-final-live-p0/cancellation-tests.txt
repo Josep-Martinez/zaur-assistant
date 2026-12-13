@@ -1,0 +1,11 @@
+Snapshot: da510b3f929fd91df3490a542e0d1bb11646c963
+Agent-assisted independent review and patch, independently reviewed by root.
+Changes: cancellation while prompt.submit awaits receipt now replays the same input_id and payload to recover the idempotent admission, then cancels it. Bounded cleanup no longer shields a child task past timeout.
+Validation reported by assigned reviewer: tests/test_zaur_live_chat.py 49 passed / 37 subtests; cancellation/receipt selection 8 passed; tests/test_config_audit.py 14 passed / 5 subtests; Ruff check, format check and git diff --check passed.
+Validation after patch in complete root suite: 323 passed / 176 subtests (16.95s).
+Live limitation: ordinary in-flight RPC cancellation has been tested on the image; the lost-submit-receipt race is currently unit-tested, not reproduced against live Ollama.
+Root-agent post-review verification after asserting the exact cancelled admission ID:
+Command: ./engine/.venv/bin/python -m pytest -q tests/test_zaur_live_chat.py -k 'timeout_cancels_the_canonical_admission or cancellation_during_submit or cancel_cleanup_timeout'
+Exit: 0
+Result: 3 passed, 46 deselected in 0.12s.
+Ruff check/format and full secret scan passed after this final test adjustment.

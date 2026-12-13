@@ -53,6 +53,8 @@ RPC_TIMEOUT_SECONDS = 15
 MAX_TURN_TIMEOUT_SECONDS = 180
 TURN_TIMEOUT_SECONDS = MAX_TURN_TIMEOUT_SECONDS
 CANCEL_CONFIRM_TIMEOUT_SECONDS = 5
+CANCEL_CLEANUP_TIMEOUT_SECONDS = 15
+CANCEL_SUBMIT_RECOVERY_TIMEOUT_SECONDS = 5
 ISOLATED_INFERENCE_PROFILE = "macos-isolated-docker"
 NORMAL_INFERENCE_PORT = 11434
 ISOLATED_INFERENCE_PORT = 11435
@@ -603,15 +605,30 @@ class LiveSession:
             or len(text) > MAX_PROMPT_CHARS
         ):
             raise ZaurChatError("prompt must contain 1 to 20000 characters")
-        receipt = await self._rpc.call(
-            "prompt.submit",
-            {
-                "session_id": self.runtime_session_id,
-                "input_id": str(uuid.uuid4()),
-                "text": text,
-            },
-            timeout_seconds=RPC_TIMEOUT_SECONDS,
-        )
+        input_id = str(uuid.uuid4())
+        try:
+            receipt = await self._rpc.call(
+                "prompt.submit",
+                {
+                    "session_id": self.runtime_session_id,
+                    "input_id": input_id,
+                    "text": text,
+                },
+                timeout_seconds=RPC_TIMEOUT_SECONDS,
+            )
+        except asyncio.CancelledError:
+            # The gateway may have committed the submission before its receipt reached
+            # this client. Replaying the same idempotency key and payload recovers that
+            # admission (or admits it once if the original send never arrived), so it
+            # can be cancelled by its canonical admission id.
+            try:
+                await asyncio.wait_for(
+                    self._recover_and_cancel_submission(input_id, text),
+                    timeout=CANCEL_CLEANUP_TIMEOUT_SECONDS,
+                )
+            except (TimeoutError, ZaurChatError):
+                pass
+            raise
         admission_id = receipt.get("admission_id")
         if not isinstance(admission_id, str) or not admission_id:
             raise ZaurChatError("gateway returned an invalid admission receipt")
@@ -665,17 +682,37 @@ class LiveSession:
         except asyncio.CancelledError:
             try:
                 await asyncio.wait_for(
-                    asyncio.shield(self._cancel_admission(admission_id)), timeout=10
+                    self._cancel_admission(admission_id),
+                    timeout=CANCEL_CLEANUP_TIMEOUT_SECONDS,
                 )
             except (TimeoutError, ZaurChatError):
                 pass
             raise
 
+    async def _recover_and_cancel_submission(self, input_id: str, text: str) -> bool:
+        """Idempotently recover an uncertain submit receipt, then cancel its admission."""
+        receipt = await self._rpc.call(
+            "prompt.submit",
+            {
+                "session_id": self.runtime_session_id,
+                "input_id": input_id,
+                "text": text,
+            },
+            timeout_seconds=min(
+                RPC_TIMEOUT_SECONDS, CANCEL_SUBMIT_RECOVERY_TIMEOUT_SECONDS
+            ),
+        )
+        admission_id = receipt.get("admission_id")
+        if not isinstance(admission_id, str) or not admission_id:
+            return False
+        return await self._cancel_admission(admission_id)
+
     async def _cancel_admission(self, admission_id: str) -> bool:
         def terminal_cancel(receipt: Mapping[str, Any]) -> bool:
-            return receipt.get("status") == "terminal" and receipt.get(
-                "outcome"
-            ) in {"cancelled", "interrupted"}
+            return receipt.get("status") == "terminal" and receipt.get("outcome") in {
+                "cancelled",
+                "interrupted",
+            }
 
         try:
             result = await self._rpc.call(

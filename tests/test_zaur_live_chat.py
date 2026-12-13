@@ -640,7 +640,10 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                 chat.ZaurChatError, "turn timed out; cancellation acknowledged"
             ):
                 await session.submit("synthetic timeout", turn_timeout=0.02)
-        self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
+        cancel = next(
+            frame for frame in websocket.sent if frame["method"] == "prompt.cancel"
+        )
+        self.assertEqual(cancel["params"]["admission_id"], "synthetic-admission")
 
     async def test_started_turn_interrupt_is_confirmed_as_cancellation(self) -> None:
         websocket = FakeWebSocket(
@@ -1290,6 +1293,107 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await task
         self.assertIn("prompt.cancel", [frame["method"] for frame in websocket.sent])
+
+    async def test_cancellation_during_submit_recovers_and_cancels_same_admission(
+        self,
+    ) -> None:
+        websocket = FakeWebSocket(complete_on_submit=False)
+        first_submit_sent = asyncio.Event()
+        release_first_submit = asyncio.Event()
+        original_send = websocket.send
+        submit_count = 0
+
+        async def hold_first_submit(data: str) -> None:
+            nonlocal submit_count
+            request = json.loads(data)
+            if request["method"] == "prompt.submit":
+                submit_count += 1
+                if submit_count == 1:
+                    # The gateway has accepted the request and queued its receipt,
+                    # but the client's send await remains pending until cancellation.
+                    await original_send(data)
+                    first_submit_sent.set()
+                    await release_first_submit.wait()
+                    return
+            await original_send(data)
+
+        websocket.send = hold_first_submit  # type: ignore[method-assign]
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            task = asyncio.create_task(session.submit("synthetic submit race"))
+            await asyncio.wait_for(first_submit_sent.wait(), timeout=1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
+        submits = [
+            frame for frame in websocket.sent if frame["method"] == "prompt.submit"
+        ]
+        self.assertEqual(len(submits), 2)
+        self.assertEqual(
+            submits[0]["params"]["input_id"], submits[1]["params"]["input_id"]
+        )
+        self.assertEqual(submits[0]["params"]["text"], submits[1]["params"]["text"])
+        cancel = next(
+            frame for frame in websocket.sent if frame["method"] == "prompt.cancel"
+        )
+        self.assertEqual(cancel["params"]["admission_id"], "synthetic-admission")
+
+    async def test_cancel_cleanup_timeout_cancels_child_and_leaves_no_task(
+        self,
+    ) -> None:
+        websocket = FakeWebSocket(complete_on_submit=False)
+        cleanup_started = asyncio.Event()
+        cleanup_finished = asyncio.Event()
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        with mock.patch.object(chat, "CANCEL_CLEANUP_TIMEOUT_SECONDS", 0.01):
+            async with chat.open_live_session(
+                env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+                attach_fn=lambda _timeout: attach_info(),
+                connect_fn=connect,
+            ) as session:
+
+                async def blocked_cancel(_admission_id: str) -> bool:
+                    cleanup_started.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        cleanup_finished.set()
+
+                session._cancel_admission = blocked_cancel  # type: ignore[method-assign]
+                task = asyncio.create_task(session.submit("synthetic bounded cleanup"))
+                for _ in range(100):
+                    if any(
+                        frame["method"] == "prompt.submit" for frame in websocket.sent
+                    ):
+                        break
+                    await asyncio.sleep(0.005)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                self.assertTrue(cleanup_started.is_set())
+                self.assertTrue(cleanup_finished.is_set())
+                await asyncio.sleep(0)
+                current = asyncio.current_task()
+                self.assertFalse(
+                    [
+                        pending
+                        for pending in asyncio.all_tasks()
+                        if pending is not current and not pending.done()
+                    ]
+                )
 
     async def test_turn_failure_is_sanitized_and_prompt_is_not_in_error(self) -> None:
         websocket = FakeWebSocket()

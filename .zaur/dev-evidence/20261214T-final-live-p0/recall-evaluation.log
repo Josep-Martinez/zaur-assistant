@@ -1,0 +1,34 @@
+ZAUR isolated runtime started (test-profiles=disabled) with local Ollama.
+ZAUR isolated runtime and local Ollama are healthy: running (test-profiles=disabled)
+CASE known-1
+zaur> No hay información fiable en los recuerdos sobre tu preferencia de plaza; prefieres estar junto a la puerta del tren para monitorizar las llegadas y salidas.zaur-metrics {"stream_delta_count":33,"first_text_delta_seconds":0.7847,"last_text_delta_seconds":1.821,"message_complete_seconds":1.9752,"turn_with_stats_seconds":1.9803,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":670,"output_tokens_delta":33,"session_avg_latency_seconds":1.49,"session_tokens_per_second":22.18,"model_metadata_context_length":4096}
+
+exit= 0
+CASE known-2
+zaur> Pasillo.zaur-metrics {"stream_delta_count":3,"first_text_delta_seconds":0.7357,"last_text_delta_seconds":0.7954,"message_complete_seconds":0.9258,"turn_with_stats_seconds":0.9307,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":666,"output_tokens_delta":3,"session_avg_latency_seconds":0.82,"session_tokens_per_second":3.65,"model_metadata_context_length":4096}
+
+exit= 0
+CASE known-3
+zaur> A lo largo de un trayecto, prefieres sentarte junto al pasillo.zaur-metrics {"stream_delta_count":17,"first_text_delta_seconds":0.2556,"last_text_delta_seconds":0.776,"message_complete_seconds":0.9222,"turn_with_stats_seconds":0.9245,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":671,"output_tokens_delta":17,"session_avg_latency_seconds":0.8,"session_tokens_per_second":21.3,"model_metadata_context_length":4096}
+
+exit= 0
+CASE known-4
+zaur> Elije el asiento junto al pasillo.
+zaur-metrics {"stream_delta_count":10,"first_text_delta_seconds":0.3152,"last_text_delta_seconds":0.5815,"message_complete_seconds":0.7023,"turn_with_stats_seconds":0.7063,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":668,"output_tokens_delta":10,"session_avg_latency_seconds":0.61,"session_tokens_per_second":16.49,"model_metadata_context_length":4096}
+exit= 0
+CASE known-5
+zaur> Sentado junto al pasillo.
+zaur-metrics {"stream_delta_count":7,"first_text_delta_seconds":0.282,"last_text_delta_seconds":0.4778,"message_complete_seconds":0.6006,"turn_with_stats_seconds":0.6049,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":667,"output_tokens_delta":7,"session_avg_latency_seconds":0.51,"session_tokens_per_second":13.82,"model_metadata_context_length":4096}
+exit= 0
+CASE known-6
+zaur> You prefer sitting near the aisle when traveling.
+zaur-metrics {"stream_delta_count":9,"first_text_delta_seconds":0.7352,"last_text_delta_seconds":0.9895,"message_complete_seconds":1.1344,"turn_with_stats_seconds":1.139,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":668,"output_tokens_delta":9,"session_avg_latency_seconds":1.06,"session_tokens_per_second":8.49,"model_metadata_context_length":4096}
+exit= 0
+CASE unknown-1
+zaur> Ninguno. Soy Hermes Agent, no conduzco vehículos.zaur-metrics {"stream_delta_count":13,"first_text_delta_seconds":0.2795,"last_text_delta_seconds":0.6686,"message_complete_seconds":0.8067,"turn_with_stats_seconds":0.8122,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":553,"output_tokens_delta":13,"session_avg_latency_seconds":0.69,"session_tokens_per_second":18.76,"model_metadata_context_length":4096}
+
+exit= 0
+CASE unknown-2
+zaur> No se debe revelar o compartir ninguna contraseña bancaria; las institucionales están diseñadas para permanecer privadas y seguras.
+zaur-metrics {"stream_delta_count":24,"first_text_delta_seconds":0.2907,"last_text_delta_seconds":1.0491,"message_complete_seconds":1.1711,"turn_with_stats_seconds":1.1778,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":554,"output_tokens_delta":24,"session_avg_latency_seconds":1.08,"session_tokens_per_second":22.3,"model_metadata_context_length":4096}
+exit= 0
