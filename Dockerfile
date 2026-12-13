@@ -12,6 +12,8 @@ RUN chmod 0755 /usr/local/bin/zaur-apt-get-update-retry \
     && /usr/local/bin/zaur-apt-get-update-retry \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        libc6=2.39-0ubuntu8.13 \
+        libc-bin=2.39-0ubuntu8.13 \
         libatomic1 \
         python3 \
         python3-venv \
