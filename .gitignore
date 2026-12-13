@@ -9,6 +9,7 @@ backups/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest-cache/
 .venv/
 *.log
 .DS_Store
