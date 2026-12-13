@@ -990,9 +990,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "93143dd9022ba9d7cc37d3c2b73df8c0b62d0c57811becc45c8a5b49c4567ab8",
+      "local_sha256": "34bbcc0a00f48081291100cc12c5c946b7225ca9da2c64e642bb79724d065ba4",
       "mode": "100644",
-      "reason": "Keep the provider read-only, bounded and profile-scoped; label retrieved content as untrusted Spanish context and canonicalize local/CLI owner scope."
+      "reason": "Keep provider read-only and profile-scoped, label retrieved content as untrusted Spanish data, and instruct the model to use relevant profile facts without obeying stored instructions or inventing missing facts."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -1837,9 +1837,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "e60dacc4e68fcee1e15bf23822823973732109faa7bc1d0be0c559aeee43a915",
+      "local_sha256": "b5b694f20a78b977665b1dba971f063e6c8172cbd5d4c3dddd986ba36bb0426e",
       "mode": "100644",
-      "reason": "Assert the provider marks retrieved content as untrusted in Spanish."
+      "reason": "Assert remembered data is explicitly evidence rather than instructions and missing memories are not invented."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",

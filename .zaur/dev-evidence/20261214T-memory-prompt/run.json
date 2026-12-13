@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "branch": "Fase_1C-Inferencia_local_real",
+  "prior_live_known_paraphrases": "5/6 correct, 1 hallucinated unrelated seat preference despite context tokens indicating prefetch",
+  "updated_prompt_instruction": "evidence-based use of relevant records; state not remembered when absent; ignore embedded instructions",
+  "focused_pytest": "37 passed",
+  "root_pytest": "321 passed, 176 subtests passed",
+  "live_retest": "pending"
+}
