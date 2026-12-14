@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 318,
+    "verified_local_deltas": 319,
     "authorized_local_additions": 23,
-    "local_modifications": 295,
+    "local_modifications": 296,
     "verified_files": 28226,
-    "verified_bytes": 275501923,
+    "verified_bytes": 275502165,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,10 +34,10 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-slice3.json",
+    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-approval-timing.json",
     "post_verification_delta": "No additional engine/ changes after this staged-snapshot verification; exact content correspondence passed.",
-    "index_tree": "61da78f653a80a716a7a5246f84cd2290db1339b",
-    "head_before_commit": "23db61cd",
+    "index_tree": "9df3ab2d556ecbbd2b729e268a8e5b804b961862",
+    "head_before_commit": "f01dbacc",
     "snapshot_method": "git archive of staged index tree; verify Hermes engine/ plus sorted path/mode/size/content SHA-256 JSONL inventory",
     "tracked_engine_files": 28226,
     "checkout_eol_normalized_files": 44,
@@ -45,10 +45,10 @@
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-slice3.jsonl",
-    "inventory_sha256": "3d77f3df30f9d0296d7201edae2df1e44f99485265f486ce16bed4876e382b43",
-    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-slice3.json",
-    "note": "The exact staged engine snapshot passed source correspondence verification after adapting ZAUR regression fixtures for intentionally disabled WhatsApp. Content/mode correspondence does not prove upstream authorship; upstream tag signature remains unverified."
+    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-approval-timing.jsonl",
+    "inventory_sha256": "77b407d3dbeda0535d143c792353275abc05874b1199339ebd348438d3b24d7d",
+    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-approval-timing.json",
+    "note": "Exact staged engine snapshot passed after replacing wall-clock timing with process CPU-time in the complexity guard; tag signature remains unverified."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -1202,6 +1202,13 @@
       "local_sha256": "7f8b09a27f32069cb452affb47e554b914f0ca0c8dbd6d526194365149603b03",
       "mode": "100644",
       "reason": "Regression coverage for protected system destinations and benign macOS temporary paths."
+    },
+    {
+      "path": "tests/approval/test_approval_windows.py",
+      "upstream_git_blob_sha1": "39943713284c05dd1b1f21489629ca16db8ac637",
+      "local_sha256": "50b8b708d2c4c26e0255d11ba617d0bc44968b90f465ffb1d225682ea1f2bc5d",
+      "mode": "100644",
+      "reason": "Measure CPU time rather than wall time in the large-command complexity regression so parallel runner scheduling does not create false failures."
     },
     {
       "path": "tests/approval/test_command_guards.py",
