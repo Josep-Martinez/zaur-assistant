@@ -1,0 +1,20 @@
+▶ not activated — using HERMES_PYTHON: /Users/josep/Projects/zaur-assistant/engine/.venv/bin/python
+▶ running per-file parallel test suite via run_tests_parallel.py
+  (TZ=UTC LANG=C.UTF-8 PYTHONHASHSEED=0; clean env)
+▶ pre-compiling bytecode cache
+▶ launching test runner
+Discovered 2 test files (~48 tests) under ['tests/tools/test_sandbox_scope_conformance.py', 'tests/tools/test_hosted_deny_by_default.py']; running with -j 10
+[ 52.1% |    25/~48 | ✓26 | ✗ 0] ✓ tests/tools/test_hosted_deny_by_default.py (26✓, 3.0s)
+[100.0% |    48/~48 | ✓58 | ✗ 0] ✓ tests/tools/test_sandbox_scope_conformance.py (32✓, 7.1s)
+
+=== Summary: 2 files, 58 tests passed, 0 failed (100% complete) in 7.2s (10 workers) ===
+  Durations cached to test_durations.json (2 files)
+
+=== Per-file subprocess time distribution ===
+  Files:   2
+  Total subprocess CPU-wall: 10.2s  (runner wall: 7.2s, parallelism: 10x)
+  P50: 7.14s  P90: 7.14s  P95: 7.14s  P99: 7.14s  Max: 7.14s
+  <1s: 0 files (0%)  <2s: 0 files (0%)
+  Top 10 slowest:
+      7.14s  tests/tools/test_sandbox_scope_conformance.py
+      3.03s  tests/tools/test_hosted_deny_by_default.py

@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 310,
+    "verified_local_deltas": 311,
     "authorized_local_additions": 23,
-    "local_modifications": 287,
+    "local_modifications": 288,
     "verified_files": 28226,
-    "verified_bytes": 275500056,
+    "verified_bytes": 275500840,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -35,7 +35,20 @@
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
     "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance.json",
-    "post_verification_delta": "Verified the exact staged engine snapshot (index tree c70c96ac3741e0942cc7aee7a03142f1c41d4791): 28,203 upstream files, 198 exclusions, 310 declared deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,500,056 bytes, zero unexpected differences. Updated seven regression tests and provenance entries after triaging removed WhatsApp expectations. Inventory SHA-256 469710e5307502dc91573268eb06ad95974a313f0c2ec9f4e7114c7b84e249d7. Content match does not prove upstream authorship; signature unavailable."
+    "post_verification_delta": "Pending exact clean-snapshot verification after adapting the hosted-scope regression for ZAUR’s synthetic calculator.",
+    "index_tree": "6e1f8056c7d6371c727c89cc9331b510b5a70f46",
+    "head_before_commit": "bf498d60",
+    "snapshot_method": "git archive of staged index tree engine/; sorted path/mode/size/content SHA-256 JSONL inventory",
+    "tracked_engine_files": 28226,
+    "checkout_eol_normalized_files": 44,
+    "verified_upstream_files": 28203,
+    "unexpected_differences": 0,
+    "result": "PASS",
+    "signature_verified": false,
+    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-calculator-delta.jsonl",
+    "inventory_sha256": "b091cb08df7c652e10fa9ad37765dfbdd0991cad2ef1abe7cd385fad715c59b7",
+    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-calculator-delta.json",
+    "note": "The exact staged engine snapshot passed the source correspondence verifier after recording the ZAUR test-calculator denial expectation. This verifies pinned content/mode correspondence plus the declared ZAUR delta, not upstream authorship; signature remains unavailable."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -1063,6 +1076,13 @@
       "local_sha256": "62820ce0d6aed02ec8eb6702f0cc1aa5fe52fd5a8365da4a05005f4bbf2edf4a",
       "mode": "100644",
       "reason": "Clarify that the listed channels are upstream Hermes capabilities; ZAUR deliberately removes Baileys and Photon, and its locked runtime allowlist is separate."
+    },
+    {
+      "path": "terminal_backends/conformance.py",
+      "upstream_git_blob_sha1": "25ffc5f3fb7f18ca8deeb9972722134bdf8ad245",
+      "local_sha256": "51748a3b47bbbeaecd75d89a45b67f9c3274d0e4c618b10a994628862187906b",
+      "mode": "100644",
+      "reason": "Adapt hosted-scope regression expectations for ZAUR’s synthetic calculator: retain default denial and verify the profile-specific refusal before handler dispatch."
     },
     {
       "path": "terminal_backends/local_env_policy.py",
@@ -2320,7 +2340,7 @@
   ],
   "verified_on": "2026-12-13",
   "verification_method": "Clean archive verification passed with 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable. Content matching does not prove upstream authorship; signature unavailable.",
-  "current_checkout_followup": "2026-12-13: clean archive candidate from engine tree now committed at 9ac9bab9 passed; see latest_tracked_worktree_verification and .zaur/dev-evidence/20261213T-runtime-min-memory-flow/hermes-source-inventory-final.jsonl.",
+  "current_checkout_followup": "2026-12-14: adapted the hosted-scope regression for ZAUR synthetic calculator refusal; exact staged engine tree verified PASS. See latest_git_object_verification and .zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-calculator-delta.json.",
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-13",
     "branch": "Fase_1C-Inferencia_local_real",
@@ -2345,7 +2365,7 @@
     "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance.json",
     "note": "The exact staged engine snapshot passed the source correspondence verifier: 28,203 upstream files, 198 exclusions, 308 declared deltas, 44 checkout EOL normalizations, 28,226 files, 275,500,614 bytes, zero unexpected differences. This verifies content and mode correspondence, not authorship; upstream signature remains unavailable."
   },
-  "post_verification_delta": "Staged snapshot index tree 37fb6906b21c7f77a6673149d30d95b65b13b06c verified on 2026-12-13 UTC before commit. Added two local delta declarations and refreshed three changed Hermes regression fixture hashes; no runtime source was changed in this delta. Result: 28,203 upstream files, 198 exclusions, 308 deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,500,614 bytes, zero unexpected differences. Inventory SHA-256 80347c31d8133d946cc317a9370560cf92e87dc70f96fa567b34994998ee3c1f. Signature not verified.",
+  "post_verification_delta": "Verified exact staged engine index tree 6e1f8056c7d6371c727c89cc9331b510b5a70f46: 28,203 upstream files, 198 exclusions, 311 declared local deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,500,840 bytes, zero unexpected differences. Inventory SHA-256 b091cb08df7c652e10fa9ad37765dfbdd0991cad2ef1abe7cd385fad715c59b7. Signature unavailable.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",
