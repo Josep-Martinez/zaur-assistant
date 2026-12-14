@@ -1,6 +1,6 @@
 # Pruebas, CI y estado de validación
 
-**Revisión:** 14 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `bdcd164f`; la imagen live se construyó desde `da510b3f929fd91df3490a542e0d1bb11646c963`. La suite raíz se ejecutó sobre `da510b3f` más el diff staged del cliente/tests de cancelación, luego comprometido sin cambios en `a1a87e0a`; `f66037c7` incluye adaptación de regresiones Hermes/procedencia; no modifica el binario de runtime probado. El árbol estaba limpio al comenzar esta revisión. No se conectaron cuentas ni se descargaron modelos.
+**Revisión:** 14 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `ef978d46`; la imagen live sigue construida desde `da510b3f929fd91df3490a542e0d1bb11646c963`, no desde HEAD. La suite raíz se repitió sobre `ef978d46`: 323 pruebas y 176 subpruebas, exit 0; evidencia `20261214T-final-live-p0/root-suite-ef978d46.txt`. La suite Hermes canónica 4/4 también pasó en este árbol; véase el snapshot añadido abajo. No se conectaron cuentas ni se descargaron modelos.
 
 ## Snapshot de continuidad — imagen `da510b3f`, validación fuente `f66037c7` (14 de diciembre)
 
@@ -8,7 +8,7 @@ Evidencia nueva: `.zaur/dev-evidence/20261214T-final-live-p0/`. Imagen exacta de
 
 | Comprobación | Resultado | Límite |
 | --- | --- | --- |
-| Suite raíz ZAUR | **323 pasadas, 176 subpruebas**, exit 0 | `./engine/.venv/bin/python -m pytest -q tests`; evidencia `root-suite.txt`. |
+| Suite raíz ZAUR | **323 pasadas, 176 subpruebas**, exit 0 | `./engine/.venv/bin/python -m pytest -q tests`; repetida en `ef978d46`; evidencia `root-suite-ef978d46.txt`. |
 | Memoria, provider, chat, cancelación, config y supervisor | **127 pasadas, 42 subpruebas**, exit 0 | Suite focal en `focused-suite.txt`. Una primera orden con ruta de test inexistente terminó exit 4; se corrigió y la orden correcta pasó. |
 | Recall léxico | 24/24 in-sample, 12/12 holdout, 4/4 sin resultados | Exactitud de recuperación SQLite/FTS5 con aliases acotados, no búsqueda semántica. |
 | Recall generativo natural | 6/6 preguntas sintéticas conocidas tras ajuste de prompt; 3/3 repeticiones de una consulta; dos desconocidas no afirmaron un hecho del usuario | Un solo recuerdo y muestra pequeña. No alcanza a demostrar el criterio representativo de ≥90 %. |
