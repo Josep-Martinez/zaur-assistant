@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove Hermes build-only JavaScript toolchains from the locked ZAUR image."""
+"""Remove build/install-only tooling from the locked ZAUR runtime payload."""
 
 from __future__ import annotations
 
@@ -12,7 +12,39 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 
-_LOCKED_REMOVALS = frozenset({"node", "npm", "pnpm"})
+_LOCKED_REMOVALS = frozenset({"node", "npm", "pnpm", "uv"})
+
+
+def _strip_pip_payload(python_root: Path, store_root: Path) -> None:
+    python_root = python_root.resolve(strict=True)
+    if not python_root.is_relative_to(store_root.resolve(strict=True)):
+        raise ValueError("Python tool-store entry escapes the store")
+    for version_dir in (python_root / "lib").glob("python*"):
+        if version_dir.is_symlink() or not version_dir.is_dir():
+            raise ValueError("Python library directory is unsafe")
+        for candidate in (
+            version_dir / "ensurepip",
+            version_dir / "site-packages" / "pip",
+        ):
+            if candidate.is_symlink():
+                candidate.unlink()
+            elif candidate.is_dir():
+                shutil.rmtree(candidate)
+            elif candidate.exists():
+                raise ValueError("Python installer payload is not a directory")
+        site_packages = version_dir / "site-packages"
+        if site_packages.is_dir() and not site_packages.is_symlink():
+            for candidate in site_packages.glob("pip-*.dist-info"):
+                if candidate.is_symlink() or not candidate.is_dir():
+                    raise ValueError("Python pip metadata is unsafe")
+                shutil.rmtree(candidate)
+    bin_dir = python_root / "bin"
+    if bin_dir.is_dir() and not bin_dir.is_symlink():
+        for candidate in bin_dir.glob("pip*"):
+            if candidate.is_symlink() or candidate.is_file():
+                candidate.unlink()
+            else:
+                raise ValueError("Python pip launcher is unsafe")
 
 
 def prune_locked_runtime(home: Path) -> list[str]:
@@ -53,6 +85,41 @@ def prune_locked_runtime(home: Path) -> list[str]:
                 raise ValueError(f"{package} tool-store entry escapes the store")
             shutil.rmtree(entry)
         removed_entries.add(entry.name)
+
+    # ZAUR's locked gateway cannot install packages or invoke arbitrary CLI tools.
+    # Preserve the bootstrap interpreter because Hermes' sealed PM venv references
+    # it, while removing its unused installer payloads from the shipped runtime.
+    bootstrap_python = tools / "uv-bootstrap-python"
+    if bootstrap_python.is_symlink():
+        raise ValueError("uv bootstrap Python root must not be a symlink")
+    if bootstrap_python.exists() and not bootstrap_python.is_dir():
+        raise ValueError("uv bootstrap Python root is not a directory")
+
+    python_fact = packages["python"]
+    python_entry_value = python_fact.get("entry")
+    if not isinstance(python_entry_value, str) or not python_entry_value:
+        raise ValueError("Python tool-store entry is invalid")
+    python_relative = PurePosixPath(python_entry_value)
+    if python_relative.is_absolute() or any(
+        part in {"", ".", ".."} for part in python_relative.parts
+    ):
+        raise ValueError("Python tool-store entry is unsafe")
+    python_entry = tools.joinpath(*python_relative.parts)
+    if python_entry.is_symlink() or not python_entry.is_dir():
+        raise ValueError("Python tool-store entry is missing or unsafe")
+    python_root = python_entry.resolve(strict=True)
+    _strip_pip_payload(python_root, tools)
+    if bootstrap_python.is_dir() and not bootstrap_python.is_symlink():
+        for candidate in bootstrap_python.iterdir():
+            if candidate.is_symlink():
+                resolved = candidate.resolve(strict=True)
+                if not resolved.is_relative_to(bootstrap_python.resolve(strict=True)):
+                    raise ValueError(
+                        "uv bootstrap Python symlink escapes the tool store"
+                    )
+                continue
+            if candidate.is_dir() and candidate.name.startswith("cpython-"):
+                _strip_pip_payload(candidate, bootstrap_python)
 
     # Hermes takes short-lived coordination locks while reading the pinned venv.
     # Keep executable state in the image but redirect only those mutable files to
@@ -98,10 +165,14 @@ def prune_locked_runtime(home: Path) -> list[str]:
         for child in tools.iterdir()
         if child.name.lower() in _LOCKED_REMOVALS
         or child.name.lower().startswith(("node-", "npm-", "pnpm-"))
+        or (
+            child.name.lower().startswith("uv-")
+            and child.name.lower() != "uv-bootstrap-python"
+        )
     ]
     if leftovers:
         raise ValueError(
-            "untracked JavaScript toolchain artifacts remain in the Hermes tool store"
+            "untracked build/install toolchain artifacts remain in the Hermes tool store"
         )
 
     mode = stat.S_IMODE(facts_path.stat().st_mode)

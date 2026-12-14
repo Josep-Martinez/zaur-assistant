@@ -67,10 +67,13 @@ def validate_runtime_artifacts(
     packages = store_facts.get("packages")
     if not isinstance(packages, dict):
         raise RuntimeArtifactError("Hermes tool-store facts have no package inventory")
+    python_fact = packages.get("python")
+    if not isinstance(python_fact, dict):
+        raise RuntimeArtifactError("Hermes tool-store facts do not select Python")
     if runtime_profile not in {"hermes", "zaur-locked"}:
         raise RuntimeArtifactError("runtime profile is unsupported")
     if runtime_profile == "zaur-locked":
-        forbidden = {"node", "npm", "pnpm"}.intersection(packages)
+        forbidden = {"node", "npm", "pnpm", "uv"}.intersection(packages)
         if forbidden:
             raise RuntimeArtifactError(
                 f"ZAUR locked runtime contains forbidden toolchain facts: {', '.join(sorted(forbidden))}"
@@ -80,15 +83,41 @@ def validate_runtime_artifacts(
             for child in store.iterdir()
             if child.name.lower() in {"node", "npm", "pnpm"}
             or child.name.lower().startswith(("node-", "npm-", "pnpm-"))
+            or (
+                child.name.lower().startswith("uv-")
+                and child.name.lower() != "uv-bootstrap-python"
+            )
         )
         if leftovers:
             raise RuntimeArtifactError(
                 f"ZAUR locked runtime contains untracked toolchain artifacts: {', '.join(leftovers)}"
             )
+        python_root = _safe_store_entry(store, python_fact.get("entry"), "Python")
+        python_roots = [python_root]
+        bootstrap_root = store / "uv-bootstrap-python"
+        if bootstrap_root.exists():
+            if bootstrap_root.is_symlink() or not bootstrap_root.is_dir():
+                raise RuntimeArtifactError("uv bootstrap Python root is unsafe")
+            for candidate in bootstrap_root.iterdir():
+                if candidate.is_symlink():
+                    resolved = candidate.resolve()
+                    if not resolved.is_relative_to(bootstrap_root.resolve()):
+                        raise RuntimeArtifactError(
+                            "uv bootstrap Python symlink escapes the tool store"
+                        )
+                elif candidate.is_dir() and candidate.name.startswith("cpython-"):
+                    python_roots.append(candidate)
+        if any(
+            (version_dir / "ensurepip").exists()
+            or (version_dir / "site-packages" / "pip").exists()
+            or any((version_dir / "site-packages").glob("pip-*.dist-info"))
+            for root in python_roots
+            for version_dir in (root / "lib").glob("python*")
+        ) or any(any((root / "bin").glob("pip*")) for root in python_roots):
+            raise RuntimeArtifactError(
+                "ZAUR locked runtime contains installer-only pip artifacts"
+            )
 
-    python_fact = packages.get("python")
-    if not isinstance(python_fact, dict):
-        raise RuntimeArtifactError("Hermes tool-store facts do not select Python")
     python_entry = _safe_store_entry(store, python_fact.get("entry"), "Python")
     _require_executable(python_entry / "bin" / "python3", "pinned Hermes Python")
 
@@ -100,12 +129,6 @@ def validate_runtime_artifacts(
             continue
         _safe_store_entry(store, fact.get("entry"), f"{name!r}")
         active_entries += 1
-
-    uv_candidates = sorted(store.glob("uv-*/uv"))
-    if not any(path.is_file() and os.access(path, os.X_OK) for path in uv_candidates):
-        raise RuntimeArtifactError(
-            "pinned Hermes uv bootstrap is missing from the tool store"
-        )
 
     install_key = hashlib.sha256(str(install_root).encode("utf-8")).hexdigest()[:16]
     state = home / "installs" / install_key
@@ -215,7 +238,7 @@ def main() -> int:
         print(f"Hermes runtime artifact check failed: {exc}", file=sys.stderr)
         return 1
     print(
-        f"Hermes runtime artifacts verified: Python, uv, venv, launchers, and {count} active tool entries."
+        f"Hermes runtime artifacts verified: Python, prebuilt venv, launchers, and {count} active tool entries."
     )
     return 0
 

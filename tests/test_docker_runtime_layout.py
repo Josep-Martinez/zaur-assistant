@@ -319,7 +319,12 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             check_preflight(config, project, [], [], [])
 
     def _make_runtime_artifacts(
-        self, root: Path, *, include_node: bool = True
+        self,
+        root: Path,
+        *,
+        include_node: bool = True,
+        include_uv: bool = True,
+        include_pip: bool = True,
     ) -> tuple[Path, Path, Path, Path, Path]:
         home = root / "var/lib/zaur/hermes"
         install_root = root / "opt/hermes-agent"
@@ -328,11 +333,50 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         python_entry = tools / "python-3.14"
         node_entry = tools / "node-22"
         uv_entry = tools / "uv-0.13.5-linux-x86_64/uv"
-        for path in (python_entry / "bin/python3", uv_entry):
+        artifact_paths = [python_entry / "bin/python3"]
+        if include_uv:
+            artifact_paths.append(uv_entry)
+        for path in artifact_paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             path.chmod(0o755)
         packages = {"python": {"entry": "python-3.14"}}
+        if include_uv:
+            packages["uv"] = {"entry": "uv-0.13.5-linux-x86_64"}
+            bootstrap = tools / "uv-bootstrap-python/cpython-3.14"
+            bootstrap.mkdir(parents=True)
+            (bootstrap / "python3").write_text("synthetic\n", encoding="utf-8")
+            if include_pip:
+                bootstrap_pip = bootstrap / "lib/python3.14/site-packages/pip"
+                bootstrap_pip.mkdir(parents=True)
+                (bootstrap_pip / "__init__.py").write_text(
+                    "# fixture\n", encoding="utf-8"
+                )
+                (
+                    bootstrap / "lib/python3.14/site-packages/pip-26.2.2.dist-info"
+                ).mkdir()
+                (bootstrap / "lib/python3.14/ensurepip/_bundled").mkdir(parents=True)
+                (bootstrap / "lib/python3.14/ensurepip/_bundled/pip.whl").write_bytes(
+                    b"synthetic\n"
+                )
+                (bootstrap / "bin").mkdir()
+                for name in ("pip", "pip3"):
+                    path = bootstrap / "bin" / name
+                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    path.chmod(0o755)
+        if include_pip:
+            python_root = tools / "python-3.14"
+            pip_root = python_root / "lib/python3.14/site-packages/pip"
+            pip_root.mkdir(parents=True)
+            (pip_root / "__init__.py").write_text("# fixture\n", encoding="utf-8")
+            (python_root / "lib/python3.14/site-packages/pip-26.2.2.dist-info").mkdir()
+            ensurepip = python_root / "lib/python3.14/ensurepip"
+            (ensurepip / "_bundled").mkdir(parents=True)
+            (ensurepip / "_bundled/pip.whl").write_bytes(b"synthetic\n")
+            for name in ("pip", "pip3", "pip3.14"):
+                path = python_root / "bin" / name
+                path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                path.chmod(0o755)
         if include_node:
             node_entry.mkdir(parents=True)
             packages["node"] = {"entry": "node-22"}
@@ -401,7 +445,7 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
                 self._make_runtime_artifacts(Path(directory))
             )
             self.assertEqual(
-                validate_runtime_artifacts(home, install_root, user_launcher), 2
+                validate_runtime_artifacts(home, install_root, user_launcher), 3
             )
 
     def test_runtime_artifact_checker_rejects_a_missing_optional_tool_entry(
@@ -436,12 +480,39 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
                     runtime_profile="zaur-locked",
                 )
 
+    def test_zaur_locked_checker_rejects_uv_and_installer_python(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(Path(directory), include_node=False)
+            )
+            with self.assertRaisesRegex(RuntimeArtifactError, "uv"):
+                validate_runtime_artifacts(
+                    home, install_root, user_launcher, runtime_profile="zaur-locked"
+                )
+
+    def test_zaur_locked_checker_rejects_pip_without_uv(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home, install_root, user_launcher, _node_entry, _pm_marker = (
+                self._make_runtime_artifacts(
+                    Path(directory), include_node=False, include_uv=False
+                )
+            )
+            with self.assertRaisesRegex(RuntimeArtifactError, "pip"):
+                validate_runtime_artifacts(
+                    home, install_root, user_launcher, runtime_profile="zaur-locked"
+                )
+
     def test_zaur_locked_checker_accepts_honest_facts_without_node_npm_or_pnpm(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home, install_root, user_launcher, _node_entry, _pm_marker = (
-                self._make_runtime_artifacts(Path(directory), include_node=False)
+                self._make_runtime_artifacts(
+                    Path(directory),
+                    include_node=False,
+                    include_uv=False,
+                    include_pip=False,
+                )
             )
             packages = json.loads(
                 (home / "tools/facts.json").read_text(encoding="utf-8")
@@ -461,11 +532,21 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
         """Omitting PM facts must not hide a leftover executable tree in the image."""
         with tempfile.TemporaryDirectory() as directory:
             home, install_root, user_launcher, _node_entry, _pm_marker = (
-                self._make_runtime_artifacts(Path(directory), include_node=False)
+                self._make_runtime_artifacts(
+                    Path(directory),
+                    include_node=False,
+                    include_uv=False,
+                    include_pip=False,
+                )
             )
-            for name in ("node-22", "npm-12", "pnpm-12"):
+            for name in (
+                "node-22",
+                "npm-12",
+                "pnpm-12",
+                "uv-0.13.5-linux-x86_64",
+            ):
                 entry = home / "tools" / name
-                entry.mkdir()
+                entry.mkdir(exist_ok=True)
                 (entry / "tool-fixture").write_text("synthetic\n", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeArtifactError, "node|npm|pnpm"):
                 validate_runtime_artifacts(
@@ -491,10 +572,38 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
 
             removed = prune_locked_runtime(home)
 
-            self.assertCountEqual(removed, ("node-22", "npm-12", "pnpm-12"))
+            self.assertCountEqual(
+                removed,
+                (
+                    "node-22",
+                    "npm-12",
+                    "pnpm-12",
+                    "uv-0.13.5-linux-x86_64",
+                ),
+            )
             cleaned_facts = json.loads(facts_path.read_text(encoding="utf-8"))
             self.assertEqual(set(cleaned_facts["packages"]), {"python"})
             self.assertTrue((tools / "python-3.14/bin/python3").is_file())
+            python_root = tools / "python-3.14"
+            self.assertFalse(
+                (python_root / "lib/python3.14/site-packages/pip").exists()
+            )
+            self.assertFalse(
+                (
+                    python_root / "lib/python3.14/site-packages/pip-26.2.2.dist-info"
+                ).exists()
+            )
+            self.assertFalse((python_root / "lib/python3.14/ensurepip").exists())
+            self.assertFalse(any((python_root / "bin").glob("pip*")))
+            self.assertTrue(
+                (tools / "uv-bootstrap-python/cpython-3.14/python3").is_file()
+            )
+            self.assertFalse(
+                (
+                    tools
+                    / "uv-bootstrap-python/cpython-3.14/lib/python3.14/site-packages/pip"
+                ).exists()
+            )
             install_key = next((home / "installs").iterdir()).name
             install_state = home / "installs" / install_key
             self.assertEqual(
