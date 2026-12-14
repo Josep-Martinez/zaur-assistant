@@ -33,10 +33,15 @@ class _RunningAgent:
 
 async def _busy_rig(tmp_path, monkeypatch):
     from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
+    # This inert fixture models an explicitly authorized Cloud identity. ZAUR
+    # does not enable or ship the WhatsApp transport itself.
+    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={
+        'session_path': str(tmp_path / 'wa'),
+        'dm_policy': 'allowlist',
+        'allow_from': ['15551234567'],
+    }))
     adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='busy-voice')
     runner._wire_adapter_handlers(adapter)
@@ -50,7 +55,7 @@ async def _busy_rig(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, '_effective_busy_input_mode', lambda source: 'interrupt')
     monkeypatch.setattr(runner, '_should_echo_stt_transcripts', lambda: True)
     monkeypatch.setattr(runner, '_handle_message_with_agent', lambda *a, **k: None)
-    source = adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm')
+    source = adapter.build_source(chat_id=CHAT, user_id='15551234567', chat_type='dm')
     turn = runner._session_state(runner._session_key_for_source(source)).turn
     turn.agent = _RunningAgent()
     turn.event = MessageEvent(text='long task', source=source, message_id='t0')
@@ -139,7 +144,7 @@ async def test_same_clip_forwarded_to_another_chat_still_echoes_there(tmp_path, 
     clip = tmp_path / 'note.ogg'
     clip.write_bytes(b'OggS forwarded clip')
     other = runner.adapters[Platform.WHATSAPP_CLOUD].build_source(
-        chat_id='15557654321@s.whatsapp.net', user_id=CHAT, chat_type='dm')
+        chat_id='15557654321@s.whatsapp.net', user_id='15551234567', chat_type='dm')
     try:
         restored = await _admit_busy_voice(runner, authority, source, clip)
         forwarded = MessageEvent(text='', message_type=MessageType.VOICE, source=other, message_id='f1',
@@ -168,7 +173,7 @@ async def test_a_forwarded_copy_never_takes_the_busy_messages_transcript(tmp_pat
     clip = tmp_path / 'note.ogg'
     clip.write_bytes(b'OggS forwarded busy clip')
     other = runner.adapters[Platform.WHATSAPP_CLOUD].build_source(
-        chat_id='15557654321@s.whatsapp.net', user_id=CHAT, chat_type='dm')
+        chat_id='15557654321@s.whatsapp.net', user_id='15551234567', chat_type='dm')
     try:
         restored = await _admit_busy_voice(runner, authority, source, clip)
         forwarded = MessageEvent(text='', message_type=MessageType.VOICE, source=other, message_id='f1',

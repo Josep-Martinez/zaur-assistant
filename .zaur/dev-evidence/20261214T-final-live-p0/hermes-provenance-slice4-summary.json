@@ -1,0 +1,12 @@
+{
+  "branch": "Fase_1C-Inferencia_local_real",
+  "tracked_engine_files": 28226,
+  "verified_bytes": 275502763,
+  "inventory": "hermes-engine-index-slice4-inventory.jsonl",
+  "inventory_sha256": "fae3e364aceb668c3b90efad3fd124ebbb8d8497c410d55507ba7a777ddeb58d",
+  "verification_log": "hermes-provenance-slice4-final-verification.txt",
+  "result": "PASS",
+  "root_index_tree_at_snapshot": "a6fed548a505d199040430ba7688484a84070879",
+  "index_tree": "a6fed548a505d199040430ba7688484a84070879",
+  "engine_tree": "ad1cec6337ae27a434fad5946e4f535b40dda6ba"
+}

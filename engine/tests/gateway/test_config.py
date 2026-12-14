@@ -1253,15 +1253,6 @@ class TestHomeChannelEnvOverrides:
                 ("C123", "Ops"),
             ),
             (
-                Platform.WHATSAPP,
-                PlatformConfig(enabled=True),
-                {
-                    "WHATSAPP_HOME_CHANNEL": "1234567890@lid",
-                    "WHATSAPP_HOME_CHANNEL_NAME": "Owner DM",
-                },
-                ("1234567890@lid", "Owner DM"),
-            ),
-            (
                 Platform.SIGNAL,
                 PlatformConfig(
                     enabled=True,
@@ -1319,6 +1310,18 @@ class TestHomeChannelEnvOverrides:
             home = config.platforms[platform].home_channel
             assert home is not None, f"{platform.value}: home_channel should not be None"
             assert (home.chat_id, home.name) == expected, platform.value
+
+    def test_legacy_whatsapp_env_does_not_activate_retired_platform(self, tmp_path, monkeypatch):
+        """Legacy WhatsApp home-channel variables must not restore the retired adapter."""
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        monkeypatch.setenv("WHATSAPP_HOME_CHANNEL", "1234567890@lid")
+        monkeypatch.setenv("WHATSAPP_HOME_CHANNEL_NAME", "Owner DM")
+        config = GatewayConfig()
+
+        _apply_env_overrides(config)
+
+        assert Platform.WHATSAPP not in config.platforms
 
 
 class TestMultiplexProfilesEnvOverride:

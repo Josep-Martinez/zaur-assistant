@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
 from gateway.session_authority import initialize_session_authority
@@ -13,18 +13,19 @@ from gateway.session_ingress import admit_message
 from persistence.core.errors import AuthorityRefusal
 from persistence_assembly import close_stores_under
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'fixture-chat'
+USER = 'fixture-user'
 
 
 async def _authority(tmp_path, monkeypatch):
-    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', USER)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
+    adapter = Adapter()
+    adapter.gateway_runner, runner.adapters = runner, {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='named')
     runner._wire_adapter_handlers(adapter)
-    return authority, adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm')
+    return authority, adapter.build_source(chat_id=CHAT, user_id=USER, chat_type='dm')
 
 
 @pytest.mark.asyncio
@@ -87,7 +88,7 @@ async def test_trust_clause_refusal_is_not_named_to_the_chat(tmp_path, monkeypat
                 await prepare_native(authority.runner, MessageEvent(text='hi', source=source))
             reply = await admit_message(authority, MessageEvent(text='hi', source=source, message_id='m1'))
         assert raised.value.reason == 'invalid_params' and raised.value.field == clause
-        # The reply reaches everyone in a group chat: a trust/provenance check stays generic there,
+        # A trust/provenance check stays generic in the chat,
         # so a sender probing forged trust fields learns nothing; the operator log keeps the clause.
         assert 'invalid_params' in reply and clause not in reply and 'provenance' not in reply, reply
         assert any(clause in record.getMessage() and 'invalid_params' in record.getMessage()

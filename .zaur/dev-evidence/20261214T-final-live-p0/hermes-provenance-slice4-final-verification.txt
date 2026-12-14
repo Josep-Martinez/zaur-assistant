@@ -1,0 +1,16 @@
+root_index_tree=a6fed548a505d199040430ba7688484a84070879
+engine_tree=ad1cec6337ae27a434fad5946e4f535b40dda6ba
+command=python3 scripts/verify_hermes_vendor.py --engine-root <git-archive>/engine
+exit_code=0
+{
+  "authorized_local_additions": 23,
+  "checkout_eol_normalized_files": 44,
+  "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+  "excluded_upstream_files": 198,
+  "result": "PASS",
+  "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+  "verified_bytes": 275502763,
+  "verified_files": 28226,
+  "verified_local_deltas": 322,
+  "verified_upstream_files": 28203
+}
