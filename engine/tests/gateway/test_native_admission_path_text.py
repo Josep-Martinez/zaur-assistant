@@ -2,7 +2,7 @@
 on its leading ``/``: native admission queues it and replays it as text (#141221)."""
 import pytest
 
-from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.session_authority import initialize_session_authority
@@ -10,19 +10,19 @@ from gateway.session_envelope import restore_native
 from gateway.session_ingress import admit_message
 from persistence_assembly import close_stores_under
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'fixture-chat'
 
 
 @pytest.mark.asyncio
 async def test_path_text_typed_command_is_admitted_as_text(tmp_path, monkeypatch):
-    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
+    adapter = Adapter()
+    adapter.gateway_runner, runner.adapters = runner, {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='path')
     runner._wire_adapter_handlers(adapter)
-    source = adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm')
+    source = adapter.build_source(chat_id=CHAT, user_id='fixture-user', chat_type='dm')
     text = '/Users/me/notes.md is broken'
     try:
         receipt = await authority.admit_native(MessageEvent(text=text, source=source, message_id='p1',

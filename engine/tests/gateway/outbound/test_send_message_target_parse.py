@@ -330,10 +330,9 @@ def test_e164_target_still_requires_phone_platform() -> None:
     assert _parse_target_ref("matrix", "+15551234567")[2] is False
 
 
-def test_send_message_routes_whatsapp_group_jid_without_home_fallback() -> None:
-    whatsapp_cfg = SimpleNamespace(enabled=True, token=None, extra={"api_url": "http://bridge"})
+def test_send_message_rejects_retired_whatsapp_without_home_fallback() -> None:
     config = SimpleNamespace(
-        platforms={Platform.WHATSAPP: whatsapp_cfg},
+        platforms={},
         get_home_channel=lambda _platform: SimpleNamespace(chat_id="15551234567@s.whatsapp.net"),
     )
 
@@ -353,17 +352,9 @@ def test_send_message_routes_whatsapp_group_jid_without_home_fallback() -> None:
             )
         )
 
-    assert result["success"] is True
-    assert "note" not in result
-    send_mock.assert_awaited_once_with(
-        Platform.WHATSAPP,
-        whatsapp_cfg,
-        "120363408391911677@g.us",
-        "hello group",
-        thread_id=None,
-        media_files=[],
-        force_document=False,
-    )
+    assert "could not resolve" in result["error"].lower()
+    assert "whatsapp" in result["error"].lower()
+    send_mock.assert_not_awaited()
 
 
 def test_resolved_opaque_plugin_target_uses_directory_id() -> None:

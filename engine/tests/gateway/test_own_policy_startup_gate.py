@@ -7,10 +7,10 @@ from gateway.run import GatewayRunner
 
 
 @pytest.mark.asyncio
-async def test_unrelated_allow_all_does_not_bypass_own_policy_open_gate(
+async def test_retired_whatsapp_never_registers_even_with_open_policy(
     monkeypatch, tmp_path,
 ):
-    """TELEGRAM_ALLOW_ALL_USERS must not satisfy WhatsApp's open-policy opt-in."""
+    """An upstream WhatsApp config cannot activate an adapter removed from ZAUR."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.delenv("GATEWAY_ALLOW_ALL_USERS", raising=False)
     monkeypatch.delenv("WHATSAPP_ALLOW_ALL_USERS", raising=False)
@@ -30,7 +30,7 @@ async def test_unrelated_allow_all_does_not_bypass_own_policy_open_gate(
     ok = await runner.start()
 
     assert ok is True
-    assert runner.should_exit_cleanly is True
-    assert "whatsapp" in (runner.exit_reason or "").lower()
+    assert Platform.WHATSAPP not in runner.adapters
+    assert Platform.WHATSAPP_CLOUD not in runner.adapters
 
 

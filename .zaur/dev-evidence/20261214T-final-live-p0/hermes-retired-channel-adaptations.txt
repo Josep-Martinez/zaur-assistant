@@ -1,0 +1,17 @@
+Hermes failure-triage follow-up
+Timestamp: 2026-12-14 UTC
+Branch: Fase_1C-Inferencia_local_real
+Commit under test: working tree after a1a87e0a; adaptations not committed at capture time
+
+Initial reproduction was the canonical runner partition recorded in hermes-canonical-slice-1.txt. The 13 failures occurred in seven files, all from removed WhatsApp platform assumptions or fixtures:
+- Generic admission ordering, path-as-text, stop-fence and off-loop secret-scope tests instantiated the deleted synthetic WhatsApp adapter. Replaced only their fixture transport with the maintained synthetic Telegram adapter and retained the assertions over generic behavior.
+- The startup gate test expected an upstream WhatsApp adapter to initialize. It now asserts that even an open-policy WhatsApp configuration cannot register an adapter in ZAUR.
+- The built-in checker test now excludes exactly the two removed WhatsApp platform values and asserts there is no plugin checker for either; checker coverage remains required for the other built-ins/plugins.
+- WhatsApp group-JID outbound test expected dispatch. It now asserts unresolved WhatsApp routing fails closed and never invokes the sender.
+
+Repro command (working directory: engine/):
+HERMES_PYTHON="$PWD/.venv/bin/python" bash scripts/run_tests.sh tests/gateway/test_native_admission_arrival_order.py tests/gateway/test_native_admission_path_text.py tests/gateway/test_stop_waits_for_admissions_in_flight.py tests/gateway/test_native_execution_secret_scope_off_loop.py tests/gateway/test_own_policy_startup_gate.py tests/gateway/test_platform_connected_checkers.py tests/gateway/outbound/test_send_message_target_parse.py -q
+
+Result: exit 0; 7 files, 37 tests passed, zero failed, 12.8 seconds. Ruff on all seven files passed. Secret scan and git diff --check passed. Provenance declarations were updated with each local hash and reason; the two previously unmodified upstream tests were pinned to blob IDs fetched from the exact v0.23.6 commit. A full vendor verification is required before commit.
+
+This targeted pass does not mean the complete canonical Hermes suite passed: only the seven failing files were rerun, and only partition 1/4 was executed. Re-run the full partition after adaptation when time/resources permit.

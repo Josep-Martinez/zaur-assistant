@@ -7,27 +7,27 @@ import threading
 
 import pytest
 
-from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
 from gateway.session_authority import SessionAuthority, initialize_session_authority
 from persistence_assembly import close_stores_under, store_location
 from tests.waiting import async_wait_until
 
-X = '15551234567@s.whatsapp.net'
+X = 'fixture-chat'
 
 
 @pytest.mark.asyncio
 async def test_stop_cancels_an_input_that_passed_the_fence_and_waits_on_the_writer(tmp_path, monkeypatch):
     from gateway.session_ingress import admit_message
-    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)  # no drain: rows stay as admitted
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP_CLOUD: adapter}
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='stop-wait')
-    source = adapter.build_source(chat_id=X, user_id=X, chat_type='dm')
+    source = adapter.build_source(chat_id=X, user_id='fixture-user', chat_type='dm')
     route = runner._session_key_for_source(source)
     await authority.admit_native(MessageEvent(text='text x0', source=source, message_id='x0'))
 

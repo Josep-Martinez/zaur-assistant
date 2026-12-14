@@ -1,12 +1,16 @@
 {
-  "authorized_local_additions": 23,
-  "checkout_eol_normalized_files": 44,
   "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
-  "excluded_upstream_files": 198,
-  "result": "PASS",
   "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
-  "verified_bytes": 275500614,
+  "result": "PASS",
+  "verified_upstream_files": 28203,
+  "excluded_upstream_files": 198,
+  "verified_local_deltas": 310,
+  "authorized_local_additions": 23,
   "verified_files": 28226,
-  "verified_local_deltas": 308,
-  "verified_upstream_files": 28203
+  "verified_bytes": 275500056,
+  "checkout_eol_normalized_files": 44,
+  "unexpected_differences": 0,
+  "signature_verified": false,
+  "staged_index_tree": "c70c96ac3741e0942cc7aee7a03142f1c41d4791",
+  "inventory_sha256": "469710e5307502dc91573268eb06ad95974a313f0c2ec9f4e7114c7b84e249d7"
 }

@@ -11,18 +11,18 @@
   },
   "signature_verified_by_github": false,
   "latest_git_object_verification": {
-    "verified_on": "2026-12-13",
+    "verified_on": "2026-12-14",
     "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 305,
+    "verified_local_deltas": 310,
     "authorized_local_additions": 23,
     "local_modifications": 282,
     "verified_files": 28226,
-    "verified_bytes": 275478218,
+    "verified_bytes": 275500056,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,8 +34,8 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261213T-memory-approved-context-block/RESULTS.md",
-    "post_verification_delta": "Validated a clean git archive of staged engine tree 6639c6581516f690b6f5bb48660116b6fbd6c22a from base HEAD 848a67ab: 28,203 upstream files, 198 exclusions, 305 exact deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,478,218 bytes, zero unexpected differences. Inventory SHA-256 93c0ba2c2f53d5e9765a8d130db6085721c62bf7409d468650b3a1156741a056. Content matching does not prove upstream authorship; signature unavailable."
+    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance.json",
+    "post_verification_delta": "Verified the exact staged engine snapshot (index tree c70c96ac3741e0942cc7aee7a03142f1c41d4791): 28,203 upstream files, 198 exclusions, 310 declared deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,500,056 bytes, zero unexpected differences. Updated seven regression tests and provenance entries after triaging removed WhatsApp expectations. Inventory SHA-256 469710e5307502dc91573268eb06ad95974a313f0c2ec9f4e7114c7b84e249d7. Content match does not prove upstream authorship; signature unavailable."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -1221,9 +1221,9 @@
     {
       "path": "tests/gateway/outbound/test_send_message_target_parse.py",
       "upstream_git_blob_sha1": "7057ac7c0361f4b6f619b9167cf0155e0bfc139d",
-      "local_sha256": "7cfe53c6a3e7d15771dc5b32a8142ed36879b8e9f31c0af31c9a916fdd5d3eff",
+      "local_sha256": "ac262563e661c5cd363770fe2867ea5819da85a528f2cf2c32ceae4342711e5a",
       "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+      "reason": "Adapt generic WhatsApp-shaped Hermes tests to the maintained synthetic Telegram fixture; retain generic admission/secret-scope coverage and replace retired-channel expectations with fail-closed product assertions."
     },
     {
       "path": "tests/gateway/outbound/test_send_message_tool.py",
@@ -1410,9 +1410,9 @@
     {
       "path": "tests/gateway/test_native_admission_arrival_order.py",
       "upstream_git_blob_sha1": "900cef285d2de8b70c7bde427501e156d35d66ec",
-      "local_sha256": "be60a953e4fcc3b5e08b9f4a530d2db715675b0d5710cf94821b0846a126671c",
+      "local_sha256": "356d9c21eac5cbb37339aafb8fdf0bdeccc6e3f505defc2532b6bafde3c0d7ce",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Adapt generic WhatsApp-shaped Hermes tests to the maintained synthetic Telegram fixture; retain generic admission/secret-scope coverage and replace retired-channel expectations with fail-closed product assertions."
     },
     {
       "path": "tests/gateway/test_native_admission_edit.py",
@@ -1438,9 +1438,9 @@
     {
       "path": "tests/gateway/test_native_admission_path_text.py",
       "upstream_git_blob_sha1": "676c39f013b7daf8ba2c9a0156fdad3edf725bc7",
-      "local_sha256": "1884e6d30ec342f62617f86b341c20aa2fdfe2760be45319e821e145021899a5",
+      "local_sha256": "106ca024cdb310324a3462ecc5cafb7e28351230a340c25be772b1161e4a8105",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Adapt generic WhatsApp-shaped Hermes tests to the maintained synthetic Telegram fixture; retain generic admission/secret-scope coverage and replace retired-channel expectations with fail-closed product assertions."
     },
     {
       "path": "tests/gateway/test_native_admission_remote_media.py",
@@ -1459,9 +1459,9 @@
     {
       "path": "tests/gateway/test_native_execution_secret_scope_off_loop.py",
       "upstream_git_blob_sha1": "3a216b54a9bd1677df12833ebc53403334b6c985",
-      "local_sha256": "1233b759121f1adf84eab1ea6c3bb0fb9564de72578b5e6a41248b7a24b7a6ee",
+      "local_sha256": "f40fd457a4a8edc42a0ca4e2e755bbef91e6d1d362aeaa8b33a045854a419e0b",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Adapt generic WhatsApp-shaped Hermes tests to the maintained synthetic Telegram fixture; retain generic admission/secret-scope coverage and replace retired-channel expectations with fail-closed product assertions."
     },
     {
       "path": "tests/gateway/test_native_media_capture_off_loop.py",
@@ -1469,6 +1469,13 @@
       "local_sha256": "512a1230545c5067ab19986a5677c5b5e1640966689084eb36573b0a6b9a8b60",
       "mode": "100644",
       "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+    },
+    {
+      "path": "tests/gateway/test_own_policy_startup_gate.py",
+      "upstream_git_blob_sha1": "536d2889f563d0899c395450abcfab758247bc2c",
+      "local_sha256": "5daa6185a3759e81624c3f1d8a37b0de23d1acc4960d63a0b0414a404e195945",
+      "mode": "100644",
+      "reason": "Retain the upstream policy regression while asserting a configured WhatsApp platform cannot register an adapter in ZAUR."
     },
     {
       "path": "tests/gateway/test_pairing.py",
@@ -1490,6 +1497,13 @@
       "local_sha256": "688e2d398b7995074c7e7f0763623448baf826389d6210eea62992f4b79cf3eb",
       "mode": "100644",
       "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_platform_connected_checkers.py",
+      "upstream_git_blob_sha1": "38ba446ac72b013ff1af7551a51a38f747f8b511",
+      "local_sha256": "62cbb6ce4f96ba39794075c6e1391bde4a290832a6b0a9431d9f75e4e78f98b7",
+      "mode": "100644",
+      "reason": "Exclude the deliberately retired WhatsApp adapters from Hermes platform connection-checker completeness; retain coverage for supported built-ins and plugins."
     },
     {
       "path": "tests/gateway/test_platform_env_overrides.py",
@@ -1578,9 +1592,9 @@
     {
       "path": "tests/gateway/test_stop_waits_for_admissions_in_flight.py",
       "upstream_git_blob_sha1": "88d44ef8190418b882e8a2aa290a85ef71b49846",
-      "local_sha256": "c445a1928060faf0bfce4590f46929f1668ca611da7334cb13cbd803280fbce5",
+      "local_sha256": "2e2add5b136d476f30c3f9939d15195de4cdfeb902097a3250e26c2ed2f79b19",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Adapt generic WhatsApp-shaped Hermes tests to the maintained synthetic Telegram fixture; retain generic admission/secret-scope coverage and replace retired-channel expectations with fail-closed product assertions."
     },
     {
       "path": "tests/gateway/test_stream_consumer.py",
