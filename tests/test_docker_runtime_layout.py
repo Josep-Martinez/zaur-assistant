@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import tempfile
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
@@ -47,7 +48,6 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             if line.strip() and not line.lstrip().startswith("#")
         ]
         self.assertIn("engine/.venv/", patterns)
-        self.assertIn("engine/website/node_modules/", patterns)
         self.assertIn("/engine/**/node_modules/", patterns)
 
         def is_ignored(relative_path: str) -> bool:
@@ -66,10 +66,6 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             "the local engine virtualenv must be excluded from the Docker context",
         )
         self.assertTrue(
-            is_ignored("engine/website/node_modules/.bin/docusaurus"),
-            "locally installed website dependencies, including symlinks, must be excluded",
-        )
-        self.assertTrue(
             is_ignored("engine/ui-tui/node_modules/undici"),
             "all nested installed Node dependencies, including unlisted workspaces, must be excluded",
         )
@@ -77,9 +73,17 @@ class DockerRuntimeLayoutTests(unittest.TestCase):
             is_ignored("engine/gateway/run.py"),
             "runtime source files must remain in the Docker context",
         )
-        self.assertFalse(
-            is_ignored("engine/website/package-lock.json"),
-            "the upstream website source and lock must remain available for provenance",
+        tracked_site = subprocess.run(
+            ["git", "ls-files", "--", "engine/website"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertEqual(
+            tracked_site,
+            "",
+            "the promotional website is intentionally removed from the vendored tree",
         )
 
     def test_runtime_stage_copies_filtered_install_without_source_tree(self) -> None:

@@ -16,13 +16,13 @@
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
-    "upstream_files_verified": 28203,
-    "excluded_upstream_files": 198,
-    "verified_local_deltas": 319,
+    "upstream_files_verified": 27426,
+    "excluded_upstream_files": 975,
+    "verified_local_deltas": 295,
     "authorized_local_additions": 23,
-    "local_modifications": 296,
-    "verified_files": 28226,
-    "verified_bytes": 275502165,
+    "local_modifications": 272,
+    "verified_files": 27449,
+    "verified_bytes": 246343300,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -30,25 +30,25 @@
     "gitlinks": 0,
     "symlinks_in_verified_archives": 0,
     "lfs_pointers": 0,
-    "previously_ignored_files_now_tracked": 5,
+    "previously_ignored_files_now_tracked": 4,
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-approval-timing.json",
-    "post_verification_delta": "No additional engine/ changes after this staged-snapshot verification; exact content correspondence passed.",
-    "index_tree": "9df3ab2d556ecbbd2b729e268a8e5b804b961862",
-    "head_before_commit": "f01dbacc",
+    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-website-removal-provenance.json",
+    "post_verification_delta": "No engine/ changes after exact staged-index snapshot verification.",
+    "index_tree": "f0d49d40de728f5367dfcf142a2c257d8b2ea794",
+    "head_before_commit": "51140d6bfd53621de15806f6ad964ca9a77f0d03",
     "snapshot_method": "git archive of staged index tree; verify Hermes engine/ plus sorted path/mode/size/content SHA-256 JSONL inventory",
-    "tracked_engine_files": 28226,
+    "tracked_engine_files": 27449,
     "checkout_eol_normalized_files": 44,
-    "verified_upstream_files": 28203,
+    "verified_upstream_files": 27426,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-approval-timing.jsonl",
-    "inventory_sha256": "77b407d3dbeda0535d143c792353275abc05874b1199339ebd348438d3b24d7d",
-    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-approval-timing.json",
-    "note": "Exact staged engine snapshot passed after replacing wall-clock timing with process CPU-time in the complexity guard; tag signature remains unverified."
+    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-website-removal-inventory.jsonl",
+    "inventory_sha256": "1eca4b60c6f0bc768e161195a56d7ddd16319fb5c339e9e2a82cbb63663b2f2c",
+    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-website-removal-provenance.json",
+    "note": "The promotional website, its npm lock/SBOM, and unverified catalog artwork were deliberately removed. Hermes Webapp under engine/web remains."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -132,6 +132,7 @@
     "tests/tools/test_whatsapp_send_message_media.py",
     "web/src/lib/api-whatsapp.ts",
     "web/src/pages/ChannelsPage.whatsapp.test.tsx",
+    "website/**",
     "website/docs/user-guide/messaging/photon.md",
     "website/docs/user-guide/messaging/whatsapp-cloud.md",
     "website/docs/user-guide/messaging/whatsapp.md",
@@ -153,10 +154,6 @@
     {
       "path": "skills/creative/p5js/scripts/export-frames.js",
       "git_blob_sha1": "b02c0a24b79c11ff0af2602da1140094e27a3848"
-    },
-    {
-      "path": "website/src/data/userStories.json",
-      "git_blob_sha1": "7c8a8580f5da2150e1de8ae294cbef99d43e3260"
     }
   ],
   "local_deltas": [
@@ -378,6 +375,13 @@
       "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
+      "path": "apps/desktop/src/app/capabilities/catalog/catalog-curation.ts",
+      "upstream_git_blob_sha1": "4daba9f1e4014e83eb8918a31e8959aa5983e077",
+      "local_sha256": "6967cb1b052cb52f6973b3a1992a46d579cc3c6ec9cbbd4690edcad3c044a645",
+      "mode": "100644",
+      "reason": "Remove the upstream promotional website artwork dependency and disable unverified editorial catalog images; retain Desktop catalog text metadata without those assets."
+    },
+    {
       "path": "apps/desktop/src/app/chat/right-rail/preview-pane.tsx",
       "upstream_git_blob_sha1": "77847094cb98c16daff8298d6fb3d825220141c5",
       "local_sha256": "8ffd6cd2199c2aa7d97e09c8db23e019edaeb9d1054be78617c4ac8a44b1f974",
@@ -439,6 +443,13 @@
       "local_sha256": "d1b16d25f8f4d334c3986e0b62faaf28e63903fd2b6890f951fed74029798f73",
       "mode": "100644",
       "reason": "Corrige una atribución Apache-2.0 incorrecta: la metadata de los WOFF2 referenciados declara SIL OFL 1.1; la procedencia exacta del binario aún no se emparejó con un release oficial."
+    },
+    {
+      "path": "apps/shared/src/catalog-curation.json",
+      "upstream_git_blob_sha1": "80af5a0d0151390e62a03c692328d7676bc7f7bc",
+      "local_sha256": "8129cc4d4bde5816199453dde09db51e815f55208044251c0ef3f2ef3c592fcd",
+      "mode": "100644",
+      "reason": "Remove the upstream promotional website artwork dependency and disable unverified editorial catalog images; retain Desktop catalog text metadata without those assets."
     },
     {
       "path": "cli.py",
@@ -2210,209 +2221,6 @@
       "local_sha256": "436793b6e8d092e6db3c23b988b8cdf75a8ac680c564227cbc5317b2fa15a2da",
       "mode": "100644",
       "reason": "Remove the retired WhatsApp source badge while preserving the shared session renderer."
-    },
-    {
-      "path": "website/.npmrc",
-      "upstream_git_blob_sha1": "adc852ebcc1a52d1b4333c5834bc7db8b410a956",
-      "local_sha256": "5aa1ca1fabff8587629737e3e29a9a73c48eafee038d4dcd61cf6393d4c7549e",
-      "mode": "100644",
-      "reason": "Añade excepciones temporales de release-age específicas a websocket-driver (override SockJS 0.8.3) y cross-spawn (override 7.1.1); mantiene min-release-age=14 días. Retirar al vencer los plazos del 15 dic 19:39 UTC y 12 dic 23:09 UTC."
-    },
-    {
-      "path": "website/docs/developer-guide/architecture.md",
-      "upstream_git_blob_sha1": "d258b993ad235675491c45f939c582a5203b03b8",
-      "local_sha256": "737334909aaa50f9cfe64734971135c0f44e53274f30b4fd3ab26b312ced93f7",
-      "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/docs/developer-guide/cli-internals.md",
-      "upstream_git_blob_sha1": "510507aa2bf296c9000b7d27fa0fc308c7f9d601",
-      "local_sha256": "d3b9f50af0bf311e00352cc5a40567b5420ce92740428ee5ff161c6fdee4cd20",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/docs/developer-guide/contributing.md",
-      "upstream_git_blob_sha1": "21db9dd6cce94e96180c96f8f324fe3d2a545780",
-      "local_sha256": "e62d54803f11bc1073c373e29732dfbd953297ef42590b4648df142f0b775840",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/docs/developer-guide/gateway-internals.md",
-      "upstream_git_blob_sha1": "a2dbd3569b98278ef9f9024af4d383d335ffd7dc",
-      "local_sha256": "8182f7d2e2dba66f807f1327b82bebab1bcf8b09875c7b89b151e4b4a8720ba4",
-      "mode": "100644",
-      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
-    },
-    {
-      "path": "website/docs/developer-guide/relay-connector-contract.md",
-      "upstream_git_blob_sha1": "38e7cd1a55dbf60cc089a080319fd2275293af61",
-      "local_sha256": "8e2820ebe8f87d0efee8efef3272abd255d5eb4dbf94e9612be7816a6824fae2",
-      "mode": "100644",
-      "reason": "Update dependent source or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/docs/developer-guide/shared-bundle-builds.md",
-      "upstream_git_blob_sha1": "e78306e8784020cfbe4a8d7c73a8176057881acb",
-      "local_sha256": "4e1aade00e3defc714d6ed56c8aabf2681837332c6bf9f1f71cdc73d055bfae4",
-      "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/docs/getting-started/nix-setup.md",
-      "upstream_git_blob_sha1": "366a10354b6e478c389bf0f2c42b529248c11147",
-      "local_sha256": "5377b9297f75f0c82316157a8cce288c0d060adb3a12bad2cbd6c7939ce70ec8",
-      "mode": "100644",
-      "reason": "Update upstream Nix setup guidance after ZAUR removes the Desktop/Electron product output."
-    },
-    {
-      "path": "website/docs/guides/migrate-from-openclaw.md",
-      "upstream_git_blob_sha1": "3dd52799ff3159d91c861703b05ea9c73a26cf56",
-      "local_sha256": "d19672e0050751b75ee93e50ec49683ffe8bf9e27d525743380efcbb98e3a8c2",
-      "mode": "100644",
-      "reason": "Remove WhatsApp migration instructions because ZAUR will not support WhatsApp."
-    },
-    {
-      "path": "website/docs/reference/cli-commands.md",
-      "upstream_git_blob_sha1": "b048bc1905dc5279a8f93735cd654480cee28f99",
-      "local_sha256": "b0e0903f16009d873dc98bd54bc6551e6d712ccbe773d69ba76cc781376364e2",
-      "mode": "100644",
-      "reason": "Remove documentation for the retired WhatsApp Cloud command."
-    },
-    {
-      "path": "website/docs/reference/environment-variables.md",
-      "upstream_git_blob_sha1": "403ac68318332fec759904eda622e830d8987da2",
-      "local_sha256": "759915b7fc52a274bfd335c86d7236f0d96a27f79f21f034b1a28f63e8ac9bbd",
-      "mode": "100644",
-      "reason": "Remove retired WhatsApp Cloud configuration variables from reference docs."
-    },
-    {
-      "path": "website/docs/reference/faq.md",
-      "upstream_git_blob_sha1": "9561066de46934b79211aec81089375815aaa79d",
-      "local_sha256": "54e8c8804973faa2ee1497d64c129b2e4668af59e6cc9d03588b5bfbecb419b9",
-      "mode": "100644",
-      "reason": "Remove product-specific WhatsApp guidance because ZAUR will not support WhatsApp."
-    },
-    {
-      "path": "website/docs/user-guide/configuration.md",
-      "upstream_git_blob_sha1": "12b6973a5e8ff7ece1b738a4c393d49a3122842b",
-      "local_sha256": "604d61575d098061d1f99e21f6049d6cafb34a8d817d0c0a1d5f86830d03bdd4",
-      "mode": "100644",
-      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
-    },
-    {
-      "path": "website/docs/user-guide/docker.md",
-      "upstream_git_blob_sha1": "187b6f925b5b00a41b6a98f8204f9caa0c4ab369",
-      "local_sha256": "663dedf982b34180688307393d9cc5806697ebce5172a3898d8aaa8b0ab4217e",
-      "mode": "100644",
-      "reason": "Update dependent source or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/docs/user-guide/features/plugins.md",
-      "upstream_git_blob_sha1": "83355f7129e0ae2c10c138d3301ce426d71149c4",
-      "local_sha256": "4c4e9932c06917cbe907181233c8544429a855c491438fd7c0d3e31df1d852a0",
-      "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/docs/user-guide/messaging/index.md",
-      "upstream_git_blob_sha1": "2a5c235aa3c806e5cee38bbf529f9e60640b4cef",
-      "local_sha256": "693c12c1755a097809d910881ea43e70764f00b048d9e68d14e2e5f567037213",
-      "mode": "100644",
-      "reason": "Remove WhatsApp-specific platform claims and setup links while preserving generic messaging documentation."
-    },
-    {
-      "path": "website/docs/user-guide/multi-profile-gateways.md",
-      "upstream_git_blob_sha1": "068ae07b8139c6a8472d49e4a76dd34cc0c108ff",
-      "local_sha256": "9336b1b351fc16264f4672ada2d438d5d5a2cf687f2ba48d265f21d6fe6e129e",
-      "mode": "100644",
-      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
-    },
-    {
-      "path": "website/docs/user-guide/profiles.md",
-      "upstream_git_blob_sha1": "9cbe6877e3af3abdad81b7960d299591290fe685",
-      "local_sha256": "72392e19393f7caf08e1ab9c805a02233c8a83621ccefa79205ab5dc377f7cfb",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/docs/user-guide/security.md",
-      "upstream_git_blob_sha1": "a9b25bc3ca81e65fefc7412056d4d2272e52f18c",
-      "local_sha256": "8e69f5b2304e4a0ad1b01ec3d69ec1c724b735810d932ec8519d43c39eea35a9",
-      "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/developer-guide/gateway-internals.md",
-      "upstream_git_blob_sha1": "0d880197f50f8fb3d9006980eb1c0f09ab666cf4",
-      "local_sha256": "d0f37cb0eb7cebe5bca2e6a1a32d8a88a185f786bf839ff3f3f1587bdb1f8def",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/guides/migrate-from-openclaw.md",
-      "upstream_git_blob_sha1": "2ebbbb5d82aa7f849ef1d10689bca58c6cc48ee1",
-      "local_sha256": "67c72e2782fcdb60e9c3626cea745051c2c5fe49b54a8d8d3160547225ea0529",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/cli-commands.md",
-      "upstream_git_blob_sha1": "2313044f0df85e2e13bab24e3fe312dbd08b09bc",
-      "local_sha256": "cfc76fb3f0ab151c479063571eb6468b28dab6d6edb52c1fcb5c8d8fe8da74d5",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/environment-variables.md",
-      "upstream_git_blob_sha1": "7a10825c49c0431644115c66af42387cf5920c5e",
-      "local_sha256": "40d8d23609dbb5a684daddf97a54560e2d6413dc271df15e790a2493ac2139c6",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/faq.md",
-      "upstream_git_blob_sha1": "a9eba9598162810c39deb3681f3e3eb33af346b8",
-      "local_sha256": "5f9e58bf1bfa24edd533c9ce606aa49e35a98f0d865fb109eafe7af598ccc627",
-      "mode": "100644",
-      "reason": "Update retained Hermes documentation to remove obsolete references to the pruned Baileys bridge while retaining shared gateway documentation."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/docker.md",
-      "upstream_git_blob_sha1": "98eac3da9166b626892f3d6c6d7fdd826886ccf3",
-      "local_sha256": "1e7cf91b617f990f0c545910c6dd6c605f3df9155e2c02c49ee3aa42e7a44f51",
-      "mode": "100644",
-      "reason": "Update dependent source or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
-    },
-    {
-      "path": "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/messaging/index.md",
-      "upstream_git_blob_sha1": "ee7ccb469a9bb4938f636cd7fa537a7965726ef0",
-      "local_sha256": "73629b21472f4c7cb02e9706654dd1e8478e90184520db87e45032961e8f4472",
-      "mode": "100644",
-      "reason": "Retain reviewed Hermes web/API or documentation source needed for future ZAUR adaptation; this is not enabled as a ZAUR administration surface. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
-    },
-    {
-      "path": "website/package-lock.json",
-      "upstream_git_blob_sha1": "3c8137aba241aef79336354e82e037fab0c55fd2",
-      "local_sha256": "43242b41c5325592623f3ef25b57b8b7d32b469996039d12e793cfccb27c866d",
-      "mode": "100644",
-      "reason": "Regenerado con npm fijado; reemplaza cross-spawn 7.0.6 por 7.1.1 y websocket-driver 0.7.5 por 0.8.3 (websocket-extensions 0.2.0) bajo el website; npm ci, typecheck, build:fast y smoke SockJS/Faye pasaron."
-    },
-    {
-      "path": "website/package.json",
-      "upstream_git_blob_sha1": "50228a3e717e8f2fee16c08d4822c37fa3d732e0",
-      "local_sha256": "3bd07fff9e29ed728e7aae293d82992063dad6a3a20c6e412dcd78e0829cece7",
-      "mode": "100644",
-      "reason": "Añade override npm cross-spawn 7.1.1 para los advisories Windows y override anidado SockJS→websocket-driver 0.8.3 para ocho advisories del servidor de desarrollo Docusaurus. Ambos se probaron con npm ci/typecheck/build y smoke SockJS/Faye."
-    },
-    {
-      "path": "website/sidebars.ts",
-      "upstream_git_blob_sha1": "e4cc531dec459847b1efe990df44d6a7c18a8447",
-      "local_sha256": "0406e0cb7ab4c7295916991e2161d0edcafaea2671e7015c5f1611146edc18df",
-      "mode": "100644",
-      "reason": "Remove navigation entry for the retired WhatsApp Cloud guide."
     }
   ],
   "verified_on": "2026-12-14",

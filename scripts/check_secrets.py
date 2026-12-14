@@ -40,7 +40,6 @@ def is_vendor_fixture(path: Path, root: Path) -> bool:
     fixture_parts = {
         "tests",
         "tests-js",
-        "website",
         "skills",
         "optional-skills",
         "evals",

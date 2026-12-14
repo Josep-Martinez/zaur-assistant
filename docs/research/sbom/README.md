@@ -6,7 +6,7 @@ El rescan OSV-Scanner 2.7.1 sobre el lock y SBOM actuales terminó con exit 1: 1
 
 **SBOM PNPM vigente:** SPDX 2.3 con 938 paquetes, regenerado por `pnpm sbom --lockfile-only --sbom-format spdx --sbom-type application` (pnpm 12.15.0); SBOM SHA-256 `c1e483c18fe1df0288e87c8f22a0a35a0dd78b8769140e66b9782e55b97fd956`, lock SHA-256 `68c7ad7d26180013df4d5b3136b27b45e88e2e1446b9dcd0e9be6905fce71edd`. Evidencia y versión de herramienta en `.zaur/dev-evidence/20261209T-final-validation-post-cap/pnpm-sbom-generation.json`. El inventario corresponde al lock resuelto, no a paquetes instalados o al runtime distribuido. Ninguno de los SBOM de lock actuales representa el entorno instalado de esta ejecución.
 
-Los cuatro SPDX de locks conservados inventarían dependencias declaradas o resueltas, no paquetes necesariamente instalados o distribuidos. El Nix Desktop/node-gyp SBOM se retiró al retirar ese output. Los locks/SBOM de Baileys y el adaptador WhatsApp Cloud se retiraron con sus implementaciones; los snapshots históricos citados más abajo no forman parte del inventario de componentes vigentes.
+Los tres SPDX de locks conservados inventarían dependencias declaradas o resueltas, no paquetes necesariamente instalados o distribuidos. El Nix Desktop/node-gyp SBOM se retiró al retirar ese output. Los locks/SBOM de Baileys y el adaptador WhatsApp Cloud se retiraron con sus implementaciones; los snapshots históricos citados más abajo no forman parte del inventario de componentes vigentes.
 
 **SBOM de la imagen experimental actual — 13 dic:** Docker Scout 1.28.0 generó SPDX del digest `sha256:ecdf6f11bd9e4e962cf8142ddb3fd17bb97bbcfaeb62e4da1faa4f09e001a585` (`linux/arm64`, 2.333.603.872 bytes). Contiene 1.728 registros y 1.148 `licenseDeclared=NOASSERTION`; SHA-256 del SBOM `29019ced6e84eca77c9168d9a8fec7139b3db34c8ec7190adb9366e00d23b960`. Evidencia `.zaur/dev-evidence/20261213T-memory-approved-context-block/zaur-runtime-image.spdx.json` y `runtime-sbom-summary.json`.
 
@@ -16,7 +16,7 @@ El SBOM prueba que los binarios están presentes, no que se ejecutaran durante e
 
 | Alcance | Formato / cantidad | Evidencia y hash | Límite |
 | --- | --- | --- | --- |
-| Cuatro SBOM de lock conservados | SPDX 2.3; PNPM, website npm y dos locks Python | Véase la tabla de hashes vigente abajo | Dependencias declaradas/resueltas; no equivalen a instalación ni distribución. |
+| Tres SBOM de lock conservados | SPDX 2.3; PNPM y dos locks Python | Véase la tabla de hashes vigente abajo | Dependencias declaradas/resueltas; no equivalen a instalación ni distribución. |
 | `zaur-hermes:dev` linux/arm64 — snapshot 13 dic | SPDX 2.3, 1.728 registros; Docker Scout 1.28.0 | `.zaur/dev-evidence/20261213T-memory-approved-context-block/zaur-runtime-image.spdx.json`; SHA-256 `29019ced6e84eca77c9168d9a8fec7139b3db34c8ec7190adb9366e00d23b960` | Imagen local experimental exacta; 1.148 licencias `NOASSERTION`; sin aprobación legal. |
 | Venv Python del motor para desarrollo — snapshot 8 dic | CycloneDX 1.7, 102 componentes/103 nodos, Python 3.14.9 | `.zaur/dev-evidence/20261208T183803Z-python-dev-environment-sbom/engine-python-dev-environment.cdx.json`; SHA-256 `41697e89b5d6bbbbb39745b50c5b23a2320928229d54ad2ecdadcdc8459663fb` | Entorno dev/test histórico; **no** es SBOM de runtime actual o producción. |
 | `zaur-hermes:dev` linux/amd64 — snapshot 8 dic | SPDX 2.3, 1.728 entradas SPDX | `.zaur/dev-evidence/20261208T184756Z-runtime-images-sbom-amd64/zaur-hermes.spdx.json`; SHA-256 `474b634630c075b75282aab0e331adaaea82287d04f64bb76a909cf8252354bc` | Imagen local AMD64 emulada en Apple Silicon; anterior al árbol actual, no distribución final. |
@@ -34,14 +34,13 @@ En el snapshot del 8 de diciembre, build/smoke Docker Desktop ARM64 y AMD64 emul
 
 La clasificación de licencias sigue abierta. El escaneo de fuente del 8 de diciembre (histórico) informó 886 registros `UNKNOWN` en 10 entradas de lock/SBOM; se deduplicaban en 835 PURLs y 828 tuplas ecosistema/paquete/versión. La lista está en `.zaur/dev-evidence/20261208T-license-unknown-inventory-review/source-unknown-records.csv`; no se ha repetido este inventario para el árbol actual. Un escaneo separado de los tres SBOM de imagen AMD64 de ese corte informó 511 registros `UNKNOWN` (209 Hermes, 149 gateway, 153 backup; 217 PURLs/tuplas únicas), preservados en `runtime-unknown-records.csv`. En el SPDX actual de la imagen ARM64, 1.148/1.728 registros tienen `licenseDeclared=NOASSERTION`; ese campo no equivale al resultado de resolución `UNKNOWN` del scanner, ni `licenseConcluded=NOASSERTION` por sí solo implica que el scanner desconozca el componente. Son inventarios, no dictámenes de incompatibilidad ni aprobación legal; incluyen herramientas y paquetes del sistema. El sidecar Photon y sus SDK se retiraron del source tree por no poder verificar la licencia de los tarballs exactos; eSpeak permanece en un extra opcional y el wheel incorpora motor/datos GPL sin avisos completos; no habilitarlo; el bridge WhatsApp no oficial, su lock y SBOM fueron retirados del árbol; fuentes y gráficos mantienen sus reservas de atribución.
 
-Generados el 6 y 7 de diciembre de 2026 a partir de los locks conservados en `engine/`:
+Generados el 6 y 7 de diciembre de 2026 a partir de los locks conservados en `engine/`. El sitio promocional Docusaurus y su SBOM de lock se retiraron del árbol vigente el 14 dic; los datos del website que siguen más abajo son snapshots históricos:
 
 | Archivo | Entrada del lock | Registros SPDX | Alcance |
 | --- | --- | ---: | --- |
 | `engine-uv.lock.spdx.json` | `engine/uv.lock` | 339 | Cierre Python completo del motor, incluidos extras y variantes de plataforma |
 | `pm-uv.lock.spdx.json` | `engine/pm/uv.lock` | 6 | Cierre Python del gestor de paquetes incluido |
 | `hermes-pnpm-workspace.spdx.json` | `engine/pnpm-lock.yaml` | 938 | Dependencias resueltas del workspace PNPM; regenerado el 9 dic 2026 |
-| `hermes-website-npm.spdx.json` | `engine/website/package-lock.json` | 1.273 | Dependencias del sitio web upstream |
 
 Fingerprints vigentes de entrada y salida (SHA-256); verificar ambos lados antes de afirmar que un SBOM corresponde a un lock:
 
@@ -50,9 +49,8 @@ Fingerprints vigentes de entrada y salida (SHA-256); verificar ambos lados antes
 | `engine-uv.lock.spdx.json` | `100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457` | `978bff32ae2241208c0d89624a35b9832c18d7592d7258768226262ed69d45f6` |
 | `pm-uv.lock.spdx.json` | `7cd886aebd40548efa8285f88e97394b74afca9df94cda6f12513219c8d6d03c` | `a18b458736a123a6b1fb6c78d7d05c06cd20664b9e66aec22ebdcf4f09319a75` |
 | `hermes-pnpm-workspace.spdx.json` | `68c7ad7d26180013df4d5b3136b27b45e88e2e1446b9dcd0e9be6905fce71edd` | `c1e483c18fe1df0288e87c8f22a0a35a0dd78b8769140e66b9782e55b97fd956` |
-| `hermes-website-npm.spdx.json` | `43242b41c5325592623f3ef25b57b8b7d32b469996039d12e793cfccb27c866d` | `01843b689a64a29f78dac3c23195381e65b99f0bf39c684f6212b63840f7194e` |
 
-Estos cuatro SBOM de locks se inventarían por separado porque describen proyectos y entornos distintos; los recuentos se solapan y no se deben sumar como si fueran paquetes únicos del runtime ZAUR. El inventario de 886 declaraciones `UNKNOWN` corresponde al escaneo de fuente anterior documentado en `.zaur/dev-evidence/20261208T-license-unknown-inventory-review/`, no al rescan OSV del 9 de diciembre. Los locks Python y PNPM no guardan licencias por paquete y dejan entradas como `NOASSERTION`; la clasificación de licencia es incompleta, no una conclusión automática de incompatibilidad. El código y las dependencias del bridge Baileys se retiraron del árbol fuente; su SBOM no forma parte del inventario vigente.
+Estos tres SBOM de locks se inventarían por separado porque describen proyectos y entornos distintos; los recuentos se solapan y no se deben sumar como si fueran paquetes únicos del runtime ZAUR. El inventario de 886 declaraciones `UNKNOWN` corresponde al escaneo de fuente anterior documentado en `.zaur/dev-evidence/20261208T-license-unknown-inventory-review/`, no al rescan OSV del 9 de diciembre. Los locks Python y PNPM no guardan licencias por paquete y dejan entradas como `NOASSERTION`; la clasificación de licencia es incompleta, no una conclusión automática de incompatibilidad. El código y las dependencias del bridge Baileys se retiraron del árbol fuente; su SBOM no forma parte del inventario vigente.
 
 Estos documentos son inventarios de dependencias resueltas en archivos fuente, no el SBOM de una instalación concreta de Hermes ni de una distribución ZAUR. `uv.lock` incluye extras y wheels mutuamente excluyentes por plataforma; el lock PNPM cubre aplicaciones upstream que ZAUR no construye. Los locks no contienen licencias suficientes para cerrar la revisión legal. Tampoco inventarían por contenido todos los archivos no asociados a package managers, fuentes tipográficas, imágenes, marcas, datasets, paquetes del sistema operativo o artefactos obtenidos por el instalador.
 
