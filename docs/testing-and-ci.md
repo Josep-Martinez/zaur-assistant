@@ -1,6 +1,20 @@
 # Pruebas, CI y estado de validación
 
-**Revisión:** 14 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `ef978d46`; la imagen live sigue construida desde `da510b3f929fd91df3490a542e0d1bb11646c963`, no desde HEAD. La suite raíz se repitió sobre `ef978d46`: 323 pruebas y 176 subpruebas, exit 0; evidencia `20261214T-final-live-p0/root-suite-ef978d46.txt`. La suite Hermes canónica 4/4 también pasó en este árbol; véase el snapshot añadido abajo. No se conectaron cuentas ni se descargaron modelos.
+**Revisión:** 14 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `cd1fd7eb`; el código probado por suite raíz/Hermes está en `ef978d46` (el commit `cd1fd7eb` solo actualizó documentación), y la imagen live de la última revalidación de memoria se construyó desde `cd1fd7eb`. La suite raíz se repitió sobre `ef978d46`: 323 pruebas y 176 subpruebas, exit 0; evidencia `20261214T-final-live-p0/root-suite-ef978d46.txt`. La suite Hermes canónica 4/4 también pasó en este árbol; véase el snapshot añadido abajo. No se conectaron cuentas ni se descargaron modelos.
+
+## Revalidación de memoria y suites — snapshot `cd1fd7eb` (14 de diciembre)
+
+El commit `cd1fd7eb` solo actualizó documentación sobre el código probado en `ef978d46`; no cambió código runtime después de las pruebas de raíz y Hermes. La imagen ARM64 se reconstruyó desde ese árbol, ID `sha256:3359b0bfa3ad79a1aa8c34af3452f23c9fa31d73d26928d2e1c03b8c869d2006`. La prueba usó exclusivamente el volumen temporal nuevo `zaur-macos-isolated-final-cd1fd7eb_hermes_data`, Ollama local y recuerdos sintéticos. Registro sanitizado: [ciclo live de memoria](../.zaur/dev-evidence/20261214T-final-live-p0/memory-live-final.md).
+
+| Comprobación | Resultado | Límite |
+| --- | --- | --- |
+| Suite raíz | **323 pasadas, 176 subpruebas**, exit 0 sobre `ef978d46` | El commit posterior `cd1fd7eb` solo cambia documentación. Evidencia `root-suite-ef978d46.txt`. |
+| Hermes canónico, partición 4/4 final | **13.132 pasadas, 0 fallos, 245 omitidas**, 1.222 archivos, 1.064,8 s | Ejecución macOS; omitió 70 archivos Linux, 15 Windows y una prueba por plataforma. Las particiones 1/4–3/4 también pasaron. No valida CI hosted ni Linux/Windows. |
+| Alta y recuperación natural | El modelo propuso un recuerdo sintético con aprobación por digest; otra sesión lo recuperó. La persistencia se confirmó después de reiniciar el contenedor. | Una respuesta añadió consejos no solicitados. Otras consultas naturales ignoraron el dato y una respuesta inventó el asiento `6A`; la recuperación SQLite/provider sí encontró el recuerdo para esas consultas. |
+| Actualización natural | **Falló dos veces**: la corrección de ventana a pasillo propuso `add` en `memory`, no `patch` del registro del perfil `user`; ambas propuestas se rechazaron. | No se escribió la contradicción. La edición aún requiere una solicitud explícita y correcta del modelo, por lo que la experiencia natural no está lista. |
+| Eliminación natural y FTS5 | Un nuevo intento propuso `remove` del registro exacto de `user`, digest revisado y aprobado; cero pendientes. SQLite read-only confirmó 0 recuerdos activos y 0 filas FTS5 coincidentes. | Una pregunta nueva tras borrar provocó otra preferencia inventada. No debe contarse como éxito de abstención/generación. |
+
+La evidencia separa búsqueda de generación: el provider con scope autenticado y FTS5 encontró la preferencia antes de borrarla; Qwen falló al usarla consistentemente. Tras borrarla, SQLite y FTS5 quedaron vacíos, pero el modelo no se abstuvo. **La recuperación natural sigue bajo el objetivo ≥90 % y la Fase 1C permanece abierta.** No se ejecutó cancelación, JSON general ni matriz de fallos integrada durante esta continuación.
 
 ## Snapshot de continuidad — imagen `da510b3f`, validación fuente `f66037c7` (14 de diciembre)
 
