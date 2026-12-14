@@ -8,7 +8,7 @@ ejecutaron instaladores, dependencias, cuentas ni servicios de Open Instinct. En
 implementaron cambios propios de ZAUR para prefetch natural de recuerdos locales y respuestas
 apoyadas en hechos recuperados. No se copió código fuente de Open Instinct ni se añadió dependencia.
 
-El proyecto sigue en `Fase_1C-Inferencia_local_real`, HEAD `a140eb39`.
+El proyecto sigue en `Fase_1C-Inferencia_local_real`, HEAD `f66037c7`.
 
 ## Qué está demostrado
 

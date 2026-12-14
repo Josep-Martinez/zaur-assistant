@@ -1,7 +1,7 @@
 {
   "recorded_at": "2026-12-14T00:31:00+01:00",
   "branch": "Fase_1C-Inferencia_local_real",
-  "git_commit": "da510b3f929fd91df3490a542e0d1bb11646c963",
+  "git_commit": "f66037c7",
   "git_tree": "3a0bfc55dcbb141f405827c7503c436a0f66b4f7",
   "host": "macOS arm64 Apple M5 development host; Docker Desktop Linux arm64",
   "container": {
@@ -73,6 +73,13 @@
       "exit_code": 0,
       "result": "4 files; 16 passed; 0 failed in 3.5 seconds; 10 workers",
       "artifact": "hermes-whatsapp-fixture-adaptations-targeted.txt"
+    },
+    "hermes_canonical_slice_2_final": {
+      "working_directory": "engine",
+      "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 2/4 -q",
+      "exit_code": 0,
+      "result": "1223 files; 12147 passed; 0 failed; 195 skipped; 100% complete; 959.9 seconds; 10 workers. 52 Linux-only and 14 Windows-only files skipped on Darwin.",
+      "artifact": "hermes-canonical-slice-2-final.txt"
     }
   },
   "live_results": {
