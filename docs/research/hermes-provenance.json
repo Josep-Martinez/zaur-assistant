@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 312,
+    "verified_local_deltas": 318,
     "authorized_local_additions": 23,
-    "local_modifications": 289,
+    "local_modifications": 295,
     "verified_files": 28226,
-    "verified_bytes": 275500522,
+    "verified_bytes": 275501923,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,21 +34,21 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance.json",
-    "post_verification_delta": "Pending exact clean-snapshot verification after adapting WhatsApp-specific admission fixtures to synthetic Telegram.",
-    "index_tree": "e7824f73643dce907e5d59c6591295dacaa7d400",
-    "head_before_commit": "9bd7da19",
-    "snapshot_method": "git archive of staged index tree engine/; sorted path/mode/size/content SHA-256 JSONL inventory",
+    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-slice3.json",
+    "post_verification_delta": "No additional engine/ changes after this staged-snapshot verification; exact content correspondence passed.",
+    "index_tree": "61da78f653a80a716a7a5246f84cd2290db1339b",
+    "head_before_commit": "23db61cd",
+    "snapshot_method": "git archive of staged index tree; verify Hermes engine/ plus sorted path/mode/size/content SHA-256 JSONL inventory",
     "tracked_engine_files": 28226,
     "checkout_eol_normalized_files": 44,
     "verified_upstream_files": 28203,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-whatsapp-fixtures.jsonl",
-    "inventory_sha256": "63ee2ece86b37f8a641ddd5c0c33803a296a0a18addd5c3dec4965afce5181d6",
-    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-whatsapp-fixtures.json",
-    "note": "Exact staged engine snapshot passed source correspondence verification after adapting the remaining WhatsApp-shaped admission fixtures to synthetic Telegram. Content/mode correspondence does not prove upstream authorship; signature remains unavailable."
+    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-slice3.jsonl",
+    "inventory_sha256": "3d77f3df30f9d0296d7201edae2df1e44f99485265f486ce16bed4876e382b43",
+    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-slice3.json",
+    "note": "The exact staged engine snapshot passed source correspondence verification after adapting ZAUR regression fixtures for intentionally disabled WhatsApp. Content/mode correspondence does not prove upstream authorship; upstream tag signature remains unverified."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -1248,9 +1248,9 @@
     {
       "path": "tests/gateway/outbound/test_send_message_tool.py",
       "upstream_git_blob_sha1": "2242ce162806b269dd3d052c8eb3afb162eb5cb9",
-      "local_sha256": "d9c8deaee5458aae7c2c3cbe9c7b72ef83d3f18fd7e1b78d931919822fd83964",
+      "local_sha256": "c01ca2b8e46736aa1bddc27bd96f82edf0b9a0cbd86c9a32bebb77e08e59b235",
       "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+      "reason": "Keep WhatsApp JID forms from being treated as explicit targets or falling through to a default recipient; ZAUR does not enable WhatsApp."
     },
     {
       "path": "tests/gateway/relay/test_relay_attachment_filenames.py",
@@ -1379,6 +1379,13 @@
       "reason": "Añade o amplía regresiones ZAUR para locked-v1, sus límites de autorización y sus denegaciones."
     },
     {
+      "path": "tests/gateway/test_env_override_explicit_disable.py",
+      "upstream_git_blob_sha1": "b30554d8cfdc3163ddaa108a8bd7fead9bdcf8f9",
+      "local_sha256": "b89f6277e13e13437cc49668e01682c76230b72afb21bad5da214f04810e0a36",
+      "mode": "100644",
+      "reason": "Limit environment override assertions to configured ZAUR channels and assert removed WhatsApp cannot be enabled through legacy environment settings."
+    },
+    {
       "path": "tests/gateway/test_exec_approval_cutting_text_prompt.py",
       "upstream_git_blob_sha1": "1898df67442e0c67d2554117b88befb36f4bcfa5",
       "local_sha256": "ff998f43b85a3ebbc426eeb1e178ebb7c14fdad6dbe47fb6a27d9b73e0c1d76f",
@@ -1395,9 +1402,9 @@
     {
       "path": "tests/gateway/test_internal_event_pin_wiring.py",
       "upstream_git_blob_sha1": "39a1e6a202e67116814b416379abc6a8d19a2348",
-      "local_sha256": "d0fd8210e2bf9e75605f3da40852d5487d3e0286cb806a2989d4b1898af670a4",
+      "local_sha256": "b32f4b27abfffa547e7ed46fa7eed477db4945050c437a06784e7c2e4a21195f",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Keep continuation pinning regression on an inert synthetic Cloud adapter with explicit synthetic allowlist identity."
     },
     {
       "path": "tests/gateway/test_media_cache.py",
@@ -1414,6 +1421,13 @@
       "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
     },
     {
+      "path": "tests/gateway/test_moved_platforms_yaml_allowlist.py",
+      "upstream_git_blob_sha1": "7954e9648fa115888e354fe05596f82070668198",
+      "local_sha256": "15ed1e63a464832873270a2df38d51444a720c21a71b65e4bc9e2b4452e018b1",
+      "mode": "100644",
+      "reason": "Limit allowlist behavior to retained moved platforms and assert legacy WhatsApp Cloud configuration does not authorize users."
+    },
+    {
       "path": "tests/gateway/test_multiplex_adapter_registry.py",
       "upstream_git_blob_sha1": "1df30bd7eb2e963e614220f02e70c3982457292c",
       "local_sha256": "e4e44e8f6dfa21fa62d9fa3cbe978817c1f78e1b6fbf623fb85e91c386639e35",
@@ -1428,11 +1442,18 @@
       "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
     },
     {
+      "path": "tests/gateway/test_multiplex_profile_authz.py",
+      "upstream_git_blob_sha1": "0bc44c72781c6466484a7c199f22ea8b04e37f5b",
+      "local_sha256": "1d30201d0939045324c0377416f2e5d34506106c5d537607daee513e69f1d705",
+      "mode": "100644",
+      "reason": "Keep generic multiplex authorization and startup guard coverage using supported or synthetic registry platforms rather than retired WhatsApp."
+    },
+    {
       "path": "tests/gateway/test_multiplex_secondary_connect_parallel.py",
       "upstream_git_blob_sha1": "a575144c0831d5954d0a246c91177795d43e66e4",
-      "local_sha256": "11e8d8839325f3cf378ada074724171801a77990dda3d252d7f9b23f981c6567",
+      "local_sha256": "8cb5df15376d4e59f709302a2185637a8845bd9a99c66dc07c3d9548686a0590",
       "mode": "100644",
-      "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
+      "reason": "Test secondary-profile claim cleanup with a typed policy error independent of removed WhatsApp configuration."
     },
     {
       "path": "tests/gateway/test_native_admission_arrival_order.py",
@@ -1451,9 +1472,9 @@
     {
       "path": "tests/gateway/test_native_admission_metadata.py",
       "upstream_git_blob_sha1": "309ae3b913970433724a81f81cdf6cb8bbc97d1f",
-      "local_sha256": "eb402729480c89d39f96e08fd8c661c72706f324ba4c4063119684f105ab814d",
+      "local_sha256": "50bb64560c23d22a6b24f88db98d97eec03949eb2a15e45cce96424851055c70",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Run metadata contract against synthetic Telegram and retain rejection checks for unsupported WhatsApp metadata."
     },
     {
       "path": "tests/gateway/test_native_admission_named_refusal.py",
@@ -1519,11 +1540,25 @@
       "reason": "Retain generic profile-scoped authorization regression using the inert synthetic WhatsApp-shaped transport; this is not a production channel or network adapter."
     },
     {
+      "path": "tests/gateway/test_pii_redaction.py",
+      "upstream_git_blob_sha1": "68af2851e76143551ceb8aef203615f3c859e5f8",
+      "local_sha256": "e4be959f39449c71db349cc06c4db13366005339a0a9411b62683124039c9dfc",
+      "mode": "100644",
+      "reason": "Verify phone-like user identifiers are redacted on a supported synthetic Telegram session."
+    },
+    {
       "path": "tests/gateway/test_plain_audio_not_voice_note.py",
       "upstream_git_blob_sha1": "4321821b6c34ec44454e7471b2cea10cdf665aad",
       "local_sha256": "688e2d398b7995074c7e7f0763623448baf826389d6210eea62992f4b79cf3eb",
       "mode": "100644",
       "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/gateway/test_platform_allow_silence.py",
+      "upstream_git_blob_sha1": "6eb131718ab4a2e3e488cc3d53c4fd592e53087c",
+      "local_sha256": "690afb254b105ef498fec50baf3ade097cc46730ed55fcda8f1ffd78c1a72244",
+      "mode": "100644",
+      "reason": "Adapt generic platform silence-policy regression fixtures to supported Telegram; WhatsApp remains intentionally excluded from ZAUR."
     },
     {
       "path": "tests/gateway/test_platform_connected_checkers.py",
@@ -1615,6 +1650,13 @@
       "local_sha256": "a5ae8911eb15b2f869fe6325eb3d1f9e4a411e21a14fbab6d4301697b7b37a9c",
       "mode": "100644",
       "reason": "Remove WhatsApp/Photon adapter-specific coverage that no longer corresponds to included integrations."
+    },
+    {
+      "path": "tests/gateway/test_stop_chat_scope.py",
+      "upstream_git_blob_sha1": "83e0277e6f23f5fa1ed24787dc48e03f81507bae",
+      "local_sha256": "58d8991b22cf7108e8b62a079cbc90d1b1f80bb7455c315eb5e54238d770a645",
+      "mode": "100644",
+      "reason": "Exercise canonicalized Cloud chat stop matching without enabling a WhatsApp channel."
     },
     {
       "path": "tests/gateway/test_stop_waits_for_admissions_in_flight.py",

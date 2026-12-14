@@ -1,0 +1,12 @@
+{
+  "authorized_local_additions": 23,
+  "checkout_eol_normalized_files": 44,
+  "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+  "excluded_upstream_files": 198,
+  "result": "PASS",
+  "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
+  "verified_bytes": 275501923,
+  "verified_files": 28226,
+  "verified_local_deltas": 318,
+  "verified_upstream_files": 28203
+}

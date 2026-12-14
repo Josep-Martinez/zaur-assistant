@@ -5,30 +5,33 @@ from pathlib import Path
 
 import pytest
 
-from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
 from gateway.session_authority import initialize_session_authority
 from gateway.session_envelope import restore_native, snapshot_native
+from gateway.session import SessionSource
 from persistence.core.errors import AuthorityRefusal
 from persistence_assembly import close_stores_under
 
 REPO = Path(__file__).resolve().parents[2]
-CHAT = '15551234567@s.whatsapp.net'
-VCARD = 'BEGIN:VCARD\nPHOTO;BASE64:' + 'A' * 20000 + '\nEND:VCARD'
 # (bridge payload overrides, expected turn text, expected restored metadata)
 @pytest.mark.asyncio
 async def test_native_codec_closed_metadata_contract_and_reply_expected(tmp_path, monkeypatch):
-    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}),
-                              platform=Platform.WHATSAPP_CLOUD)
-    runner.adapters = {Platform.WHATSAPP_CLOUD: adapter}
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='codec')
     try:
-        event = MessageEvent(text='chatter', source=adapter.build_source(chat_id='15551234567', user_id='15551234567', chat_type='dm'),
-                             message_id='c1')
+        event = MessageEvent(
+            text='chatter',
+            source=SessionSource(
+                platform=Platform.TELEGRAM, chat_id='fixture-chat', user_id='fixture-user', chat_type='dm'),
+            message_id='c1',
+        )
         # Slack-style silence policy survives the envelope (N80); unknown stays absent (old digest).
         assert 'reply_expected' not in snapshot_native(runner, event)['native_text_v1']['event']
         for value in (False, True):

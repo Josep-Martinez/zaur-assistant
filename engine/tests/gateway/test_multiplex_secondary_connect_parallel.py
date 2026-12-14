@@ -327,11 +327,19 @@ async def test_multiplex_config_error_raises_and_releases_staged_claims(tmp_path
     connects and releases already-held secondary claims."""
     runner, home = _make_runner(tmp_path, monkeypatch)
     _mkprofile(home, "alpha", "TELEGRAM_BOT_TOKEN=tok-alpha\n")
-    _mkprofile(
-        home,
-        "beta",
-        "WHATSAPP_ENABLED=true\nWHATSAPP_DM_POLICY=open\n",
-    )
+    _mkprofile(home, "beta", "TELEGRAM_BOT_TOKEN=tok-beta\n")
+
+    # This test covers secondary-profile staging and cleanup after a policy error. The concrete
+    # open-policy security gate has dedicated plugin-policy tests; inject its typed result here
+    # because ZAUR intentionally no longer configures WhatsApp as a built-in channel.
+    load_profile_config = runner._load_secondary_profile_config
+
+    async def fail_unsafe_profile(profile_name, profile_home):
+        if profile_name == "beta":
+            raise MultiplexConfigError("Profile 'beta' enables open policy without allow-all opt-in")
+        return await load_profile_config(profile_name, profile_home)
+
+    runner._load_secondary_profile_config = fail_unsafe_profile
 
     connect_calls = []
 

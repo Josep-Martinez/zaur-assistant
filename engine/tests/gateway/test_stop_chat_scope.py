@@ -177,14 +177,14 @@ async def test_a_lone_thread_sibling_keeps_its_own_invalidation_reason():
 
 
 @pytest.mark.asyncio
-async def test_stop_matches_a_canonicalised_whatsapp_dm_chat_id():
-    # build_session_key canonicalises a WhatsApp DM chat id, so the fallback must match the same
+async def test_stop_matches_a_canonicalised_whatsapp_cloud_dm_chat_id():
+    # build_session_key canonicalises a Cloud DM chat id, so the fallback must match the same
     # text: a stop whose source carries the raw JID has to reach the canonicalised run.
     running_key = build_session_key(
-        SessionSource(platform=Platform.WHATSAPP, chat_type="dm", chat_id="1234567890@s.whatsapp.net",
+        SessionSource(platform=Platform.WHATSAPP_CLOUD, chat_type="dm", chat_id="1234567890@s.whatsapp.net",
                       user_id="1234567890@s.whatsapp.net")
     )
-    stop_source = SessionSource(platform=Platform.WHATSAPP, chat_type="dm",
+    stop_source = SessionSource(platform=Platform.WHATSAPP_CLOUD, chat_type="dm",
                                 chat_id="1234567890:7@s.whatsapp.net",
                                 user_id="1234567890:7@s.whatsapp.net", thread_id="t1")
     assert build_session_key(stop_source) != running_key
