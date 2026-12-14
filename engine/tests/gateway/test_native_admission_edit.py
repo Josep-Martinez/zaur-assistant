@@ -11,19 +11,19 @@ from gateway.run import GatewayRunner
 from gateway.session_authority import initialize_session_authority
 from persistence_assembly import close_stores_under
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'fixture-chat'
 
 
 @pytest.mark.asyncio
 async def test_edit_of_an_admitted_message_is_its_own_admission(tmp_path, monkeypatch):
-    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_CLOUD_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
+    adapter = Adapter()
+    adapter.gateway_runner, runner.adapters = runner, {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='edit')
     runner._wire_adapter_handlers(adapter)
-    source = adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm')
+    source = adapter.build_source(chat_id=CHAT, user_id='fixture-user', chat_type='dm')
     sent = datetime(2026, 10, 18, 2, 5, tzinfo=UTC)  # an edit keeps its message's send time
 
     def send(text, revision=None):

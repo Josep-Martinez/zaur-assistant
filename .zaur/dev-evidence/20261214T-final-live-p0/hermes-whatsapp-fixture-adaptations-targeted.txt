@@ -1,0 +1,24 @@
+▶ not activated — using HERMES_PYTHON: /Users/josep/Projects/zaur-assistant/engine/.venv/bin/python
+▶ running per-file parallel test suite via run_tests_parallel.py
+  (TZ=UTC LANG=C.UTF-8 PYTHONHASHSEED=0; clean env)
+▶ pre-compiling bytecode cache
+▶ launching test runner
+Discovered 4 test files (~13 tests) under ['tests/gateway/test_native_admission_remote_media.py', 'tests/gateway/test_native_media_capture_off_loop.py', 'tests/gateway/test_native_admission_edit.py', 'tests/gateway/test_allowlist_qualified_ids.py']; running with -j 10
+[ 30.8% |     4/~13 | ✓6 | ✗0] ✓ tests/gateway/test_allowlist_qualified_ids.py (6✓, 1.9s)
+[ 46.2% |     6/~13 | ✓8 | ✗0] ✓ tests/gateway/test_native_admission_edit.py (2✓, 2.3s)
+[ 69.2% |     9/~13 | ✓11 | ✗ 0] ✓ tests/gateway/test_native_admission_remote_media.py (3✓, 2.9s)
+[100.0% |    13/~13 | ✓16 | ✗ 0] ✓ tests/gateway/test_native_media_capture_off_loop.py (5✓, 3.5s)
+
+=== Summary: 4 files, 16 tests passed, 0 failed (100% complete) in 3.5s (10 workers) ===
+  Durations cached to test_durations.json (4 files)
+
+=== Per-file subprocess time distribution ===
+  Files:   4
+  Total subprocess CPU-wall: 10.6s  (runner wall: 3.5s, parallelism: 10x)
+  P50: 2.88s  P90: 3.49s  P95: 3.49s  P99: 3.49s  Max: 3.49s
+  <1s: 0 files (0%)  <2s: 1 files (25%)
+  Top 10 slowest:
+      3.49s  tests/gateway/test_native_media_capture_off_loop.py
+      2.88s  tests/gateway/test_native_admission_remote_media.py
+      2.32s  tests/gateway/test_native_admission_edit.py
+      1.95s  tests/gateway/test_allowlist_qualified_ids.py

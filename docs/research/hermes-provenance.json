@@ -18,11 +18,11 @@
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 28203,
     "excluded_upstream_files": 198,
-    "verified_local_deltas": 311,
+    "verified_local_deltas": 312,
     "authorized_local_additions": 23,
-    "local_modifications": 288,
+    "local_modifications": 289,
     "verified_files": 28226,
-    "verified_bytes": 275500840,
+    "verified_bytes": 275500522,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -35,9 +35,9 @@
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
     "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance.json",
-    "post_verification_delta": "Pending exact clean-snapshot verification after adapting the hosted-scope regression for ZAUR’s synthetic calculator.",
-    "index_tree": "6e1f8056c7d6371c727c89cc9331b510b5a70f46",
-    "head_before_commit": "bf498d60",
+    "post_verification_delta": "Pending exact clean-snapshot verification after adapting WhatsApp-specific admission fixtures to synthetic Telegram.",
+    "index_tree": "e7824f73643dce907e5d59c6591295dacaa7d400",
+    "head_before_commit": "9bd7da19",
     "snapshot_method": "git archive of staged index tree engine/; sorted path/mode/size/content SHA-256 JSONL inventory",
     "tracked_engine_files": 28226,
     "checkout_eol_normalized_files": 44,
@@ -45,10 +45,10 @@
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-calculator-delta.jsonl",
-    "inventory_sha256": "b091cb08df7c652e10fa9ad37765dfbdd0991cad2ef1abe7cd385fad715c59b7",
-    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-calculator-delta.json",
-    "note": "The exact staged engine snapshot passed the source correspondence verifier after recording the ZAUR test-calculator denial expectation. This verifies pinned content/mode correspondence plus the declared ZAUR delta, not upstream authorship; signature remains unavailable."
+    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-source-inventory-whatsapp-fixtures.jsonl",
+    "inventory_sha256": "63ee2ece86b37f8a641ddd5c0c33803a296a0a18addd5c3dec4965afce5181d6",
+    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-whatsapp-fixtures.json",
+    "note": "Exact staged engine snapshot passed source correspondence verification after adapting the remaining WhatsApp-shaped admission fixtures to synthetic Telegram. Content/mode correspondence does not prove upstream authorship; signature remains unavailable."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -1295,6 +1295,13 @@
       "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
     },
     {
+      "path": "tests/gateway/test_allowlist_qualified_ids.py",
+      "upstream_git_blob_sha1": "0b3239c58201e251f18a32916c9795e0db01977a",
+      "local_sha256": "96b2ab9e77f69d1f6e3e7287ed9d1961f1a1d38fd72708023642639e99d5dc6a",
+      "mode": "100644",
+      "reason": "Keep generic admission/media regression on ZAUR-supported synthetic Telegram; retain a negative check that the retired legacy WhatsApp JID alias cannot authorize a sender."
+    },
+    {
       "path": "tests/gateway/test_api_server_jobs.py",
       "upstream_git_blob_sha1": "6a632e4a8b479eeac5ca786466a758b39941c651",
       "local_sha256": "cd0606813f4211e0da2cffc7e4bfcd82e2ca130f922af3b9290c3ef8a79e3e80",
@@ -1437,9 +1444,9 @@
     {
       "path": "tests/gateway/test_native_admission_edit.py",
       "upstream_git_blob_sha1": "cc45f7141d5a2b7f2113d7f223f604a2641297ab",
-      "local_sha256": "5f3597d61e29203d2e4cd5695400bfc94d7b5c3f67e8938ce8f521b720931a98",
+      "local_sha256": "5bf1e04b5f2a2c3c664f12445eec4d1ce14e603c424bfd2ad499aee0ce7098bc",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Keep generic admission/media regression on ZAUR-supported synthetic Telegram; retain a negative check that the retired legacy WhatsApp JID alias cannot authorize a sender."
     },
     {
       "path": "tests/gateway/test_native_admission_metadata.py",
@@ -1465,9 +1472,9 @@
     {
       "path": "tests/gateway/test_native_admission_remote_media.py",
       "upstream_git_blob_sha1": "40ef7fc99dd1b755bf0029297e6a86792690fc60",
-      "local_sha256": "314cc9cfb7225c60e788848c32fe461f56f4096b4b0325042e1e9959c70233d8",
+      "local_sha256": "b4fdb52c039f054ada936f3246ebf9f5fb407bd2191f5512f9f9d23eefc8bb99",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Keep generic admission/media regression on ZAUR-supported synthetic Telegram; retain a negative check that the retired legacy WhatsApp JID alias cannot authorize a sender."
     },
     {
       "path": "tests/gateway/test_native_epoch_timestamp.py",
@@ -1486,9 +1493,9 @@
     {
       "path": "tests/gateway/test_native_media_capture_off_loop.py",
       "upstream_git_blob_sha1": "650bd3955890bf8b1227f87761f237b8948b474c",
-      "local_sha256": "512a1230545c5067ab19986a5677c5b5e1640966689084eb36573b0a6b9a8b60",
+      "local_sha256": "ab79c07d80806cfa7fff8ef3d0f47f7a735dfbb8f45412104b80c31be642dd15",
       "mode": "100644",
-      "reason": "Adapt generic WhatsApp-shaped gateway regression to official WhatsApp Cloud identity with the inert test-only synthetic transport after removing Baileys."
+      "reason": "Keep generic admission/media regression on ZAUR-supported synthetic Telegram; retain a negative check that the retired legacy WhatsApp JID alias cannot authorize a sender."
     },
     {
       "path": "tests/gateway/test_own_policy_startup_gate.py",
@@ -2340,7 +2347,7 @@
   ],
   "verified_on": "2026-12-13",
   "verification_method": "Clean archive verification passed with 28,203 upstream files, 198 exclusions, 306 declared local deltas, 44 EOL normalizations, 28,226 files and 275,483,526 bytes; zero unexpected differences. Inventory SHA-256 f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd. Signature verification remains unavailable. Content matching does not prove upstream authorship; signature unavailable.",
-  "current_checkout_followup": "2026-12-14: adapted the hosted-scope regression for ZAUR synthetic calculator refusal; exact staged engine tree verified PASS. See latest_git_object_verification and .zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance-calculator-delta.json.",
+  "current_checkout_followup": "2026-12-14: four remaining WhatsApp-shaped gateway admission test fixtures were moved to synthetic Telegram or converted to negative retired-channel checks; targeted tests pass 16/16. Exact staged engine tree verification PASS; see latest_git_object_verification and evidence in .zaur/dev-evidence/20261214T-final-live-p0/.",
   "latest_tracked_worktree_verification": {
     "verified_on_utc": "2026-12-13",
     "branch": "Fase_1C-Inferencia_local_real",
@@ -2365,7 +2372,7 @@
     "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-provenance.json",
     "note": "The exact staged engine snapshot passed the source correspondence verifier: 28,203 upstream files, 198 exclusions, 308 declared deltas, 44 checkout EOL normalizations, 28,226 files, 275,500,614 bytes, zero unexpected differences. This verifies content and mode correspondence, not authorship; upstream signature remains unavailable."
   },
-  "post_verification_delta": "Verified exact staged engine index tree 6e1f8056c7d6371c727c89cc9331b510b5a70f46: 28,203 upstream files, 198 exclusions, 311 declared local deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,500,840 bytes, zero unexpected differences. Inventory SHA-256 b091cb08df7c652e10fa9ad37765dfbdd0991cad2ef1abe7cd385fad715c59b7. Signature unavailable.",
+  "post_verification_delta": "Verified exact staged engine index tree e7824f73643dce907e5d59c6591295dacaa7d400: 28,203 upstream files, 198 exclusions, 312 declared deltas (23 additions), 44 EOL normalizations, 28,226 files, 275,500,522 bytes, zero unexpected differences. Inventory SHA-256 63ee2ece86b37f8a641ddd5c0c33803a296a0a18addd5c3dec4965afce5181d6. Signature unavailable.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",

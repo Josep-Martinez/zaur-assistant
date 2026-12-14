@@ -57,8 +57,22 @@
       "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 2/4 -q",
       "working_directory": "engine",
       "exit_code": null,
-      "result": "Interrupted at 19.5%; runner had reported 2661 passed and one failed test. Failure: test_sandbox_scope_conformance expected generic hosted refusal text for ZAUR synthetic calculator; actual specific refusal correctly denied dispatch. This was not a completed partition.",
+      "result": "1223 files; 12135 passed; 11 failed; 195 skipped; complete in 782.3 seconds on first pass before the four WA fixture adaptations; then targeted rerun 16/16 passed. Exact full partition rerun now pending.",
       "artifact": null
+    },
+    "hermes_canonical_slice_2_initial": {
+      "working_directory": "engine",
+      "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 2/4 -q",
+      "exit_code": 1,
+      "result": "1223 files; 12135 passed; 11 failed; 195 skipped; complete in 782.3 seconds on first pass before the four WA fixture adaptations; then targeted rerun 16/16 passed. Exact full partition rerun now pending.",
+      "artifact": "hermes-canonical-slice-2-adapted.txt"
+    },
+    "hermes_whatsapp_fixture_adaptations_targeted": {
+      "working_directory": "engine",
+      "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh tests/gateway/test_native_admission_remote_media.py tests/gateway/test_native_media_capture_off_loop.py tests/gateway/test_native_admission_edit.py tests/gateway/test_allowlist_qualified_ids.py -q",
+      "exit_code": 0,
+      "result": "4 files; 16 passed; 0 failed in 3.5 seconds; 10 workers",
+      "artifact": "hermes-whatsapp-fixture-adaptations-targeted.txt"
     }
   },
   "live_results": {
