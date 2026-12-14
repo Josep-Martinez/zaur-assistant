@@ -1,0 +1,78 @@
+Scanning dir /src
+Starting filesystem walk for root: /
+Scanned /src/docs/research/sbom/engine-uv.lock.spdx.json file and found 339 packages
+Scanned /src/docs/research/sbom/hermes-pnpm-workspace.spdx.json file and found 938 packages
+Scanned /src/docs/research/sbom/pm-uv.lock.spdx.json file and found 6 packages
+Scanned /src/engine/pm/uv.lock file and found 4 packages
+Scanned /src/engine/pnpm-lock.yaml file and found 935 packages
+Scanned /src/engine/uv.lock file and found 338 packages
+Scanned /src/engine/plugins/config_backends/remote/vendor/conformance file and found 0 packages
+Scanned /src/engine/optional-skills/finance/dcf-model/requirements.txt file and found 4 packages
+End status: 1953 dirs visited, 31702 inodes visited, 8 Extract calls, 3.305816252s elapsed, 3.305816377s wall time
+Filtered 3 local/unscannable package/s from the scan.
+
+Total 3 packages affected by 12 known vulnerabilities (0 Critical, 5 High, 5 Medium, 2 Low, 0 Unknown) from 2 ecosystems.
+10 vulnerabilities can be fixed.
+
++-------------------------------------+------+-----------+--------------+---------+---------------+--------------------------------------------------------+
+| OSV URL                             | CVSS | ECOSYSTEM | PACKAGE      | VERSION | FIXED VERSION | SOURCE                                                 |
++-------------------------------------+------+-----------+--------------+---------+---------------+--------------------------------------------------------+
+| https://osv.dev/PYSEC-2026-2509     | 7.3  | PyPI      | hermes-agent | 0.0.0   | 0.15.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-238w-f66p-w349 |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-2510     | 8.7  | PyPI      | hermes-agent | 0.0.0   | 0.16.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-4pqm-j46f-795x |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-2511     | 6.8  | PyPI      | hermes-agent | 0.0.0   | 0.16.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-99f9-j8r3-p853 |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-2512     | 5.3  | PyPI      | hermes-agent | 0.0.0   | 0.15.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-cv5c-mh6j-wvp9 |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-2513     | 5.6  | PyPI      | hermes-agent | 0.0.0   | 0.18.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-mv8x-fg99-32mf |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-2514     | 7.3  | PyPI      | hermes-agent | 0.0.0   | 0.15.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-pgp4-xr4j-h5cg |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-2515     | 7.3  | PyPI      | hermes-agent | 0.0.0   | 0.11.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-wm96-9gfh-vvgq |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-3575     | 6.3  | PyPI      | hermes-agent | 0.0.0   | 0.15.0        | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-33qv-c5qm-799v |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-3576     | 5.5  | PyPI      | hermes-agent | 0.0.0   | --            | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-pmqc-57g8-c22c |      |           |              |         |               |                                                        |
+| https://osv.dev/PYSEC-2026-3577     | 7.3  | PyPI      | hermes-agent | 0.0.0   | --            | src/engine/uv.lock                                     |
+| https://osv.dev/GHSA-xq8w-9jvx-gm3v |      |           |              |         |               |                                                        |
+| https://osv.dev/GHSA-3924-r96c-gp9w | 3.7  | npm       | minimatch    | 11.0.9  | 11.0.10       | src/docs/research/sbom/hermes-pnpm-workspace.spdx.json |
+| https://osv.dev/GHSA-3924-r96c-gp9w | 3.7  | npm       | minimatch    | 11.0.9  | 11.0.10       | src/engine/pnpm-lock.yaml                              |
++-------------------------------------+------+-----------+--------------+---------+---------------+--------------------------------------------------------+
++-----------------------------------------------------------------------------------------------------+-------------------------+
+| LICENSE                                                                                             | NO. OF PACKAGE VERSIONS |
++-----------------------------------------------------------------------------------------------------+-------------------------+
+| MIT                                                                                                 |                    1537 |
+| Apache-2.0                                                                                          |                     183 |
+| ISC                                                                                                 |                     126 |
+| BSD-3-Clause                                                                                        |                      94 |
+| non-standard                                                                                        |                      68 |
+| MPL-2.0                                                                                             |                      58 |
+| BSD-2-Clause                                                                                        |                      32 |
+| Apache-2.0 OR MIT                                                                                   |                      19 |
+| PSF-2.0                                                                                             |                       8 |
+| BlueOak-1.0.0                                                                                       |                       5 |
+| Apache-2.0 OR BSD-2-Clause                                                                          |                       4 |
+| CC0-1.0 OR MIT                                                                                      |                       4 |
+| GPL-3.0                                                                                             |                       4 |
+| GPL-3.0-or-later                                                                                    |                       4 |
+| MIT-0                                                                                               |                       4 |
+| CC-BY-4.0                                                                                           |                       3 |
+| 0BSD                                                                                                |                       2 |
+| 0BSD AND BSD-3-Clause AND CC0-1.0 AND MIT AND Zlib                                                  |                       2 |
+| Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT AND Apache-2.0 WITH LLVM-exception |                       2 |
+| Apache-2.0 AND CNRI-Python                                                                          |                       2 |
+| Apache-2.0 AND MIT                                                                                  |                       2 |
+| Apache-2.0 OR BSD-3-Clause                                                                          |                       2 |
+| Apache-2.0 OR MPL-2.0                                                                               |                       2 |
+| CC0-1.0                                                                                             |                       2 |
+| LGPL-2.1                                                                                            |                       2 |
+| LGPL-3.0                                                                                            |                       2 |
+| LGPL-3.0-only                                                                                       |                       2 |
+| MIT AND MPL-2.0                                                                                     |                       2 |
+| MIT-CMU                                                                                             |                       2 |
+| Python-2.0                                                                                          |                       2 |
+| Unlicense                                                                                           |                       2 |
+| UNKNOWN                                                                                             |                     383 |
++-----------------------------------------------------------------------------------------------------+-------------------------+
