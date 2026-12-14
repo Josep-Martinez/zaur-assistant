@@ -45,6 +45,20 @@
     },
     "cancellation_client": {
       "result": "Current focused suite includes the new cancellation receipt race tests; independent report: 49 passed / 37 subtests for test_zaur_live_chat.py, 14 passed / 5 subtests for test_config_audit.py."
+    },
+    "hermes_canonical_slice_1_adapted": {
+      "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 1/4 -q",
+      "working_directory": "engine",
+      "exit_code": 0,
+      "result": "1223 files; 13018 passed; 0 failed; 204 skipped; 100% complete; 700.9 seconds; 10 workers",
+      "artifact": "hermes-canonical-slice-1-adapted.txt"
+    },
+    "hermes_canonical_slice_2_interrupted": {
+      "command": "HERMES_PYTHON=\"$PWD/.venv/bin/python\" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 2/4 -q",
+      "working_directory": "engine",
+      "exit_code": null,
+      "result": "Interrupted at 19.5%; runner had reported 2661 passed and one failed test. Failure: test_sandbox_scope_conformance expected generic hosted refusal text for ZAUR synthetic calculator; actual specific refusal correctly denied dispatch. This was not a completed partition.",
+      "artifact": null
     }
   },
   "live_results": {
@@ -82,5 +96,6 @@
       "Native Linux AMD64 during Hermes runtime regression subset after about 50 minutes"
     ],
     "applies_to_current_commit": false
-  }
+  },
+  "test_source_note": "The root and focused pytest runs executed with the cancellation-client working-tree diff staged on top of HEAD da510b3f. Those exact scripts/tests were committed unchanged as a1a87e0a; later a140eb39 changes only Hermes tests, provenance and evidence. The live Docker image remains built from da510b3f."
 }

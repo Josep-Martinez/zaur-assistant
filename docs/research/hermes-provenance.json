@@ -20,7 +20,7 @@
     "excluded_upstream_files": 198,
     "verified_local_deltas": 310,
     "authorized_local_additions": 23,
-    "local_modifications": 282,
+    "local_modifications": 287,
     "verified_files": 28226,
     "verified_bytes": 275500056,
     "checkout_eol_normalizations": 44,

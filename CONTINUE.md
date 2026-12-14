@@ -1,32 +1,33 @@
 # ZAUR — punto de continuación
 
-Actualizado: 13 de diciembre de 2026 (Europe/Madrid).
+Actualizado: 14 de diciembre de 2026 (UTC).
 
-## Snapshot actual
+## Snapshot
 
-- Rama: `Fase_1C-Inferencia_local_real`; el código fuente del snapshot de runtime probado corresponde al commit `78ac8161 fix: pin patched glibc in runtime image` (los cambios posteriores de esta continuación son de documentación/evidencias). No se hizo push, merge ni cambio de rama.
-- Fase 1C permanece abierta; Fase 2 no se ha iniciado formalmente.
-- Imagen experimental ARM64 del último rebuild: `sha256:8ad1fb01ff28d80e3fceb1e7799c9aad823e1fe7b6806db9a15c7549c8c85de3`, 1.968.500.098 bytes; el ciclo completo de memoria se probó en el rebuild previo de 1.968.500.093 bytes con el mismo código. Build sin caché; `libc6/libc-bin 2.39-0ubuntu8.13`.
-- Se probó con datos sintéticos `qwen3.5:4b`, provider `custom`, fallback vacío, contexto reportado/configurado/enviado 4096. Chat español emitió streaming real.
-- El `context-overflow` previo era una denegación del schema de memoria en el bridge antes de Ollama; no prueba que el runner agotara su contexto. El registro actual distingue estimaciones y contadores de Ollama, pero el contexto efectivo por solicitud sigue sin medirse y el estimador por caracteres no es un tokenizador Qwen.
-- Memoria live en la imagen final: add → aprobación exacta → reinicio → patch → aprobación exacta → remove → cero filas activas/FTS y cero aprobaciones pendientes. Una consulta natural después del reinicio se canceló tras argumentos de herramienta inválidos repetidos; la recuperación natural no está validada de forma fiable.
-- Calculadora `17 + 25 = 42` se revalidó en el último rebuild con evento de dispatcher `zaur_test_add completed` y streaming de 2 deltas. Rechazo de memoria y tests del supervisor también pasaron en la compilación previa del mismo código.
-- Suite raíz final tras corregir supervisor: 318 pasadas, 176 subpruebas. Regresión de entorno Hermes: 97 pasadas, 4 omitidas. Ruff, formato, Shell syntax, escaneo de secretos y `git diff --check` pasaron. Suite canónica Hermes fue interrumpida tras ~4,5% y seis fallos del blocklist; subset focal pasó tras la corrección. El run remoto `49122437554` (HEAD `848a67ab`) se reconsultó: ARM64/AMD64 containers y Policy/scripts PASS; Native tests Linux/macOS y Dependencies/licenses FAIL. No cubre estos commits locales y no se hizo push.
-- Procedencia de `engine/`: 28.203 archivos upstream, 198 exclusiones, 306 deltas, 44 normalizaciones CRLF, 28.226 archivos; cero diferencias inesperadas. Inventario SHA-256 `f368c586ea6fef2fa23e8ad9f914ce9ad0ffb9fe2b3005a8073608e201ce18bd`. Firma upstream no verificada.
-- Runtime: Node/npm/PNPM, `node-tar` y minimatch no están en la imagen final; permanecen Python, uv, ffmpeg y ripgrep. Imagen final 15,6% menor que la base medida. El builder conserva toolchains de build.
-- SBOM ARM64 del último rebuild: 1.413 paquetes; 1.145 `NOASSERTION` (SHA-256 SPDX `487e73cfad4846dd0cb520068aeceb81ac6d58801338f37d22165e46053a9c9d`); Scout: 44 paquetes vulnerables y 126 advisories únicos (SARIF SHA-256 `b5b3bbe97fd37660114461daa95dceaea54e78cb19482fbe7d719d7a6c2625ba`); el hallazgo de glibc ya no aparece. `pip/_vendor` y el placeholder `hermes-agent@0.0.0` siguen bajo revisión. Licencias no cerradas y no aprobadas para redistribución.
-- La cuarentena de `minimatch@11.0.9` vence `2026-12-14T19:39:15.988Z`; no se eludió. Hosted CI remoto sigue rojo en los jobs detallados arriba.
-- Evidencia principal: `.zaur/dev-evidence/20261213T-runtime-min-memory-flow/`; snapshot y pruebas en `docs/testing-and-ci.md`.
+- Rama obligatoria: `Fase_1C-Inferencia_local_real`; HEAD `a140eb39`; `origin/Fase_1C-Inferencia_local_real` sigue en `585b157f`; 9 commits locales por delante. No se hizo push, merge ni cambio de rama.
+- Fase 1B se mantiene; 1A y 1C siguen abiertas; Fase 2 no se ha iniciado formalmente.
+- Última imagen live ARM64: `sha256:45b5715f37b34dab468d5e262b4b26ab5c194c81520a0b9333fddd66f8e812f1`, construida desde `da510b3f`; Docker Desktop/macOS M5 no valida Linux nativo. Datos sintéticos únicamente. Ollama local 0.40.22, cloud-off, loopback; modelo utilizado `qwen3.5:4b` con digest autorizado `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13` y contexto reportado 4096.
+- La raíz pasó 323 pruebas y 176 subpruebas; la suite focal memoria/chat/cancelación/config/supervisor pasó 127 y 42. Siete regresiones Hermes incompatibles con fixtures WhatsApp se adaptaron a Telegram sintético/denegación; focal 37/37. Otro subset Hermes adaptado pasó 51.
+- La partición Hermes canónica 1/4 pasó tras adaptar los siete archivos de WhatsApp retirado: 13.018 pasaron, cero fallos, 204 omitidas (55 archivos Linux y 15 Windows) en 1.223 archivos/700,9 s. Evidencia `hermes-canonical-slice-1-adapted.txt`. La partición 2/4 fue interrumpida por el cierre de la ejecución al 19,5% (2.661 pasaron, un fallo conocido de expectativa hosted para `zaur_test_add`); no quedó un resultado completo. **Acción inmediata: adaptar y probar la expectativa de regresión; relanzar 2/4 y continuar 3/4–4/4 si recursos/tiempo lo permiten.** No presentarla como suite completa ni CI hosted.
+- Procedencia Hermes del índice exacto `c70c96ac3741e0942cc7aee7a03142f1c41d4791`: PASS, 28.203 upstream, 198 exclusiones, 310 deltas (23 adiciones), 44 EOL, 28.226 archivos/275.500.056 bytes, cero diferencias inesperadas. Inventario SHA256 `469710e5307502dc91573268eb06ad95974a313f0c2ec9f4e7114c7b84e249d7`; firma upstream sin verificar. La prueba estaba atada al índice anterior al último commit `a140eb39`, que solo confirmó esos mismos cambios de tests/manifiesto/evidencia.
+- Memoria: recuperación SQLite/FTS5 léxica 24/24 in-sample, 12/12 holdout, 4/4 sin resultados; generación de preguntas naturales 6/6 con un recuerdo y 3/3 repetidas, insuficiente para probar el objetivo ≥90 %. Ciclo add/restart/read/patch/delete aprobado live en una imagen anterior, verificado directo en SQLite/FTS5. JSON probado solo en ruta auxiliar de títulos. Tool call `zaur_test_add` devolvió 42 live. Streaming/cancelación RPC en inferencia pasó; nueva recuperación/cancelación idempotente durante `prompt.submit` solo tiene pruebas locales. Ctrl-C del host dejó health colgado hasta reiniciar Compose. Contexto efectivo por solicitud no se midió.
+- Open Instinct se revisó temporalmente en commit `2e5e71b72622d1262e212da7deb0e785bd95facd`, licencia MIT; no se copió código ni se añadieron dependencias. ZAUR implementa prefetch léxico propio. Diario, perfil, instrucciones permanentes, listas/tareas y scheduler siguen como criterios pendientes; scheduler/automatizaciones en Fase 6.
+- Bloqueos 1A: vulnerabilidades/licencias/NOASSERTION y SBOM exacto de publicación abiertos; `css-what@6.2.2` en lock del website; minimatch permanece bajo mínimo de edad y advisories posteriores. CI hosted run `49171317444` sobre remoto `585b157f`: deps/licencias FAIL, Linux AMD64 cancelado tras ~50 min, otros jobs listados como PASS. No se hizo push.
+- Docker Compose temporal de ZAUR y Ollama están activos para esta sesión. El volumen `zaur-macos-isolated_hermes_data` y volúmenes `zaur_zaur_*` tienen procedencia incierta: preservarlos. Cerrar solo el proyecto/volumen sintético identificado al final y descargar modelo de RAM sin borrarlo del disco.
 
-## Cola de continuidad
+## Cambios locales pendientes de commit
 
-1. Validar JSON estructurado en el rebuild actual y comprobar cancelación en vuelo con Ollama; ya se revalidaron streaming y el tool call de calculadora. No repetir el ciclo de memoria sin un cambio que justifique la prueba.
-2. Mejorar recuperación natural de memoria: aislar schema/contexto de la herramienta, probar varias reformulaciones sintéticas, mantener FTS5 descrito como léxico y no ampliar permisos. Añadir trazas numéricas que atribuyan llamadas por tipo de perfil sin registrar contenido.
-3. Completar diagnóstico de contexto: medir contexto efectivo del runner por petición cuando la API lo permita; mantener 4096 mientras baste. No reducir controles de seguridad.
-4. Completar revisión individual de findings reales en `pip/_vendor` y de advisories del placeholder Hermes; volver a revisar minimatch solo tras vencer la cuarentena oficial.
-5. Resolver las licencias/atribuciones `NOASSERTION`, eSpeak y assets; no declarar autorización de redistribución mientras queden incertidumbres relevantes.
-6. Ejecutar validaciones completas compatibles: suites raíz y focales, linters, escáneres y build/smoke AMD64 emulado si hay capacidad. No presentar AMD64 emulado como hardware real ni pruebas locales como CI hosted.
-7. Mantener bloqueadas instalación Linux Mint/systemd, AMD64 físico, auditoría de seguridad 24/7, producción y conexión de cuentas; son validaciones posteriores obligatorias. No iniciar formalmente Fase 2 sin autorización.
-8. Entorno cerrado y evidenciado en `.zaur/dev-evidence/20261213T-runtime-min-memory-flow/environment-close.txt`; restore temporal Ollama con `open -a Ollama`.
+Los documentos de arquitectura, ADR, Open Instinct, riesgos, roadmap, pruebas/CI y este checkpoint están modificados. Revisarlos juntos; confirmar que no contienen datos personales; `git diff --check` y escaneo de secretos; commit pequeño Conventional Commits en inglés.
 
-No se usaron datos personales, no se descargaron modelos y no se hizo push. Para retomar, comprobar primero `git status`, procesos, Docker y Ollama antes de ejecutar trabajo o cleanup.
+## Cola priorizada
+
+1. Diagnosticar y corregir la expectativa de `zaur_test_add` en `test_sandbox_scope_conformance`; probarla focalmente y volver a ejecutar partición canónica 2/4; luego intentar 3/4 y 4/4.
+2. Ejecutar regresiones necesarias sobre la revisión final, lint/format y suite raíz si cambia código. No confundir subsets con suite canónica completa.
+3. Medir/revalidar ciclo de memoria en la imagen exacta final; ampliar recall con evaluación holdout independiente si el runner lo permite, sin ajustar con el holdout.
+4. Completar pruebas live de JSON Schema, cancelación/desconexión/backpressure, tool call, fallos de Ollama/SQLite y recuperación; documentar límites de `num_ctx`.
+5. Continuar P1 de 1A: versiones y findings oficiales de minimatch/css-what, dependencias runtime, licencias, inventarios, OSV/Scout. No desactivar cuarentenas ni escáneres.
+6. Volver a ejecutar las particiones Hermes 2/4–4/4 si recursos/tiempo lo permiten; no habilitar WhatsApp para satisfacer tests.
+7. Actualizar roadmap, arquitectura, riesgos, evidencia y procedencia por snapshot; commits locales pequeños. No hacer push ni merge.
+8. Cerrar el entorno según las instrucciones del usuario: cancelar inferencias, `ollama stop qwen3.5:4b`, parar ZAUR Compose, detener Ollama y cerrar Docker Desktop solo si no sirve a otros proyectos; preservar modelos/imágenes/volúmenes inciertos; dos comprobaciones de procesos/listeners; remover clone temporal Open Instinct y snapshot Hermes temporales exactos.
+
+El usuario autorizó skills ECC compatibles y subagentes para este alcance. No conectar cuentas reales, usar información personal, habilitar canales o iniciar formalmente Fase 2.
