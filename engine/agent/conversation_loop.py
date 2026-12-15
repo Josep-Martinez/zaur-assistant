@@ -35,7 +35,7 @@ from agent.runtime_cwd import resolve_agent_cwd
 from agent.surface_switch import (
     identity_line_value, note_inert_pinned_tools, runtime_host_value, stage_surface_switch_note,
 )
-from agent.turn_context import PRE_LLM_BLOCK_EXIT_REASON, PreflightCompressionTimedOut, build_turn_context
+from agent.turn_context import PRE_LLM_BLOCK_EXIT_REASON, PreflightCompressionTimedOut, _memory_query_text, build_turn_context
 from hermes_cli.observability.shared_metrics_efficiency import record_cache_break, record_prompt_rebuild
 from hermes_cli.plugins_dispatch import held_stream_transforms
 from agent.turn_retry_state import TurnRetryState
@@ -1640,10 +1640,83 @@ def _run_api_retry_loop(agent, s: _LoopState) -> Optional[dict[str, Any]]:
 
 def _finalize_from_state(agent: Any, s: _LoopState) -> dict[str, Any]:
     """Post-loop finalization (agent/turn_finalizer.finalize_turn) fed from the loop state."""
-    return finalize_turn(agent, **{
+    guard = None
+    try:
+        from agent.zaur_memory_response_guard import unconfirmed_memory_mutation_reply
+
+        guard = unconfirmed_memory_mutation_reply(
+            s.original_user_message, s.messages
+        )
+    except Exception:
+        logger.warning("ZAUR memory response guard failed; preserving fail-closed output")
+        guard = (
+            "No he realizado el cambio: no se pudo verificar la operación de memoria."
+            if getattr(agent, "_zaur_memory_mutation_stream_hold", False)
+            else None
+        )
+    if guard:
+        s.final_response = guard
+        s._turn_exit_reason = "memory_mutation_unconfirmed"
+        for message in reversed(s.messages if isinstance(s.messages, list) else []):
+            if (
+                isinstance(message, dict)
+                and message.get("role") == "assistant"
+                and not message.get("tool_calls")
+            ):
+                message["content"] = guard
+                if "api_content" in message:
+                    message["api_content"] = guard
+                break
+
+    result = finalize_turn(agent, **{
         name: getattr(s, name)
         for name in inspect.signature(finalize_turn).parameters if name != "agent"
     })
+    if getattr(agent, "_zaur_memory_mutation_stream_hold", False):
+        agent._zaur_memory_mutation_stream_hold = False
+        response = result.get("final_response") if isinstance(result, dict) else None
+        deliver = getattr(agent, "_deliver_to_stream_callbacks", None)
+        record = getattr(agent, "_record_streamed_assistant_text", None)
+        reset = getattr(agent, "_reset_stream_delivery_tracking", None)
+        if isinstance(response, str) and response and callable(deliver):
+            if callable(reset):
+                reset()
+            if deliver(response) and callable(record):
+                record(response)
+    return result
+
+
+def _resolve_supported_memory_turn(
+    agent: Any, state: _LoopState
+) -> Optional[dict[str, Any]]:
+    """Complete a narrowly supported ZAUR memory question without model generation."""
+    manager = getattr(agent, "_memory_manager", None)
+    resolver = getattr(manager, "resolve_supported_question", None)
+    if not callable(resolver):
+        return None
+    try:
+        answer = resolver(_memory_query_text(state.original_user_message))
+    except Exception:
+        logger.warning(
+            "Deterministic ZAUR memory resolution failed; continuing normal turn"
+        )
+        return None
+    if not isinstance(answer, str) or not answer:
+        return None
+
+    # This is a read-only answer to a question. It must not be reinterpreted as a
+    # user fact by Hermes' background memory-review pass.
+    state._should_review_memory = False
+    state.final_response = answer
+    state._turn_exit_reason = "text_response(zaur_memory_resolver)"
+    reset_stream = getattr(agent, "_reset_stream_delivery_tracking", None)
+    deliver = getattr(agent, "_deliver_to_stream_callbacks", None)
+    record = getattr(agent, "_record_streamed_assistant_text", None)
+    if callable(reset_stream):
+        reset_stream()
+    if callable(deliver) and deliver(answer) and callable(record):
+        record(answer)
+    return _finalize_from_state(agent, state)
 
 
 def _turn_without_loop(agent: Any, s: _LoopState, block_message: str) -> Optional[dict[str, Any]]:
@@ -1725,6 +1798,11 @@ def _run_conversation_turn(
     # before any exit, so an early one never reads the previous turn's hold.
     agent._held_transforms = held_stream_transforms()
     agent._hold_stream = bool(agent._held_transforms)
+    from agent.zaur_memory_response_guard import is_memory_mutation_request
+
+    agent._zaur_memory_mutation_stream_hold = bool(
+        not agent._hold_stream and is_memory_mutation_request(user_message)
+    )
 
     # Per-turn setup: build_turn_context mutates ``agent`` and returns the locals the loop reads.
     try:
@@ -1776,6 +1854,10 @@ def _run_conversation_turn(
     )
     if (early_result := _turn_without_loop(agent, s, _ctx.plugin_block_message)) is not None:
         return early_result
+
+    if not prelude and not moa_config and agent.api_mode != "codex_app_server":
+        if resolved := _resolve_supported_memory_turn(agent, s):
+            return resolved
 
     _prelude_action, _prelude_result = play_prelude(agent, s, prelude)
     if _prelude_action == "return":

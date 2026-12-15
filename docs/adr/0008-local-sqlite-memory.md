@@ -15,7 +15,9 @@ El historial de Hermes conserva conversaciones, pero no equivale a memoria durad
 - En perfil locked local del propietario, prefetch read-only se permite automáticamente aunque Hermes omita memoria por `skip_memory`; se activa únicamente el proveedor `zaur_sqlite`, sin schemas de herramientas y bajo scope local canónico. Esto no añade una capacidad de escritura ni altera autorización.
 - No guardar automáticamente cada turno. En el perfil experimental, una escritura queda en el mecanismo de aprobación nativo de Hermes; una acción local del operador ligada a un digest exacto autoriza un añadido acotado a SQLite.
 - El perfil de pruebas está desactivado por defecto y solo usa datos sintéticos. El modo normal no expone schemas de herramientas. No habilitar memoria de usuario real hasta completar confinamiento OS, autorización, recuperación y controles de privacidad.
-- El storage layer aplica autorización por mutación. El perfil experimental ha validado add, patch y remove con aprobación exacta; los resultados se contrastan directamente con SQLite y FTS5. Esto no autoriza guardar automáticamente turnos ni hace que el modelo pueda aprobarse a sí mismo.
+- El storage layer aplica autorización por mutación. El perfil experimental valida cada escritura con el gate nativo y digest exacto; las operaciones se contrastan directamente con SQLite y FTS5. Esto no autoriza guardar automáticamente turnos ni hace que el modelo pueda aprobarse a sí mismo.
+- Las preguntas de asiento reconocidas por el resolver local pueden obtener una respuesta determinista de solo lectura desde registros de perfil aprobados. Si no hay dato, hay conflicto o el almacén no está disponible, el resolver se abstiene en vez de pedir a Qwen que complete la respuesta. Esta ruta es acotada y no representa recuperación natural general.
+- Para peticiones reconocidas de cambio de memoria, ZAUR retiene la respuesta en streaming hasta revisar el resultado del tool Hermes `memory`. `staged=true` solo permite decir que hay una propuesta pendiente; un resultado fallido, una llamada ausente o un turno incompleto no se presenta como operación realizada. Esta defensa no reemplaza el gate de autorización ni escribe en la base.
 
 ## Flujo y límites
 
@@ -31,8 +33,9 @@ La SQLite local proporciona persistencia y recuperación léxica, no comprensió
 
 ## Consecuencias y criterios pendientes
 
-- La imagen Docker sintética conservó SQLite durante reinicio y probó add aprobado, lectura en sesión nueva, patch aprobado y delete aprobado. Tras borrar se verificó ausencia en filas activas y FTS5, además de cero aprobaciones pendientes. Esta ejecución fue en un snapshot de imagen previo al `da510b3f` final.
-- Una evaluación pequeña de recuperación léxica obtuvo 24/24 en-sample, 12/12 holdout y 4/4 sin resultados; generación Qwen respondió 6/6 preguntas conocidas con un único hecho, más 3/3 repeticiones. No demuestra el umbral representativo del 90 %.
+- En la imagen ARM64 `bd6d4ede` se aprobó un add sintético, se recuperó desde una pregunta parafraseada con cero tokens Qwen y se aprobó el borrado; SQLite y FTS5 quedaron sin filas activas, `quick_check=ok`, y tras reiniciar el resolver se abstuvo. Se probó también que una propuesta guardada como `target=user` no se borra al fallar Qwen con `target=memory`.
+- En esta imagen Qwen propuso `add` en vez de `patch` para cambiar ventana a pasillo y eligió el target incorrecto; las propuestas se rechazaron. Una actualización natural no se considera resuelta aunque el almacenamiento y sus transacciones admitan patch.
+- Una evaluación pequeña anterior de recuperación léxica obtuvo 24/24 in-sample, 12/12 holdout y 4/4 sin resultados; generación Qwen respondió 6/6 preguntas conocidas con un único hecho, más 3/3 repeticiones. El nuevo recorrido live añade un solo hecho sintético y no demuestra el umbral representativo del 90 %.
 - La identidad local canónica se comparte entre CLI y gateway local; identificadores de usuarios remotos siguen separados. Los casos de regresión prueban que los recuerdos de otro scope no aparecen.
 - La prueba de JSON Schema pasó en una ruta auxiliar de títulos. No implica una API general ni reemplaza pruebas de respuestas inválidas/incompletas y validación antes de acciones.
 - La cancelación controlada RPC durante inferencia dejó recibo terminal `interrupted` y sesión posterior operativa. Ctrl-C del host dejó health colgado hasta reiniciar Compose; la limpieza de cancelación durante `prompt.submit` tiene cobertura unitaria, aún sin la misma carrera live.

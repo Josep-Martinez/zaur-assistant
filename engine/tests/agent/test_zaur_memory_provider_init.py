@@ -88,14 +88,18 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
         agent_identity="synthetic-profile",
         platform="cli",
     )
-    store = ZaurMemoryStore.for_state_home(
-        state_home, authorize_write=lambda *_: True
-    )
+    store = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
     store.put(
         scope=scope,
         category="preference",
         content="Synthetic user likes cobalt tea",
         provenance="explicit-test-approval",
+    )
+    store.put(
+        scope=scope,
+        category="profile",
+        content="Prefiero sentarme junto a la ventana cuando viajo.",
+        provenance="hermes-approved-add",
     )
 
     agent = _agent()
@@ -113,6 +117,12 @@ def test_locked_sqlite_test_profile_injects_scoped_read_only_provider(
     assert agent._memory_manager.get_all_tool_names() == set()
     assert "cobalt tea" in agent._memory_manager.prefetch_all(
         "What tea does the synthetic user like?", session_id="other-session"
+    )
+    assert agent._memory_manager.resolve_supported_question(
+        "¿Qué asiento debería elegir para mi próximo viaje?"
+    ) == (
+        "Según mi perfil, la preferencia de asiento guardada es: "
+        "Prefiero sentarme junto a la ventana cuando viajo."
     )
     provider = agent._memory_manager.providers[0]
     assert provider._scope == scope
@@ -222,11 +232,14 @@ def test_locked_local_gateway_reuses_owner_memory_scope(tmp_path, monkeypatch):
         agent_identity="synthetic-local-profile",
         platform="cli",
     )
-    assert derive_memory_scope(
-        hermes_home=str(hermes_home),
-        agent_identity="synthetic-local-profile",
-        platform="local",
-    ) == cli_scope
+    assert (
+        derive_memory_scope(
+            hermes_home=str(hermes_home),
+            agent_identity="synthetic-local-profile",
+            platform="local",
+        )
+        == cli_scope
+    )
     store = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
     store.put(
         scope=cli_scope,

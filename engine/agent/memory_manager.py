@@ -397,6 +397,31 @@ class MemoryManager:
         )
         return "\n\n".join(p for p in parts if p and p.strip())
 
+    def resolve_supported_question(self, query: str) -> Optional[str]:
+        """Resolve a narrowly supported local-memory question under the manager's bound profile.
+
+        This intentionally calls only ZAUR's built-in read-only provider. Other providers
+        remain model context sources and cannot inject a deterministic response path.
+        """
+        if self._fork_turn_hooks_suppressed() or not self._owner_allows(
+            "resolve_memory_question"
+        ):
+            return None
+        clean_query = self._strip_skill_scaffolding(query)
+        if not clean_query:
+            return None
+        clean_query = _redact_for_provider(clean_query)
+        provider = next((p for p in self._providers if p.name == "zaur_sqlite"), None)
+        resolver = getattr(provider, "resolve_supported_question", None)
+        if not callable(resolver):
+            return None
+        try:
+            return resolver(clean_query)
+        except Exception:
+            logger.warning("Memory provider 'zaur_sqlite' deterministic recall failed")
+            return None
+
+
     def _prefetch_provider(self, provider: MemoryProvider, query: str, *, session_id: str = "") -> str:
         """Run one provider's prefetch; external providers are bounded by a timeout. A stuck external
         call keeps running on its daemon thread; _PREFETCH_GATE decides whether later turns call again."""

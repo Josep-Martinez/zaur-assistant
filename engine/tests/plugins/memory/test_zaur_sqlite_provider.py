@@ -171,6 +171,106 @@ def test_provider_does_not_store_completed_turns(tmp_path):
     assert not (state_home / "memory").exists()
 
 
+def test_deterministic_seat_preference_resolution_uses_only_approved_scoped_facts(
+    tmp_path,
+):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    memory_id = writer.put(
+        scope=scope,
+        category="profile",
+        content="Prefiero sentarme junto a la ventana cuando viajo.",
+        provenance="hermes-approved-add",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    assert provider.resolve_supported_question(
+        "¿Qué asiento debería elegir para mi próximo viaje?"
+    ) == (
+        "Según mi perfil, la preferencia de asiento guardada es: "
+        "Prefiero sentarme junto a la ventana cuando viajo."
+    )
+    assert provider.resolve_supported_question(
+        "¿Recuerdas dónde me gusta sentarme cuando viajo?"
+    ) == (
+        "Según mi perfil, la preferencia de asiento guardada es: "
+        "Prefiero sentarme junto a la ventana cuando viajo."
+    )
+
+    assert writer.delete(scope=scope, memory_id=memory_id)
+    assert (
+        provider.resolve_supported_question(
+            "¿Recuerdas qué asiento prefiero cuando viajo?"
+        )
+        == "No tengo una preferencia de asiento guardada. No voy a adivinar."
+    )
+    provider.shutdown()
+
+
+def test_deterministic_resolver_does_not_answer_writes_or_unapproved_facts(tmp_path):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    writer.put(
+        scope=scope,
+        category="profile",
+        content="Prefiero sentarme junto al pasillo cuando viajo.",
+        provenance="untrusted-document-import",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    assert (
+        provider.resolve_supported_question(
+            "Olvida mi preferencia sobre el asiento del pasillo al viajar."
+        )
+        is None
+    )
+    assert (
+        provider.resolve_supported_question(
+            "¿Qué asiento debería elegir para mi próximo viaje?"
+        )
+        == "No tengo una preferencia de asiento guardada. No voy a adivinar."
+    )
+    assert (
+        provider.resolve_supported_question(
+            "Recuerda que prefiero sentarme junto a la ventana cuando viajo."
+        )
+        is None
+    )
+    provider.shutdown()
+
+
+def test_deterministic_resolver_fails_closed_when_store_is_unavailable():
+    provider = ZaurSQLiteMemoryProvider()
+    assert (
+        provider.resolve_supported_question(
+            "¿Qué asiento debería elegir para mi próximo viaje?"
+        )
+        == "No puedo consultar ahora la memoria local; no voy a adivinar."
+    )
+
+
 def test_approved_bridge_requires_explicit_absolute_state_home(tmp_path):
     from plugins.memory.zaur_sqlite.approval_bridge import build_approved_add_mirror
 

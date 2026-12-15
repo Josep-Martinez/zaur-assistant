@@ -11,7 +11,9 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 from typing import Any
+import unicodedata
 
 from agent.memory_provider import MemoryProvider, RecallStatus
 from agent.zaur_memory_store import ZaurMemoryStore
@@ -22,6 +24,95 @@ _LOCAL_PLATFORMS = frozenset({"cli", "local", "tui", "desktop"})
 _MAX_PREFETCH_CHARS = 3_200
 _MAX_RECORDS = 5
 _MAX_RECORD_CONTENT_CHARS = 900
+_APPROVED_PROVENANCE = frozenset({"hermes-approved-add", "hermes-approved-patch"})
+
+
+def _normalize_question(text: str) -> str:
+    return "".join(
+        character
+        for character in unicodedata.normalize("NFKD", text.casefold())
+        if not unicodedata.combining(character)
+    )
+
+
+def _is_seat_preference_question(query: str) -> bool:
+    """Recognize a narrow, read-only preference question that must not be guessed by a model."""
+    normalized = _normalize_question(query).strip()
+    if not normalized or len(normalized) > 2_000:
+        return False
+    words = set(re.findall(r"[\w]+", normalized))
+    question_intent = (
+        normalized.startswith("¿")
+        or "?" in normalized
+        or bool(
+            words.intersection(
+                {"recuerdas", "recuerdo", "remember", "prefer", "prefiero"}
+            )
+        )
+    )
+    if not question_intent:
+        return False
+    if words.intersection(
+        {
+            "recuerda",
+            "recordar",
+            "remember",
+            "note",
+            "anota",
+            "olvida",
+            "olvidar",
+            "actualiza",
+            "actualizar",
+            "cambia",
+            "cambiar",
+            "guarda",
+            "guardar",
+            "elimina",
+            "eliminar",
+            "forget",
+            "update",
+            "change",
+            "save",
+            "delete",
+        }
+    ):
+        return False
+    seat_terms = {
+        "asiento",
+        "asientos",
+        "sentar",
+        "sentarme",
+        "sentarse",
+        "seat",
+        "seats",
+        "ventana",
+        "ventanilla",
+        "window",
+        "pasillo",
+        "aisle",
+        "plaza",
+        "plazas",
+    }
+    travel_terms = {"viaje", "viajes", "viajar", "viajo", "travel", "trip", "trips"}
+    return bool(words.intersection(seat_terms)) and (
+        bool(words.intersection(travel_terms))
+        or bool(
+            words.intersection(
+                {
+                    "prefiero",
+                    "prefieres",
+                    "prefiere",
+                    "prefer",
+                    "preferir",
+                    "gusta",
+                    "gustaria",
+                    "like",
+                }
+            )
+        )
+        or normalized.startswith("¿recuerdas")
+        or normalized.startswith("remember")
+    )
 
 
 def derive_memory_scope(
@@ -191,6 +282,67 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
                 "ZAUR SQLite test memory recall matches=%d", self._last_recall_count
             )
         return _format_untrusted_records(records)
+
+    def resolve_supported_question(self, query: str) -> str | None:
+        """Answer one narrow seat-preference question from approved profile facts.
+
+        ``None`` means this is outside the deterministic resolver's scope and the
+        normal model path may handle it. Supported questions never ask the model to
+        invent a fact when storage is empty or unavailable.
+        """
+        if not isinstance(query, str) or not _is_seat_preference_question(query):
+            return None
+        if self._store is None or self._scope is None:
+            return "No puedo consultar ahora la memoria local; no voy a adivinar."
+        try:
+            records = self._store.search(scope=self._scope, query=query, limit=5)
+        except Exception:
+            logger.warning("ZAUR SQLite deterministic recall failed; refusing to guess")
+            return "No puedo consultar ahora la memoria local; no voy a adivinar."
+
+        seat_terms = {
+            "asiento",
+            "asientos",
+            "sentarme",
+            "sentarse",
+            "seat",
+            "seats",
+            "ventana",
+            "ventanilla",
+            "window",
+            "pasillo",
+            "aisle",
+            "plaza",
+            "plazas",
+        }
+        preference_terms = {
+            "prefiero",
+            "prefiere",
+            "preferir",
+            "preferia",
+            "gusta",
+            "gustaria",
+            "like",
+            "prefer",
+        }
+        candidates = []
+        for record in records:
+            if (
+                record.category != "profile"
+                or record.provenance not in _APPROVED_PROVENANCE
+            ):
+                continue
+            words = set(re.findall(r"[\w]+", _normalize_question(record.content)))
+            if words.intersection(seat_terms) and words.intersection(preference_terms):
+                candidates.append(record)
+        if not candidates:
+            return "No tengo una preferencia de asiento guardada. No voy a adivinar."
+        if len(candidates) > 1:
+            return "Tengo varias preferencias de asiento guardadas y no puedo elegir con seguridad cuál está vigente."
+        content = candidates[0].content.strip()
+        if not content or len(content) > 900:
+            return "La preferencia guardada no puede mostrarse con seguridad."
+        return f"Según mi perfil, la preferencia de asiento guardada es: {content}"
 
     def recall_status(self) -> RecallStatus | None:
         if self._last_recall_count <= 0:

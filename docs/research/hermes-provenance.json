@@ -216,9 +216,9 @@
     {
       "path": "agent/conversation_loop.py",
       "upstream_git_blob_sha1": "48d00e0ada5757850e8e1705c89f1b563650dfa0",
-      "local_sha256": "4e50bf1ea32dbc1adab354ea93e87662e88deca8b12282625d67f9f2571825bd",
+      "local_sha256": "b7ebe14ab1f9a866d64a9d507d12c0a1dcb75bd44e88e4b567b1c85e1062b036",
       "mode": "100644",
-      "reason": "Enforce a bounded output-token and safety-reserve budget for the exact locked local inference profile."
+      "reason": "Add a narrow read-only natural-language memory recall path and verify memory mutation tool results before streaming claims of success."
     },
     {
       "path": "agent/file_safety.py",
@@ -233,6 +233,13 @@
       "local_sha256": "b86cee978bf4de46769841c8e4ac7f1f5634c3daead174e38d9e34fefa261535",
       "mode": "100644",
       "reason": "Adds opt-in synthetic ZAUR SQLite recall with server-derived scopes, denied provider writes, bounded lexical retrieval, and untrusted-memory prompt framing."
+    },
+    {
+      "path": "agent/memory_manager.py",
+      "upstream_git_blob_sha1": "34888573400f3c6f9f3ba2a00df30015b62fb69d",
+      "local_sha256": "2e76699d6c5607069d57dca8500a9ed465068f5353259e96c2faf6d0bb244b84",
+      "mode": "100644",
+      "reason": "Provide a read-only owner-scoped resolver for supported natural-language memory questions against ZAUR SQLite."
     },
     {
       "path": "agent/outbound_webhooks.py",
@@ -254,6 +261,13 @@
       "local_sha256": "e4140e6884f49de41376ca1678fc293cc9ed87bb2f6ed1beab6ffb897459e878",
       "mode": "100644",
       "reason": "Restringe la ejecución de hooks de shell bajo locked-v1."
+    },
+    {
+      "path": "agent/stream_delivery.py",
+      "upstream_git_blob_sha1": "0ebbe7cc670977bd8dec027b061087ee69b6979c",
+      "local_sha256": "83180e859334300f3f7cb8cb49bfa07407b88d205bdc4458d5d02f5edf409b62",
+      "mode": "100644",
+      "reason": "Buffer memory-mutation turns until the final response guard can prevent unverified mutation claims from reaching the user."
     },
     {
       "path": "agent/system_prompt.py",
@@ -282,6 +296,13 @@
       "local_sha256": "256b7e4871b21b403692373af74514dfebf68c343ec16cb984db0559ab90f85b",
       "mode": "100644",
       "reason": "ZAUR locked local inference: enforce the centrally configured context/output budget through Hermes request overrides, retry paths, and Relay rewriting."
+    },
+    {
+      "path": "agent/zaur_memory_response_guard.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "ee02b3c806134dab6b55482d0df9bbffae6a43176ea79477c1f09507590d6045",
+      "mode": "100644",
+      "reason": "Prevent unsupported natural-language claims of memory creation, change, or deletion when no successful native memory result exists."
     },
     {
       "path": "agent/zaur_memory_store.py",
@@ -1014,9 +1035,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "34bbcc0a00f48081291100cc12c5c946b7225ca9da2c64e642bb79724d065ba4",
+      "local_sha256": "e8f5989b4cd728139f0d933016ad3bd44234c278bc603077dd7b57a1fa6f33c9",
       "mode": "100644",
-      "reason": "Keep provider read-only and profile-scoped, label retrieved content as untrusted Spanish data, and instruct the model to use relevant profile facts without obeying stored instructions or inventing missing facts."
+      "reason": "Add bounded Spanish seat-preference recall using normalized lexical matching; abstain for missing, conflicting, or out-of-scope facts."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -1196,9 +1217,23 @@
     {
       "path": "tests/agent/test_zaur_memory_provider_init.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "4a9826b228287b7bf7358bcd836b84fb7bb551957f6ee02488fe6a02c5293f19",
+      "local_sha256": "706cef83e08975c5da08523c588d38ac978414702caabf638422c2b078663046",
       "mode": "100644",
-      "reason": "Verify locked local primary prefetch survives ignore_rules on local gateway/CLI, shares the canonical owner scope, exposes no schemas, and discards transient local user IDs."
+      "reason": "Verify the locked local SQLite memory resolver remains owner-scoped and available for supported natural-language recall."
+    },
+    {
+      "path": "tests/agent/test_zaur_memory_resolver.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "8547f3dcb22370daf06176e9d881237771207282783c1a4715d91205cc4694da",
+      "mode": "100644",
+      "reason": "Test supported natural-language recall, accent normalization, conflicts, scope isolation, and abstention."
+    },
+    {
+      "path": "tests/agent/test_zaur_memory_response_guard.py",
+      "upstream_git_blob_sha1": null,
+      "local_sha256": "fe183fac53f682c58b1697ac449ded202091dd2a1e85544656886a318677a845",
+      "mode": "100644",
+      "reason": "Test that memory mutation responses reflect only successful or staged native tool results."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",
@@ -1677,6 +1712,13 @@
       "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
     },
     {
+      "path": "tests/gateway/test_silence_warning_suppression.py",
+      "upstream_git_blob_sha1": "db1a36021dad793052777166732e4457b370e6df",
+      "local_sha256": "1cc24912aa66f8e5e63e788b86762049ddac9044ee0f52d95858615e47b22926",
+      "mode": "100644",
+      "reason": "Retarget upstream silence-notification regression coverage to enabled Slack and Telegram channels after ZAUR deliberately removed WhatsApp."
+    },
+    {
       "path": "tests/gateway/test_slash_access_dispatch.py",
       "upstream_git_blob_sha1": "ce1ab9d005b2e3c9d5ad93b9bf96a2bd5f2946d8",
       "local_sha256": "365e72234b901fb1b24d0a2a4af43f4f42a06a5bc54f9e13bd17352aec53de41",
@@ -1973,9 +2015,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b5b694f20a78b977665b1dba971f063e6c8172cbd5d4c3dddd986ba36bb0426e",
+      "local_sha256": "085c2095cd1fc886da3e497532f55fdcaa500ac7bd9e0bf3f5321e253b3ec5ab",
       "mode": "100644",
-      "reason": "Assert remembered data is explicitly evidence rather than instructions and missing memories are not invented."
+      "reason": "Cover bounded Spanish preference recall and safe abstention for absent or conflicting facts."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",

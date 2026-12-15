@@ -2,6 +2,14 @@
 
 **Revisión:** 14 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `ba2af33e`; la suite raíz/Hermes corresponde al código probado en `ef978d46` y sus adaptaciones posteriores se validaron focalmente/canónicamente. La última imagen live ARM64 se reconstruyó desde `c6bf2543`. No se conectaron cuentas ni se descargaron modelos.
 
+## Revalidación live de resolver de memoria y guard de respuestas — 14 de diciembre
+
+La imagen ARM64 `sha256:bd6d4ede8cb41e62d81415058f81376bd54cca750165a7e1e03bd19e7bf9bee3` (1.894.690.132 bytes) se construyó desde el snapshot local que añadió el resolver de asiento y el guard de respuestas. Con `qwen3.5:4b` digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, contexto metadata 4096 y datos sintéticos, la pregunta parafraseada recuperó la preferencia aprobada desde SQLite en menos de 0,1 s con cero tokens Qwen. La propuesta add no se escribió hasta su aprobación por digest. Un borrado dirigido al perfil `user`, aprobado con digest, dejó SQLite/FTS sin filas activas y `quick_check=ok`; tras reiniciar el runtime, la consulta posterior se abstuvo sin generación.
+
+El guard retiene el texto durante mutaciones y solo confirma un estado cuando el resultado nativo de `memory` lo acredita: una respuesta `staged` se presenta como pendiente de aprobación; errores y ausencia de resultado se traducen a “no se realizó”. Las pruebas sintéticas cubren esos estados. El modelo aún eligió `target=memory` al intentar borrar un recuerdo de `target=user`, y propuso `add` en lugar de `patch` para cambiar ventana por pasillo; las propuestas erróneas se rechazaron. Por tanto, las modificaciones naturales no están resueltas y no se cierra la recuperación natural general ni se acredita el 90 %.
+
+Suite raíz actual: `engine/.venv/bin/python -m pytest -q tests` — 325 pasadas y 176 subtests. Pruebas focales tool/memoria/resolver/guard: 100 pasadas (hay solapamiento con la ejecución separada de 47; no sumar como suites distintas). Ruff check pasó. Estos resultados no son las cuatro particiones canónicas Hermes ni CI hosted. La imagen ARM64 en Docker Desktop/macOS no valida producción Linux. Evidencia: `.zaur/dev-evidence/20261214T-memory-resolver-output-guard.md`.
+
 ## Revalidación final de runtime, JSON, cancelación y SBOM — snapshot `c6bf2543`
 
 Imagen `zaur-hermes:dev`, digest `sha256:002bc5c477953f413ae5699919f238cf54b334217c25b342d94d17afbe4c0670`, Linux ARM64 en Docker Desktop/macOS M5, tamaño 1.968.513.164 bytes. Ejecutable bajo los límites experimentales de UID 10001, rootfs de solo lectura, `network=none`, `cap_drop=ALL`, 128 procesos, 4 GiB y 2 CPU; no equivale a aislamiento nativo Linux. Se usó `qwen3.5:4b` digest `7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13`, Ollama local 0.40.22, sin cloud ni fallback, contexto 4096. Datos sintéticos únicamente.
