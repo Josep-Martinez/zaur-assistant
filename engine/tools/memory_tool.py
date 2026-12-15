@@ -383,6 +383,12 @@ MEMORY_SCHEMA = {
         "to free room AND add new ones, even when an add alone would overflow. The response "
         "reports current/limit chars and confirms completion; one batch call finishes the "
         "update, so don't repeat it.\n\n"
+        "CHANGING A SAVED PREFERENCE: a new durable user preference uses target='user'. If the "
+        "user corrects or changes an existing preference, patch the existing USER entry; do not "
+        "add a second contradictory fact. Copy the old phrase exactly into old_text and use the "
+        "revised full sentence as content. Example: «Prefiero ventana» → «Ahora prefiero pasillo» "
+        "is a patch to target='user'. If there is no one clear matching entry or you cannot copy "
+        "its exact text, ask one short clarification and make no change.\n\n"
         "WHEN: only for facts that apply to EVERY session regardless of task: who the user "
         "is, stable environment facts, standing conventions with no task home. Anything "
         "learned while doing a task (procedures, pitfalls, and the user's preferences and "
@@ -468,8 +474,9 @@ def _build_memory_schema_overrides() -> dict[str, Any]:
         # advertised schema small; normal sessions retain the full batch contract and tests.
         return {
             "description": (
-                "Prepares one memory change. Nothing is saved until the operator approves "
-                "the exact proposal."
+                "Proposal only; operator approval required. New preference: target='user'. "
+                "Change a saved fact with patch; never add a conflict. Copy exact old_text; "
+                "ask if unclear. «Ventana» → «pasillo» = patch."
             ),
             "parameters": {
                 "type": "object",

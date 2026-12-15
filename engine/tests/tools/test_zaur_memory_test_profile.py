@@ -110,7 +110,7 @@ def test_sqlite_approved_profile_grants_only_memory_to_server_created_sessions(
     assert result["schemas"] == ["memory"]
     assert result["locked"] is True
     assert result["approved_profile"] is True
-    assert "operator approves" in result["memory_description"]
+    assert "operator approval" in result["memory_description"]
     assert len(result["memory_description"]) < 200
     assert result["operation_description"] == ""
     assert result["memory_properties"] == ["action", "content", "old_text", "target"]
@@ -182,3 +182,28 @@ def test_approved_profile_keeps_native_store_but_hides_file_memory_from_prompt(
     assert agent._user_profile_enabled is False
     if agent._memory_manager is not None:
         agent._memory_manager.shutdown_all()
+
+
+def test_memory_schema_guides_natural_user_preference_updates(monkeypatch):
+    from hermes_cli import zaur_policy
+    from tools import memory_tool
+
+    description = memory_tool.MEMORY_SCHEMA["description"]
+    assert "patch the existing USER entry" in description
+    assert "do not add a second contradictory fact" in description
+    assert "ask one short clarification" in description
+
+    monkeypatch.setenv("ZAUR_TEST_MEMORY_PROFILE", "sqlite-approved")
+    monkeypatch.setattr(zaur_policy, "is_locked_mode", lambda: True)
+    token = memory_tool._memory_surface_flags.set((True, True))
+    try:
+        test_profile_description = memory_tool._build_memory_schema_overrides()[
+            "description"
+        ]
+    finally:
+        memory_tool._memory_surface_flags.reset(token)
+
+    assert "Change a saved fact with patch" in test_profile_description
+    assert "never add a conflict" in test_profile_description
+    assert "ask if unclear" in test_profile_description
+    assert "target='user'" in test_profile_description

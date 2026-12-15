@@ -11,18 +11,18 @@
   },
   "signature_verified_by_github": false,
   "latest_git_object_verification": {
-    "verified_on": "2026-12-14",
+    "verified_on": "2026-12-15",
     "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 27426,
     "excluded_upstream_files": 975,
-    "verified_local_deltas": 295,
-    "authorized_local_additions": 23,
-    "local_modifications": 272,
-    "verified_files": 27449,
-    "verified_bytes": 246343300,
+    "verified_local_deltas": 301,
+    "authorized_local_additions": 26,
+    "local_modifications": 275,
+    "verified_files": 27452,
+    "verified_bytes": 246375679,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,21 +34,18 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-website-removal-provenance.json",
-    "post_verification_delta": "No engine/ changes after exact staged-index snapshot verification.",
-    "index_tree": "f0d49d40de728f5367dfcf142a2c257d8b2ea794",
-    "head_before_commit": "51140d6bfd53621de15806f6ad964ca9a77f0d03",
-    "snapshot_method": "git archive of staged index tree; verify Hermes engine/ plus sorted path/mode/size/content SHA-256 JSONL inventory",
-    "tracked_engine_files": 27449,
+    "artifacts": ".zaur/dev-evidence/20261215T-memory-update-schema-provenance.md",
+    "post_verification_delta": "No engine changes after verification of the exact clean-worktree overlay snapshot.",
+    "head_before_commit": "34fa24c7a8139e9263e9d7fb5e2ef63c443353f8",
+    "snapshot_method": "Clean detached worktree at head_before_commit with exact modified engine files and manifest copied from working tree; verify Hermes engine/ via --engine-root.",
+    "tracked_engine_files": 27452,
     "checkout_eol_normalized_files": 44,
     "verified_upstream_files": 27426,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "artifact_inventory": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-website-removal-inventory.jsonl",
-    "inventory_sha256": "1eca4b60c6f0bc768e161195a56d7ddd16319fb5c339e9e2a82cbb63663b2f2c",
-    "verification_result": ".zaur/dev-evidence/20261214T-final-live-p0/hermes-website-removal-provenance.json",
-    "note": "The promotional website, its npm lock/SBOM, and unverified catalog artwork were deliberately removed. Hermes Webapp under engine/web remains."
+    "verification_result": ".zaur/dev-evidence/20261215T-memory-update-schema-provenance.md",
+    "note": "The upstream commit signature is not verified; this result establishes content correspondence and the declared local delta set only."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -2078,9 +2075,9 @@
     {
       "path": "tests/tools/test_zaur_memory_test_profile.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b527f758cdb3a476ed15096ce1cf2f064bb8bda572ff8f4e54d954e93b4a84f9",
+      "local_sha256": "1394ee828550d3b7ea8c9557c6ffa0cbde9ac761732bde4345f1c91c69c3321e",
       "mode": "100644",
-      "reason": "Verify locked profile grants, the compact one-operation schema, and suppression of file-backed prompt memory while retaining the approval store."
+      "reason": "Verify the locked synthetic profile schema distinguishes a new preference from a natural correction and preserves proposal-only approval guidance."
     },
     {
       "path": "tests/tools/test_zaur_test_calculator_profile.py",
@@ -2134,9 +2131,9 @@
     {
       "path": "tools/memory_tool.py",
       "upstream_git_blob_sha1": "c3756355fd74217dcd58144dd0d934bb945af263",
-      "local_sha256": "e141de204692bfae308da93a050441955ac1d3c8e3474fe0022b1dae4c1e968f",
+      "local_sha256": "4950b6a020fc4a6bb641c564362d9a03dff8ec5f1e6b7622b504b5faf1b6bbf3",
       "mode": "100644",
-      "reason": "Keep ordinary memory schema unchanged; use a compact one-operation schema only for the locked, operator-approved synthetic profile; live context validation remains open."
+      "reason": "A compact, operator-approved synthetic profile schema guides natural preference changes to patch the existing user entry; ordinary edits retain exact old_text and native approval."
     },
     {
       "path": "tools/memory_tool_store.py",
