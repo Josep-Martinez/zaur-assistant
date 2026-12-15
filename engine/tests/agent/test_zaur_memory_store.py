@@ -270,6 +270,124 @@ def test_synthetic_natural_memory_recall_holdout(tmp_path):
     assert hits / total >= 0.90
 
 
+def test_synthetic_recall_holdout_with_distractors_and_state_changes(tmp_path):
+    """Measure top-rank retrieval with competing facts and fresh SQLite state."""
+    store = ZaurMemoryStore(
+        tmp_path / "memory-holdout-distractors.sqlite3",
+        authorize_write=lambda *_: True,
+    )
+    scope = "user:synthetic-holdout-v2"
+    project_id = store.put(
+        scope=scope,
+        category="project",
+        content="Proyecto ficticio Albor: revisar propuesta los martes a las 15:00.",
+        provenance="synthetic-holdout-v2",
+    )
+    current_project_id = store.put(
+        scope=scope,
+        category="project",
+        content="Proyecto ficticio Albor: revisar propuesta técnica cada jueves a las 16:00.",
+        provenance="synthetic-holdout-v2",
+        memory_id=project_id,
+    )
+    contact_id = store.put(
+        scope=scope,
+        category="contact",
+        content="Contacto ficticio Marta Ruiz de Lumen Labs; seguimiento del ensayo Aurora previsto para el 21 de mayo.",
+        provenance="synthetic-holdout-v2",
+    )
+    task_id = store.put(
+        scope=scope,
+        category="task",
+        content="Pendiente ficticio: enviar muestras a Leo antes del 4 de junio.",
+        provenance="synthetic-holdout-v2",
+    )
+    preference_id = store.put(
+        scope=scope,
+        category="preference",
+        content="Preferencia: leer documentos largos como texto sin columnas.",
+        provenance="synthetic-holdout-v2",
+    )
+
+    # Similar entities and terms compete with the intended records.
+    budget_id = store.put(
+        scope=scope,
+        category="project",
+        content="Proyecto ficticio Albor: presupuesto del servidor previsto para el 30 de junio.",
+        provenance="synthetic-holdout-v2",
+    )
+    north_contact_id = store.put(
+        scope=scope,
+        category="contact",
+        content="Contacto ficticio Daniel Vela de North Lab; seguimiento del ensayo Boreal en julio.",
+        provenance="synthetic-holdout-v2",
+    )
+    atlas_task_id = store.put(
+        scope=scope,
+        category="task",
+        content="Pendiente ficticio: renovar la licencia de Atlas antes del 8 de agosto.",
+        provenance="synthetic-holdout-v2",
+    )
+    tea_preference_id = store.put(
+        scope=scope,
+        category="preference",
+        content="Preferencia ficticia: tomar té de cebada por la mañana.",
+        provenance="synthetic-holdout-v2",
+    )
+    # A second scope contains overlapping terms but must remain invisible.
+    store.put(
+        scope="user:synthetic-holdout-other",
+        category="contact",
+        content="Contacto ficticio de Lumen Labs para el ensayo Aurora.",
+        provenance="synthetic-holdout-v2",
+    )
+
+    cases = [
+        ("¿Qué día reviso la propuesta técnica de Albor?", current_project_id),
+        ("¿A qué hora revisamos el documento técnico de Albor?", current_project_id),
+        ("¿Qué fecha tiene el seguimiento del ensayo Aurora?", contact_id),
+        ("¿Quién lleva el ensayo Aurora de Lumen Labs?", contact_id),
+        ("¿Qué tengo que enviar a Leo y cuándo?", task_id),
+        ("¿Cuál es la fecha límite de las muestras para Leo?", task_id),
+        ("¿Qué formato prefiero para leer documentos largos?", preference_id),
+        ("¿Qué me gusta leer sin columnas?", preference_id),
+        ("¿Cuándo vence el presupuesto del servidor de Albor?", budget_id),
+        ("¿Quién lleva el ensayo Boreal de North Lab?", north_contact_id),
+        ("¿Qué licencia renuevo antes de agosto?", atlas_task_id),
+        ("¿Qué té tomo por la mañana?", tea_preference_id),
+    ]
+    hits = 0
+    misses = []
+    for query, expected_id in cases:
+        records = store.search(scope=scope, query=query, limit=5)
+        if records and records[0].id == expected_id:
+            hits += 1
+        else:
+            misses.append(query)
+
+    assert len(cases) == 12
+    assert hits / len(cases) >= 0.90, f"Recall@1={hits}/12; misses={misses!r}"
+    assert (
+        store.search(
+            scope=scope,
+            query="martes 15:00",
+            limit=5,
+        )
+        == []
+    )
+    assert [
+        record.id
+        for record in store.search(
+            scope=scope, query="Lumen Labs ensayo Aurora", limit=5
+        )
+    ] == [contact_id]
+
+    assert store.search(scope=scope, query="¿Qué coche conduzco?", limit=5) == []
+
+    assert store.delete(scope=scope, memory_id=task_id)
+    assert store.search(scope=scope, query="muestras para Leo", limit=5) == []
+
+
 def test_write_and_delete_require_positive_server_authorization(tmp_path):
     approved = True
 

@@ -1238,9 +1238,9 @@
     {
       "path": "tests/agent/test_zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "4fc98b9010d6a04521e6d0ab51c3f2d5d18aa7c5d69418a3286692beb421644a",
+      "local_sha256": "165503d7fb7785233dd30fcc2908407a84a77d7221dc288417113930433ff1b0",
       "mode": "100644",
-      "reason": "Synthetic lexical recall evaluation across Spanish paraphrases, separate holdout queries, and unanswered prompts; includes single-signal seat-choice regression."
+      "reason": "Synthetic Spanish natural-recall evaluations with tuning, separate paraphrase holdout, unanswered prompts, competing records, updated/deleted state and profile scopes."
     },
     {
       "path": "tests/approval/test_approval.py",
@@ -2015,9 +2015,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "42677ca13ae5ab08b98f69481d9c21191d16cf1d4c64a5ab5b14b15e81206c66",
+      "local_sha256": "062e25a263d678f26f275da9c39496498f4c76e031d8e6689a65e47895ac3aca",
       "mode": "100644",
-      "reason": "Cover bounded Spanish preference recall and safe abstention for absent or conflicting facts, including natural choice/recommendation forms."
+      "reason": "Cover bounded Spanish preference recall, safe abstention for absent/unapproved/conflicting facts, and natural choice/recommendation questions."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",

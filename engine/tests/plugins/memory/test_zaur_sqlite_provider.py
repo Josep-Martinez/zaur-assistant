@@ -269,6 +269,40 @@ def test_deterministic_resolver_does_not_answer_writes_or_unapproved_facts(tmp_p
     provider.shutdown()
 
 
+def test_deterministic_resolver_abstains_when_profile_preferences_conflict(tmp_path):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    writer.put(
+        scope=scope,
+        category="profile",
+        content="Prefiero sentarme junto a la ventana cuando viajo.",
+        provenance="hermes-approved-add",
+    )
+    writer.put(
+        scope=scope,
+        category="profile",
+        content="Prefiero sentarme junto al pasillo cuando viajo.",
+        provenance="hermes-approved-add",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    assert provider.resolve_supported_question("¿Qué asiento debería elegir?") == (
+        "Tengo varias preferencias de asiento guardadas y no puedo elegir con seguridad cuál está vigente."
+    )
+    provider.shutdown()
+
+
 def test_deterministic_resolver_fails_closed_when_store_is_unavailable():
     provider = ZaurSQLiteMemoryProvider()
     assert (
