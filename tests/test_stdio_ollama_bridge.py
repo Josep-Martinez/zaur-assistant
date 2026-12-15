@@ -836,7 +836,7 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         with (
             patch.dict(os.environ, _memory_profile_environment("sqlite-approved")),
             self.assertRaisesRegex(
-                bridge.ProtocolError, "tool call arguments are invalid"
+                bridge.ProtocolError, "tool arguments shape is invalid"
             ),
         ):
             bridge.validate_ollama_chat_event(
@@ -844,6 +844,31 @@ class StdioOllamaBridgeTests(unittest.TestCase):
                 model_name=TEST_MODEL,
                 allow_tool_calls=True,
             )
+
+    def test_memory_argument_refusals_use_fixed_non_content_diagnostics(self) -> None:
+        cases = [
+            ({"action": "invalid", "target": "user"}, "tool action is invalid"),
+            ({"action": "add", "target": "host"}, "tool target is invalid"),
+            (
+                {"action": "add", "target": "user", "content": ""},
+                "tool arguments text is missing",
+            ),
+            (
+                {
+                    "action": "patch",
+                    "target": "user",
+                    "content": "pasillo",
+                    "old_text": "ventana",
+                    "unexpected": "synthetic private value",
+                },
+                "tool arguments shape is invalid",
+            ),
+        ]
+        for arguments, reason in cases:
+            with self.subTest(reason=reason), self.assertRaisesRegex(
+                bridge.ProtocolError, reason
+            ):
+                bridge._validate_memory_tool_arguments(arguments)
 
     def test_sqlite_approved_profile_rejects_tool_call_with_other_name(self) -> None:
         arguments = {"a": 1, "b": 2}

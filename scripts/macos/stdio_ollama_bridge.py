@@ -131,6 +131,11 @@ POLICY_REASON_CODES = {
     "tool call contains content": "tool_call_content",
     "tool call arguments are invalid": "tool_call_arguments",
     "tool call arguments exceed limit": "tool_call_arguments_limit",
+    "tool action is invalid": "tool_action_invalid",
+    "tool target is invalid": "tool_target_invalid",
+    "tool arguments text types are invalid": "tool_arguments_types",
+    "tool arguments text is missing": "tool_arguments_missing_text",
+    "tool arguments fields are inconsistent": "tool_arguments_inconsistent",
     "tool call conflicts with preceding content or another call": "tool_call_conflict",
     "assistant content followed a tool call": "tool_call_after_call",
     "tool arguments shape is invalid": "tool_arguments_shape",
@@ -288,29 +293,31 @@ def _validate_memory_tool_arguments(arguments: Any) -> dict[str, str]:
         or not {"action", "target"}.issubset(arguments)
         or set(arguments) - {"action", "target", "content", "old_text"}
     ):
-        raise ProtocolError("tool call arguments are invalid")
+        raise ProtocolError("tool arguments shape is invalid")
     action = arguments["action"]
     target = arguments["target"]
-    if (
-        not isinstance(action, str)
-        or action not in {"add", "patch", "remove"}
-        or not isinstance(target, str)
-        or target not in {"memory", "user"}
-    ):
-        raise ProtocolError("tool call arguments are invalid")
+    if not isinstance(action, str) or action not in {"add", "patch", "remove"}:
+        raise ProtocolError("tool action is invalid")
+    if not isinstance(target, str) or target not in {"memory", "user"}:
+        raise ProtocolError("tool target is invalid")
     content = arguments.get("content", "")
     old_text = arguments.get("old_text", "")
     if (
         not isinstance(content, str)
         or not isinstance(old_text, str)
-        or len(content) > MAX_MEMORY_ARGUMENT_TEXT_CHARS
-        or len(old_text) > MAX_MEMORY_ARGUMENT_TEXT_CHARS
-        or (action in {"add", "patch"} and not content.strip())
-        or (action in {"patch", "remove"} and not old_text.strip())
-        or (action == "add" and old_text)
-        or (action == "remove" and content)
     ):
-        raise ProtocolError("tool call arguments are invalid")
+        raise ProtocolError("tool arguments text types are invalid")
+    if (
+        len(content) > MAX_MEMORY_ARGUMENT_TEXT_CHARS
+        or len(old_text) > MAX_MEMORY_ARGUMENT_TEXT_CHARS
+    ):
+        raise ProtocolError("tool call arguments exceed limit")
+    if (action in {"add", "patch"} and not content.strip()) or (
+        action in {"patch", "remove"} and not old_text.strip()
+    ):
+        raise ProtocolError("tool arguments text is missing")
+    if (action == "add" and old_text) or (action == "remove" and content):
+        raise ProtocolError("tool arguments fields are inconsistent")
     result = {"action": action, "target": target}
     if "content" in arguments:
         result["content"] = content
@@ -457,6 +464,10 @@ def _client_policy_error(error: ProtocolError) -> str:
         "tool_arguments_shape",
         "tool_arguments_types",
         "tool_arguments_bounds",
+        "tool_action_invalid",
+        "tool_target_invalid",
+        "tool_arguments_missing_text",
+        "tool_arguments_inconsistent",
         "tool_result_invalid",
     }:
         return "unsupported parameter: tools"
