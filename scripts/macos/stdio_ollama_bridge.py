@@ -213,7 +213,11 @@ def _test_memory_tool_schema() -> dict[str, Any]:
         "type": "function",
         "function": {
             "name": TEST_MEMORY_TOOL_NAME,
-            "description": "Prepares one memory change. Nothing is saved until the operator approves the exact proposal.",
+            "description": (
+                "Proposal only; operator approval required. New preference: target='user'. "
+                "Change a saved fact with patch; never add a conflict. Copy exact old_text; "
+                "ask if unclear. «Ventana» → «pasillo» = patch."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {

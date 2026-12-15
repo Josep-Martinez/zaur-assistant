@@ -2048,8 +2048,9 @@ def _zaur_test_memory_context_surface_matches(agent, raw_tools, expected_selecti
     properties = parameters.get("properties")
     return (
         function.get("description") == (
-            "Prepares one memory change. Nothing is saved until the operator approves "
-            "the exact proposal."
+            "Proposal only; operator approval required. New preference: target='user'. "
+            "Change a saved fact with patch; never add a conflict. Copy exact old_text; "
+            "ask if unclear. «Ventana» → «pasillo» = patch."
         )
         and set(parameters) == {"type", "properties", "required", "additionalProperties"}
         and parameters.get("type") == "object"

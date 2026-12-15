@@ -22,7 +22,7 @@
     "authorized_local_additions": 26,
     "local_modifications": 275,
     "verified_files": 27452,
-    "verified_bytes": 246375679,
+    "verified_bytes": 246375803,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,18 +34,18 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261215T-memory-update-schema-provenance.md",
-    "post_verification_delta": "No engine changes after verification of the exact clean-worktree overlay snapshot.",
-    "head_before_commit": "34fa24c7a8139e9263e9d7fb5e2ef63c443353f8",
-    "snapshot_method": "Clean detached worktree at head_before_commit with exact modified engine files and manifest copied from working tree; verify Hermes engine/ via --engine-root.",
+    "artifacts": ".zaur/dev-evidence/20261215T-locked-memory-context-gate.md",
+    "post_verification_delta": "Verified exact clean detached worktree overlay at e71371ef with current engine/agent/agent_init.py and this manifest; no engine changes after verification.",
+    "head_before_commit": "e71371ef",
+    "snapshot_method": "Clean detached worktree at e71371ef with exact modified engine/agent/agent_init.py and manifest copied from working tree; verify Hermes engine/ via --engine-root.",
     "tracked_engine_files": 27452,
     "checkout_eol_normalized_files": 44,
     "verified_upstream_files": 27426,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "verification_result": ".zaur/dev-evidence/20261215T-memory-update-schema-provenance.md",
-    "note": "The upstream commit signature is not verified; this result establishes content correspondence and the declared local delta set only."
+    "verification_result": ".zaur/dev-evidence/20261215T-locked-memory-context-gate.md",
+    "note": "The upstream commit signature is not verified; this result establishes content correspondence and the declared local delta set only. The locked memory context gate description delta was updated and verified."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -185,9 +185,9 @@
     {
       "path": "agent/agent_init.py",
       "upstream_git_blob_sha1": "225f4788221795dd365886c1d660157b943fd2de",
-      "local_sha256": "660e7cfe3d177e2ef83f62ff9ffb45401b7d4dd4f07eb2ef0d84dce38822ff44",
+      "local_sha256": "3bbe19ae59d236b922b4adc773d26ab09a389a323ff46286e82f5e10c9ef275b",
       "mode": "100644",
-      "reason": "In locked ZAUR only, instantiate the bundled read-only SQLite retriever for configured primary-local turns even when ignore_rules skips general memory; normalize local owner identity and clear transient user IDs on all local transports."
+      "reason": "In locked ZAUR only, instantiate the bundled read-only SQLite retriever for configured primary-local turns even when ignore_rules skips general memory; normalize local owner identity and clear transient user IDs on all local transports. Keep the exact approved memory schema aligned with the context-floor gate so the bounded 4K synthetic profile remains eligible."
     },
     {
       "path": "agent/auxiliary_client.py",

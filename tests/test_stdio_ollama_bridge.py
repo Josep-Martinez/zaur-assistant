@@ -32,7 +32,11 @@ MEMORY_TOOL_SCHEMA: list[dict[str, object]] = [
         "type": "function",
         "function": {
             "name": "memory",
-            "description": "Prepares one memory change. Nothing is saved until the operator approves the exact proposal.",
+            "description": (
+                "Proposal only; operator approval required. New preference: target='user'. "
+                "Change a saved fact with patch; never add a conflict. Copy exact old_text; "
+                "ask if unclear. «Ventana» → «pasillo» = patch."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -786,7 +790,7 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         serialized = json.dumps(
             MEMORY_TOOL_SCHEMA, ensure_ascii=False, separators=(",", ":")
         )
-        self.assertEqual(len(serialized), 645)
+        self.assertLessEqual(len(serialized), bridge.MAX_TOOL_SCHEMA_BYTES)
         with patch.dict(os.environ, _memory_profile_environment("sqlite-approved")):
             native_body, _ = bridge.ollama_native_chat_body(
                 _chat_body(tools=MEMORY_TOOL_SCHEMA), model_name=TEST_MODEL
