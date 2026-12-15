@@ -8,7 +8,7 @@ ejecutaron instaladores, dependencias, cuentas ni servicios de Open Instinct. En
 implementaron cambios propios de ZAUR para prefetch natural de recuerdos locales y respuestas
 apoyadas en hechos recuperados. No se copió código fuente de Open Instinct ni se añadió dependencia.
 
-El proyecto sigue en `Fase_1C-Inferencia_local_real`, HEAD `f66037c7`.
+El proyecto sigue en `Fase_1C-Inferencia_local_real`. La matriz de esta nota refleja la investigación Open Instinct fijada; el código ZAUR se amplió en el bloque del 15 dic y su evidencia independiente está en `.zaur/dev-evidence/20261215T-memory-recall-natural/RESULTS.md`.
 
 ## Qué está demostrado
 
@@ -97,7 +97,7 @@ compatibilidad operativa de sus conectores ni se genera SBOM de ese árbol.
    no confiable. La evaluación de generación es pequeña, no demuestra aún el umbral representativo del
    90 %. Evaluar con holdout mayor, contradicciones, cambios, eliminaciones y ámbitos separados.
 4. Diario, personalidad configurable, instrucciones permanentes, perfil, listas, tareas y notificaciones
-   no se consideran entregados; sus criterios permanecen en roadmap. Los cambios funcionales actuales son un resolver léxico, acotado y de solo lectura para una preferencia de asiento, más un guard determinista que impide afirmar mutaciones de memoria sin resultado nativo verificado. Ambos son código ZAUR informado por conceptos revisados en Open Instinct; no se copió código. El runtime live solo demuestra esa pregunta sintética, no un recall general.
+   no se consideran entregados; sus criterios permanecen en roadmap. Los cambios funcionales actuales son un resolver léxico, acotado y de solo lectura para una preferencia de asiento, más un guard determinista que impide afirmar mutaciones de memoria sin resultado nativo verificado. Ambos son código ZAUR informado por conceptos revisados en Open Instinct; no se copió código. La nueva prueba cubre cinco paráfrasis de recuerdos aprobados sobre un proyecto y una consulta de perfil, además de casos negativos; sigue siendo validación del provider, no un recorrido live del runtime ni recall semántico general.
 5. Especificar trabajos duraderos en Fase 6 con estados e idempotencia, no copiando el orden de
    ejecución del scheduler de Open Instinct.
 

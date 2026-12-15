@@ -25,6 +25,8 @@ _MAX_PREFETCH_CHARS = 3_200
 _MAX_RECORDS = 5
 _MAX_RECORD_CONTENT_CHARS = 900
 _APPROVED_PROVENANCE = frozenset({"hermes-approved-add", "hermes-approved-patch"})
+_MAX_DIRECT_RECALL_RECORDS = 5
+_MAX_DIRECT_RECALL_CHARS = 3_200
 
 
 def _normalize_question(text: str) -> str:
@@ -36,7 +38,7 @@ def _normalize_question(text: str) -> str:
 
 
 def _is_seat_preference_question(query: str) -> bool:
-    """Recognize a narrow, read-only preference question that must not be guessed by a model."""
+    """Recognize a narrow, read-only preference question that must not be guessed."""
     normalized = _normalize_question(query).strip()
     if not normalized or len(normalized) > 2_000:
         return False
@@ -69,7 +71,6 @@ def _is_seat_preference_question(query: str) -> bool:
         {
             "recuerda",
             "recordar",
-            "remember",
             "note",
             "anota",
             "olvida",
@@ -133,6 +134,39 @@ def _is_seat_preference_question(query: str) -> bool:
         or normalized.startswith("¿recuerdas")
         or normalized.startswith("remember")
     )
+
+
+def _memory_question_topic(query: str) -> str | None:
+    """Return a lexical topic for an explicit memory question, else ``None``."""
+    normalized = _normalize_question(query).strip().lstrip("¿¡ ")
+    if not normalized or len(normalized) > 2_000:
+        return None
+    prefixes = (
+        r"^(?:que|cual|quien|donde|cuando)\s+(?:recuerdas|sabes)\b",
+        r"^(?:recuerdas|recuerdo)\b",
+        r"^what\s+do\s+you\s+(?:remember|know)\b",
+        r"^(?:remember|do\s+you\s+remember)\b",
+    )
+    if not ("?" in normalized or normalized.startswith(("que ", "cual ", "what "))):
+        return None
+    for prefix in prefixes:
+        match = re.match(prefix, normalized)
+        if match:
+            topic = normalized[match.end() :]
+            topic = re.sub(r"^\s*(?:(?:de|del|sobre|acerca\s+de|about)\s+)?", "", topic)
+            topic = re.sub(r"[?.!]+\s*$", "", topic).strip()
+            if re.fullmatch(
+                r"(?:mi|me|myself|perfil|preferencias?|instrucciones?|about\s+me)?",
+                topic,
+            ):
+                return ""
+            return topic
+    if re.search(
+        r"\b(?:preferencias?|instrucciones?|perfil|about\s+me|de\s+mi|sobre\s+mi)\b",
+        normalized,
+    ):
+        return ""
+    return None
 
 
 def derive_memory_scope(
@@ -304,14 +338,17 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
         return _format_untrusted_records(records)
 
     def resolve_supported_question(self, query: str) -> str | None:
-        """Answer one narrow seat-preference question from approved profile facts.
+        """Answer deterministic seat or explicit-memory questions from approved facts.
 
         ``None`` means this is outside the deterministic resolver's scope and the
         normal model path may handle it. Supported questions never ask the model to
         invent a fact when storage is empty or unavailable.
         """
         if not isinstance(query, str) or not _is_seat_preference_question(query):
-            return None
+            topic = _memory_question_topic(query) if isinstance(query, str) else None
+            if topic is None:
+                return None
+            return self._resolve_explicit_memory_question(topic)
         if self._store is None or self._scope is None:
             return "No puedo consultar ahora la memoria local; no voy a adivinar."
         try:
@@ -363,6 +400,53 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
         if not content or len(content) > 900:
             return "La preferencia guardada no puede mostrarse con seguridad."
         return f"Según mi perfil, la preferencia de asiento guardada es: {content}"
+
+    def _resolve_explicit_memory_question(self, topic: str) -> str:
+        if self._store is None or self._scope is None:
+            return "No puedo consultar ahora la memoria local; no voy a adivinar."
+        try:
+            if not topic:
+                records = self._store.list_active(
+                    scope=self._scope,
+                    category="profile",
+                    limit=_MAX_DIRECT_RECALL_RECORDS,
+                    allowed_provenance=tuple(_APPROVED_PROVENANCE),
+                )
+            else:
+                records = self._store.search(
+                    scope=self._scope,
+                    query=topic,
+                    limit=_MAX_DIRECT_RECALL_RECORDS,
+                    allowed_provenance=tuple(_APPROVED_PROVENANCE),
+                )
+        except Exception:
+            logger.warning(
+                "ZAUR SQLite explicit memory recall failed; refusing to guess"
+            )
+            return "No puedo consultar ahora la memoria local; no voy a adivinar."
+        if not records:
+            return "No encuentro recuerdos aprobados que coincidan con eso. No voy a inventar la respuesta."
+        bullets = []
+        output_chars = len("Tengo guardados estos recuerdos aprobados:\n")
+        truncated = False
+        for record in records:
+            content = record.content.strip()
+            if not content or len(content) > _MAX_RECORD_CONTENT_CHARS:
+                continue
+            bullet = f"- «{content}»"
+            if output_chars + len(bullet) + 1 > _MAX_DIRECT_RECALL_CHARS:
+                truncated = True
+                break
+            bullets.append(bullet)
+            output_chars += len(bullet) + 1
+        if not bullets:
+            return "No puedo mostrar esos recuerdos con seguridad."
+        answer = "Tengo guardados estos recuerdos aprobados:\n" + "\n".join(bullets)
+        if truncated:
+            answer += (
+                "\nLa lista se ha limitado por tamaño; pregunta por un tema concreto."
+            )
+        return answer
 
     def recall_status(self) -> RecallStatus | None:
         if self._last_recall_count <= 0:

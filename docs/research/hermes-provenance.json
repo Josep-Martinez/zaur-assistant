@@ -22,7 +22,7 @@
     "authorized_local_additions": 26,
     "local_modifications": 275,
     "verified_files": 27452,
-    "verified_bytes": 246375803,
+    "verified_bytes": 246388476,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,10 +34,10 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261215T-locked-memory-context-gate.md",
-    "post_verification_delta": "Verified exact clean detached worktree overlay at e71371ef with current engine/agent/agent_init.py and this manifest; no engine changes after verification.",
-    "head_before_commit": "e71371ef",
-    "snapshot_method": "Clean detached worktree at e71371ef with exact modified engine/agent/agent_init.py and manifest copied from working tree; verify Hermes engine/ via --engine-root.",
+    "artifacts": ".zaur/dev-evidence/20261215T-memory-recall-natural/RESULTS.md",
+    "post_verification_delta": "Verified clean detached worktree at 1858948c with exact overlays for engine/agent/zaur_memory_store.py, engine/plugins/memory/zaur_sqlite/__init__.py, engine/plugins/memory/zaur_sqlite/approval_bridge.py, engine/tests/plugins/memory/test_zaur_sqlite_provider.py, and this manifest; no engine changes after verification.",
+    "head_before_commit": "1858948c",
+    "snapshot_method": "Detached worktree at 1858948c with only the exact engine source/test files and updated provenance manifest copied from the worktree; verify Hermes engine/ via --engine-root.",
     "tracked_engine_files": 27452,
     "checkout_eol_normalized_files": 44,
     "verified_upstream_files": 27426,
@@ -304,9 +304,9 @@
     {
       "path": "agent/zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "29ceffb1473a337d11168a9ff0fa8bd19f50c916c9476492dd6119878a3a1e23",
+      "local_sha256": "67c3005fb0f15cad1d48c1dd864d3cb12522b6dd67601d09a0777f67830dfb50",
       "mode": "100644",
-      "reason": "ZAUR-owned SQLite/FTS5 retrieval adds bounded Spanish/English lexical aliases, synthetic recall evaluations, and canonicalizes Hermes local-gateway owner scope with CLI scope."
+      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; preserve profile scoping and abstain when no approved matching fact exists. Local source change recorded by commit: feat: answer explicit memory questions from approved local records."
     },
     {
       "path": "approval/context.py",
@@ -1032,16 +1032,16 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "a73f3266ff8a0d5df01467f1c98492b0f850a3be521c775b1b9247ee1d5cd5f2",
+      "local_sha256": "b8996e1f1dea74779e567397d83a8720caa6d3703fd00803ab2ec5c3e49441bf",
       "mode": "100644",
-      "reason": "Add bounded Spanish seat-preference recall using normalized lexical matching; abstain for missing, conflicting, or out-of-scope facts. Current delta adds explicitly tested choice/recommendation question forms."
+      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; preserve profile scoping and abstain when no approved matching fact exists. Local source change recorded by commit: feat: answer explicit memory questions from approved local records."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b5838e37addd772f1e1798f92499e9acc6fc40412f927d00bc6c8041c451d993",
+      "local_sha256": "e75b306221eec5e91e433b68c25a5aff8c903abe0a5230eea7213ed0ad41f6db",
       "mode": "100644",
-      "reason": "Synchronize authorized memory batches and digest-bound single-entry patch/remove with crash-recoverable SQLite journaling under the canonical memory lock."
+      "reason": "Enable bounded, read-only approved SQLite recall and fail closed on missing approved mutation operations; preserve ZAUR scope, approvals, and Hermes behavior. Local source change recorded by commit: feat: answer explicit memory questions from approved local records."
     },
     {
       "path": "plugins/platforms/slack/adapter.py",
@@ -2012,9 +2012,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "062e25a263d678f26f275da9c39496498f4c76e031d8e6689a65e47895ac3aca",
+      "local_sha256": "c6127bca87cc2bce6e8e1d8b55c35b219b23282a999c6e7375e11badbce64ffd",
       "mode": "100644",
-      "reason": "Cover bounded Spanish preference recall, safe abstention for absent/unapproved/conflicting facts, and natural choice/recommendation questions."
+      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; preserve profile scoping and abstain when no approved matching fact exists. Local source change recorded by commit: feat: answer explicit memory questions from approved local records."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",

@@ -136,6 +136,8 @@ class ApprovedMemoryMirror:
                         items=_add_items(approval_id, add_contents),
                     )
                     return
+                if not isinstance(op, dict):
+                    raise ValueError("approved memory mutation operation is invalid")
                 journal = store.get_approved_mutation(
                     approval_id=approval_id, payload_digest=digest
                 )

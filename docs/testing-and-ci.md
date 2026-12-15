@@ -12,6 +12,12 @@ Docker Scout 1.28.0 escaneó la imagen `zaur-hermes:validation-37002153`, digest
 
 Artefactos, hashes, comandos y matrices: `.zaur/dev-evidence/20261215T-image-audit-37002153/RESULTS.md`. El escáner no demuestra reachability/explotabilidad; los hallazgos no están declarados resueltos. SBOM solo ARM64 experimental, no distribución; no se generó AMD64. Licencias `NOASSERTION` no implican permiso de redistribución.
 
+## Consulta explícita de recuerdos aprobados — 15 de diciembre
+
+Se amplió el resolver local para contestar preguntas explícitas de recuerdos y perfil directamente desde SQLite: FTS5 lexical por tema; para la vista de perfil, máximo cinco registros recientes. Las lecturas filtran dentro de SQL por el scope autenticado y por procedencia de alta/patch aprobada; no leen el diario/historial, no eligen entre hechos contradictorios y no generan si no reconocen una consulta soportada. Las variantes de consulta españolas e inglesas, una pregunta desconocida, importación no confiable, scope paralelo, borrado efectivo y el límite de tamaño pasan. El bloque dirigido pasó **52 pruebas**, Ruff/formato y la verificación de procedencia Hermes (27.426 upstream, 975 exclusiones, 301 deltas, 44 EOL, cero diferencias inesperadas). Evidencia: `.zaur/dev-evidence/20261215T-memory-recall-natural/RESULTS.md`.
+
+Esto valida el provider determinista con fixtures, no Ollama→Hermes live ni la imagen final; sigue siendo recuperación léxica y no demuestra el umbral end-to-end ≥90%.
+
 ## Revalidación de recall léxico — 15 de diciembre
 
 Se añadió una regresión para la pregunta natural de una sola señal «¿Qué asiento debería elegir?». Antes del cambio no recuperaba el recuerdo aprobado porque la consulta no compartía dos términos con el texto almacenado y no se reconocía como intención de preferencia. La normalización acotada ahora mapea verbos explícitos de elección/recomendación al concepto léxico de preferencia; la política global de mínimo solapamiento FTS5 permanece igual. Resultado: **25/25** consultas de la evaluación sintética de ajuste a rango 1, **12/12** de su holdout previo y **4/4** preguntas sin respuesta vacías; las pruebas dirigidas de almacén/proveedor pasaron **31/31** y la suite raíz actual pasó **325 pruebas y 176 subtests**. Esto es recuperación léxica, no semántica, y no acredita exactitud final de Qwen ni el objetivo representativo ≥90%. Evidencia: `.zaur/dev-evidence/20261215T-memory-recall-choice-alias.md`.

@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Generator
 
 _LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
 _TOKEN_RE = re.compile(r"[\w]+", re.UNICODE)
@@ -139,6 +139,8 @@ _TERM_SYNONYMS = {
     "reportes": "informe",
     "resultado": "informe",
     "resultados": "informe",
+    "project": "proyecto",
+    "projects": "proyecto",
     # Bounded Spanish and English surface forms for common personal-memory
     # questions. These are lexical aliases, not a semantic search model.
     "gusta": "preferencia",
@@ -350,7 +352,7 @@ class ZaurMemoryStore:
         )
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def _connect(self) -> Generator[sqlite3.Connection, None, None]:
         if self._read_only:
             # immutable=1 prevents SQLite from creating WAL/SHM sidecars while
             # opening a read-only runtime provider. ZAUR mutations use short-lived
@@ -761,6 +763,41 @@ class ZaurMemoryStore:
             ).fetchone()
         return self._record(row) if row else None
 
+    def list_active(
+        self,
+        *,
+        scope: str,
+        category: str,
+        limit: int = 5,
+        allowed_provenance: Sequence[str] | None = None,
+    ) -> list[MemoryRecord]:
+        """List a small, scoped set of active records for explicit owner queries."""
+        scope = self._validate_label(scope, "scope")
+        category = self._validate_label(category, "category")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        safe_limit = min(limit, _MAX_RESULTS)
+        provenance = tuple(allowed_provenance or ())
+        if any(
+            not isinstance(item, str) or not item or len(item) > 64
+            for item in provenance
+        ):
+            raise ValueError("allowed provenance values are invalid")
+        query = (
+            "SELECT * FROM memories WHERE scope=? AND category=? AND status='active'"
+        )
+        params: list[Any] = [scope, category]
+        if allowed_provenance is not None:
+            if not provenance:
+                return []
+            query += f" AND provenance IN ({','.join('?' for _ in provenance)})"
+            params.extend(provenance)
+        query += " ORDER BY updated_at DESC, created_at DESC, id LIMIT ?"
+        params.append(safe_limit)
+        with self._connect() as db:
+            rows = db.execute(query, params).fetchall()
+        return [self._record(row) for row in rows]
+
     def delete(self, *, scope: str, memory_id: str) -> bool:
         scope = self._validate_label(scope, "scope")
         with self._connect() as db:
@@ -1146,7 +1183,14 @@ class ZaurMemoryStore:
             )
         return True
 
-    def search(self, *, scope: str, query: str, limit: int = 5) -> list[MemoryRecord]:
+    def search(
+        self,
+        *,
+        scope: str,
+        query: str,
+        limit: int = 5,
+        allowed_provenance: Sequence[str] | None = None,
+    ) -> list[MemoryRecord]:
         """Return scope-isolated lexical matches; FTS syntax is never caller-controlled."""
         scope = self._validate_label(scope, "scope")
         if not isinstance(query, str) or len(query) > 2_000:
@@ -1154,6 +1198,12 @@ class ZaurMemoryStore:
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
             raise ValueError("limit must be a positive integer")
         safe_limit = min(limit, _MAX_RESULTS)
+        provenance = tuple(allowed_provenance or ())
+        if any(
+            not isinstance(item, str) or not item or len(item) > 64
+            for item in provenance
+        ):
+            raise ValueError("allowed provenance values are invalid")
         terms = _normalized_memory_terms(query)[:32]
         if not terms:
             return []
@@ -1172,13 +1222,24 @@ class ZaurMemoryStore:
         fts_query = " OR ".join(
             '"' + term.replace('"', '""') + '"' for term in sorted(fts_terms)
         )
+        provenance_filter = ""
+        params: list[Any] = [fts_query, scope]
+        if allowed_provenance is not None:
+            if not provenance:
+                return []
+            provenance_filter = (
+                f" AND m.provenance IN ({','.join('?' for _ in provenance)})"
+            )
+            params.extend(provenance)
+        params.append(_MAX_RESULTS)
         with self._connect() as db:
             rows = db.execute(
-                """SELECT m.* FROM memories_fts f
+                f"""SELECT m.* FROM memories_fts f
                    JOIN memories m ON m.id=f.id
                    WHERE memories_fts MATCH ? AND m.scope=? AND m.status='active'
+                   {provenance_filter}
                    ORDER BY bm25(memories_fts), m.updated_at DESC LIMIT ?""",
-                (fts_query, scope, _MAX_RESULTS),
+                params,
             ).fetchall()
         minimum_overlap = 1 if len(terms) == 1 else 2
         query_terms = set(terms)
