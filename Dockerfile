@@ -16,7 +16,6 @@ RUN chmod 0755 /usr/local/bin/zaur-apt-get-update-retry \
         libc-bin=2.39-0ubuntu8.13 \
         libatomic1 \
         python3 \
-        python3-venv \
     && rm -f /usr/local/bin/zaur-apt-get-update-retry \
     && rm -rf /var/lib/apt/lists/*
 
@@ -58,6 +57,7 @@ RUN chmod 0755 /usr/local/bin/zaur-apt-get-update-retry \
         curl \
         git \
         python3-pip \
+        python3-venv \
     && rm -f /usr/local/bin/zaur-apt-get-update-retry \
     && rm -rf /var/lib/apt/lists/*
 

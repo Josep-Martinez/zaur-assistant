@@ -39,6 +39,18 @@ check_preflight = PREFLIGHT_MODULE.check_preflight
 
 
 class DockerRuntimeLayoutTests(unittest.TestCase):
+    def test_python_venv_bootstrap_is_installed_only_in_builder(self) -> None:
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        runtime_base, builder = dockerfile.split(
+            "FROM runtime-base AS hermes-builder", maxsplit=1
+        )
+        self.assertNotIn(
+            "python3-venv",
+            runtime_base,
+            "runtime uses prebuilt Hermes interpreters and must not ship pip wheels",
+        )
+        self.assertIn("python3-venv", builder)
+
     def test_docker_context_excludes_local_engine_venv_but_keeps_sources(self) -> None:
         patterns = [
             line.strip()
