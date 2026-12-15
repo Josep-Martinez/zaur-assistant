@@ -767,20 +767,32 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
     async def test_nonempty_effective_tool_schemas_refuse_session(self) -> None:
         websocket = FakeWebSocket(
             schema_total=1,
-            schema_sections=[{"name": "terminal", "tools": [{"name": "run"}]}],
+            schema_sections=[
+                {
+                    "name": "terminal",
+                    "tools": [
+                        {"name": "run", "description": "synthetic private detail"}
+                    ],
+                }
+            ],
         )
 
         @asynccontextmanager
         async def connect(_attach: chat.AttachInfo):
             yield websocket
 
-        with self.assertRaisesRegex(chat.ZaurChatError, "effective tool schemas"):
+        with self.assertRaisesRegex(
+            chat.ZaurChatError, "effective tool schemas"
+        ) as raised:
             async with chat.open_live_session(
                 env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
                 attach_fn=lambda _timeout: attach_info(),
                 connect_fn=connect,
             ):
                 self.fail("effective tool schemas must block the client")
+        self.assertIn('"name":"terminal"', str(raised.exception))
+        self.assertIn('"name":"run"', str(raised.exception))
+        self.assertNotIn("synthetic private detail", str(raised.exception))
         self.assertIn("tools.show", [frame["method"] for frame in websocket.sent])
         self.assertNotIn("prompt.submit", [frame["method"] for frame in websocket.sent])
 

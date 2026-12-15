@@ -890,9 +890,58 @@ async def open_live_session(
                 )
                 total = tool_schemas.get("total")
                 safe_total = total if type(total) is int else type(total).__name__
+                expected_by_name = {
+                    tool["name"]: tool.get("description")
+                    for section in expected_tool_schemas["sections"]
+                    for tool in section["tools"]
+                }
+                observed = []
+                if isinstance(sections, list):
+                    for section in sections[:16]:
+                        if not isinstance(section, dict):
+                            observed.append({"section_type": type(section).__name__})
+                            continue
+                        section_name = section.get("name")
+                        section_name = (
+                            section_name
+                            if isinstance(section_name, str)
+                            and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", section_name)
+                            else "<invalid>"
+                        )
+                        observed_tools = []
+                        section_tools = section.get("tools", [])
+                        if not isinstance(section_tools, list):
+                            section_tools = []
+                        for tool in section_tools[:32]:
+                            if not isinstance(tool, dict):
+                                observed_tools.append(
+                                    {"tool_type": type(tool).__name__}
+                                )
+                                continue
+                            name = tool.get("name")
+                            safe_name = (
+                                name
+                                if isinstance(name, str)
+                                and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", name)
+                                else "<invalid>"
+                            )
+                            observed_tools.append(
+                                {
+                                    "name": safe_name,
+                                    "expected_description_matches": (
+                                        isinstance(name, str)
+                                        and name in expected_by_name
+                                        and tool.get("description")
+                                        == expected_by_name[name]
+                                    ),
+                                }
+                            )
+                        observed.append({"name": section_name, "tools": observed_tools})
                 raise ZaurChatError(
                     "effective tool schemas do not match the operator profile "
-                    f"(total={safe_total}, sections={section_count}, tools={tool_count})"
+                    f"(total={safe_total}, sections={section_count}, tools={tool_count}, "
+                    f"top_level_keys={sorted(str(key)[:64] for key in tool_schemas)[:16]}, "
+                    f"observed={json.dumps(observed, separators=(',', ':'))})"
                 )
             yielded = True
             yield LiveSession(rpc, runtime_session_id, session_key, configured_model)
