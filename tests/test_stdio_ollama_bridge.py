@@ -197,6 +197,7 @@ class _FakeResponse:
         self.status = status
         self.headers = {"Content-Type": content_type}
         self._chunks = iter(chunks)
+        self.closed = False
 
     def getheader(self, name: str, default: str = "") -> str:
         return self.headers.get(name, default)
@@ -207,6 +208,9 @@ class _FakeResponse:
     def read(self, size: int = -1) -> bytes:
         value = next(self._chunks, b"")
         return value[:size] if size >= 0 else value
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class _ObserveBeforeReadResponse(_FakeResponse):
@@ -246,6 +250,10 @@ class _CancellationRaceResponse(_FakeResponse):
         super().__init__(200, "application/x-ndjson", [])
         self.closed_event = closed
 
+    def close(self) -> None:
+        super().close()
+        self.closed_event.set()
+
     def read1(self, _size: int) -> bytes:
         if not self.closed_event.wait(1):
             raise AssertionError("cancel did not close the upstream connection")
@@ -260,7 +268,6 @@ class _CancellationRaceConnection(_FakeConnection):
 
     def close(self) -> None:
         self.closed = True
-        self.closed_event.set()
 
 
 class _FakeProcess:
@@ -1707,6 +1714,7 @@ class StdioOllamaBridgeTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(failures, [])
         self.assertTrue(connection.closed)
+        self.assertTrue(connection.response.closed)
 
     def test_cancel_handling_does_not_mask_upstream_protocol_errors(self) -> None:
         malformed = _native_event("synthetic", done=True).replace(

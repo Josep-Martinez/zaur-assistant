@@ -1748,6 +1748,7 @@ def _fixed_docker_argv(container_id: str) -> list[str]:
 @dataclass
 class _Inflight:
     connection: http.client.HTTPConnection
+    response: http.client.HTTPResponse | None = None
     cancelled: threading.Event = field(default_factory=threading.Event)
 
 
@@ -1896,6 +1897,11 @@ class HostBroker:
             workers = list(self.workers)
         for job in jobs:
             job.cancelled.set()
+            if job.response is not None:
+                try:
+                    job.response.close()
+                except OSError:
+                    pass
             try:
                 job.connection.close()
             except (OSError, AttributeError):
@@ -1933,6 +1939,11 @@ class HostBroker:
             job = self.inflight.get(request_id)
         if job is not None:
             job.cancelled.set()
+            if job.response is not None:
+                try:
+                    job.response.close()
+                except OSError:
+                    pass
             job.connection.close()
 
     def _proxy_request(self, request_id: str, body: bytes, job: _Inflight) -> None:
@@ -1968,6 +1979,12 @@ class HostBroker:
             )
             _apply_request_deadline(job.connection, deadline)
             response = job.connection.getresponse()
+            with self.inflight_lock:
+                job.response = response
+                cancelled = job.cancelled.is_set()
+            if cancelled:
+                response.close()
+                return
             content_type = (
                 response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
             )
@@ -2203,6 +2220,11 @@ class HostBroker:
             if not job.cancelled.is_set():
                 raise
         finally:
+            if job.response is not None:
+                try:
+                    job.response.close()
+                except OSError:
+                    pass
             job.connection.close()
             with self.inflight_lock:
                 self.inflight.pop(request_id, None)
