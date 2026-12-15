@@ -32,6 +32,7 @@ class FakeWebSocket:
         subprotocol: str = chat.GATEWAY_PROTOCOL,
         completion: Any = "respuesta sintética",
         complete_on_submit: bool = True,
+        completion_payload_extra: dict[str, Any] | None = None,
         fallback_model: str | None = None,
         tools: dict[str, list[str]] | None = None,
         yolo: bool = False,
@@ -49,6 +50,7 @@ class FakeWebSocket:
         self.provider = provider
         self.completion = completion
         self.complete_on_submit = complete_on_submit
+        self.completion_payload_extra = completion_payload_extra or {}
         self.fallback_model = fallback_model
         self.post_turn_fallback_model: str | None = None
         self.stats_calls = 0
@@ -209,6 +211,7 @@ class FakeWebSocket:
                                     "payload": {
                                         "text": self.completion,
                                         "status": "complete",
+                                        **self.completion_payload_extra,
                                     },
                                 },
                             }
@@ -711,6 +714,33 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                 await session.submit(
                     "synthetic timeout with unresolved stop", turn_timeout=0.02
                 )
+
+    async def test_failed_turn_reports_only_sanitized_error_surface(self) -> None:
+        websocket = FakeWebSocket(
+            completion_payload_extra={
+                "status": "error",
+                "error": "synthetic private traceback",
+                "error_surface": {"layer": "provider", "code": "context_overflow"},
+                "failure_reason": "context_overflow",
+            }
+        )
+
+        @asynccontextmanager
+        async def connect(_attach: chat.AttachInfo):
+            yield websocket
+
+        async with chat.open_live_session(
+            env={**LOCAL_ENV, "ZAUR_LIVE_OLLAMA": "1"},
+            attach_fn=lambda _timeout: attach_info(),
+            connect_fn=connect,
+        ) as session:
+            with self.assertRaisesRegex(
+                chat.ZaurChatError,
+                "status=error, layer=provider, code=context_overflow, "
+                "failure_reason=context_overflow",
+            ) as raised:
+                await session.submit("synthetic failed turn")
+        self.assertNotIn("synthetic private traceback", str(raised.exception))
 
     async def test_oversized_prompt_refuses_before_gateway_submission(self) -> None:
         websocket = FakeWebSocket()

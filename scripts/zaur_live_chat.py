@@ -660,8 +660,35 @@ class LiveSession:
                             None,
                             "complete",
                         ) or payload.get("error"):
+                            safe_diagnostics = []
+                            status = payload.get("status")
+                            if isinstance(status, str) and re.fullmatch(
+                                r"[a-z_]{1,32}", status
+                            ):
+                                safe_diagnostics.append(f"status={status}")
+                            error_surface = payload.get("error_surface")
+                            if isinstance(error_surface, dict):
+                                for field in ("layer", "code"):
+                                    value = error_surface.get(field)
+                                    if isinstance(value, str) and re.fullmatch(
+                                        r"[a-z_]{1,64}", value
+                                    ):
+                                        safe_diagnostics.append(f"{field}={value}")
+                            failure_reason = payload.get("failure_reason")
+                            if isinstance(failure_reason, str) and re.fullmatch(
+                                r"[a-z_]{1,64}", failure_reason
+                            ):
+                                safe_diagnostics.append(
+                                    f"failure_reason={failure_reason}"
+                                )
+                            suffix = (
+                                f" ({', '.join(safe_diagnostics)})"
+                                if safe_diagnostics
+                                else ""
+                            )
                             raise ZaurChatError(
                                 "ZAUR inference turn failed; see sanitized runtime logs"
+                                f"{suffix}"
                             )
                         if on_complete is not None:
                             on_complete()
