@@ -106,6 +106,7 @@ def test_synthetic_natural_memory_recall_evaluation(tmp_path):
             "Prefiere sentarse junto a la ventana cuando viaja.",
             [
                 "¿Qué asiento debería elegir para mi próximo viaje?",
+                "¿Qué asiento debería elegir?",
                 "¿Recuerdas dónde me gusta sentarme?",
                 "¿Qué tipo de plaza suelo preferir?",
                 "¿Prefiero ventana o pasillo cuando viajo?",
@@ -176,7 +177,7 @@ def test_synthetic_natural_memory_recall_evaluation(tmp_path):
             relevant_hits += bool(recalled and recalled[0].id == expected_ids[key])
             assert [record.id for record in recalled] == [expected_ids[key]]
 
-    assert relevant_total == 24
+    assert relevant_total == 25
     assert relevant_hits / relevant_total >= 0.90
 
     unanswered_queries = [

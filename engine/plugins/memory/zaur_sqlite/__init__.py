@@ -46,7 +46,20 @@ def _is_seat_preference_question(query: str) -> bool:
         or "?" in normalized
         or bool(
             words.intersection(
-                {"recuerdas", "recuerdo", "remember", "prefer", "prefiero"}
+                {
+                    "recuerdas",
+                    "recuerdo",
+                    "remember",
+                    "prefer",
+                    "prefiero",
+                    "elegir",
+                    "elige",
+                    "elijo",
+                    "escoger",
+                    "escoge",
+                    "recomendar",
+                    "recomiendas",
+                }
             )
         )
     )
@@ -107,6 +120,13 @@ def _is_seat_preference_question(query: str) -> bool:
                     "gusta",
                     "gustaria",
                     "like",
+                    "elegir",
+                    "elige",
+                    "elijo",
+                    "escoger",
+                    "escoge",
+                    "recomendar",
+                    "recomiendas",
                 }
             )
         )

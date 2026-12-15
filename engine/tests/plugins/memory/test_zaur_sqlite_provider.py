@@ -207,6 +207,14 @@ def test_deterministic_seat_preference_resolution_uses_only_approved_scoped_fact
         "Según mi perfil, la preferencia de asiento guardada es: "
         "Prefiero sentarme junto a la ventana cuando viajo."
     )
+    assert provider.resolve_supported_question("¿Qué asiento debería elegir?") == (
+        "Según mi perfil, la preferencia de asiento guardada es: "
+        "Prefiero sentarme junto a la ventana cuando viajo."
+    )
+    assert provider.resolve_supported_question("¿Qué plaza me recomiendas?") == (
+        "Según mi perfil, la preferencia de asiento guardada es: "
+        "Prefiero sentarme junto a la ventana cuando viajo."
+    )
 
     assert writer.delete(scope=scope, memory_id=memory_id)
     assert (

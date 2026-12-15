@@ -307,7 +307,7 @@
     {
       "path": "agent/zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "3da0257a8ea7fade570295c8a47bcf20dab1d711855be69b12a95d497cb6d065",
+      "local_sha256": "29ceffb1473a337d11168a9ff0fa8bd19f50c916c9476492dd6119878a3a1e23",
       "mode": "100644",
       "reason": "ZAUR-owned SQLite/FTS5 retrieval adds bounded Spanish/English lexical aliases, synthetic recall evaluations, and canonicalizes Hermes local-gateway owner scope with CLI scope."
     },
@@ -1035,9 +1035,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "e8f5989b4cd728139f0d933016ad3bd44234c278bc603077dd7b57a1fa6f33c9",
+      "local_sha256": "a73f3266ff8a0d5df01467f1c98492b0f850a3be521c775b1b9247ee1d5cd5f2",
       "mode": "100644",
-      "reason": "Add bounded Spanish seat-preference recall using normalized lexical matching; abstain for missing, conflicting, or out-of-scope facts."
+      "reason": "Add bounded Spanish seat-preference recall using normalized lexical matching; abstain for missing, conflicting, or out-of-scope facts. Current delta adds explicitly tested choice/recommendation question forms."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -1238,9 +1238,9 @@
     {
       "path": "tests/agent/test_zaur_memory_store.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "146ef4acc14659ff40ebbca870e070227ebb0acfc0441f4465acbc24cc207c0c",
+      "local_sha256": "4fc98b9010d6a04521e6d0ab51c3f2d5d18aa7c5d69418a3286692beb421644a",
       "mode": "100644",
-      "reason": "Add synthetic Spanish natural-recall evaluation and separate paraphrase holdout, unanswered-query and top-ranked exact-result assertions."
+      "reason": "Synthetic lexical recall evaluation across Spanish paraphrases, separate holdout queries, and unanswered prompts; includes single-signal seat-choice regression."
     },
     {
       "path": "tests/approval/test_approval.py",
@@ -2015,9 +2015,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "085c2095cd1fc886da3e497532f55fdcaa500ac7bd9e0bf3f5321e253b3ec5ab",
+      "local_sha256": "42677ca13ae5ab08b98f69481d9c21191d16cf1d4c64a5ab5b14b15e81206c66",
       "mode": "100644",
-      "reason": "Cover bounded Spanish preference recall and safe abstention for absent or conflicting facts."
+      "reason": "Cover bounded Spanish preference recall and safe abstention for absent or conflicting facts, including natural choice/recommendation forms."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
