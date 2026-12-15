@@ -166,7 +166,7 @@ jobs:
         env:
           HERMES_PYTHON: ${{ github.workspace }}/engine/.venv/bin/python
         run: |
-          bash scripts/run_tests.sh --slice "${{ matrix.shard }}" \
+          bash scripts/run_tests.sh --slice "${{ matrix.shard }}" --file-timeout 600 \
             tests/agent/ tests/approval/ tests/cron/ tests/gateway/ \
             tests/persistence_sqlite/ tests/security/ tests/tools/ \
             tests/tui_gateway/test_tui_gateway_ws.py \
