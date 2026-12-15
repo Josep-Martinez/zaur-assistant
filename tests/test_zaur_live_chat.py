@@ -879,7 +879,7 @@ class LiveChatTests(unittest.IsolatedAsyncioTestCase):
                     "tools": [
                         {
                             "name": "memory",
-                            "description": "Prepares one memory change.",
+                            "description": chat.TEST_MEMORY_TOOL_DESCRIPTION,
                         }
                     ],
                 }
