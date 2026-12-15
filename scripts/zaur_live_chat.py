@@ -38,11 +38,9 @@ TEST_MEMORY_PROFILE_ENV = "ZAUR_TEST_MEMORY_PROFILE"
 TEST_MEMORY_PROFILES = {"", "sqlite-readonly", "sqlite-approved"}
 TEST_MEMORY_TOOLSET = "memory"
 TEST_MEMORY_TOOL_NAME = "memory"
-TEST_MEMORY_TOOL_DESCRIPTION = (
-    "Proposal only; operator approval required. New preference: target='user'. "
-    "Change a saved fact with patch; never add a conflict. Copy exact old_text; "
-    "ask if unclear. «Ventana» → «pasillo» = patch."
-)
+# Hermes' tools.show discovery surface intentionally exposes only the first
+# sentence of a tool description. Keep this value aligned with that projection.
+TEST_MEMORY_TOOL_DESCRIPTION = "Proposal only; operator approval required."
 GATEWAY_PROTOCOL = "hermes-gateway-v1"
 TICKET_PROTOCOL_PREFIX = "hermes-gateway-ticket."
 MAX_PROMPT_CHARS = 20_000
