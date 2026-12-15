@@ -97,8 +97,7 @@ compatibilidad operativa de sus conectores ni se genera SBOM de ese árbol.
    no confiable. La evaluación de generación es pequeña, no demuestra aún el umbral representativo del
    90 %. Evaluar con holdout mayor, contradicciones, cambios, eliminaciones y ámbitos separados.
 4. Diario, personalidad configurable, instrucciones permanentes, perfil, listas, tareas y notificaciones
-   no se consideran entregados; sus criterios permanecen en roadmap. El único cambio funcional asociado
-   a esta revisión es recuperación léxica de memoria implementada por ZAUR, sin código copiado.
+   no se consideran entregados; sus criterios permanecen en roadmap. Los cambios funcionales actuales son un resolver léxico, acotado y de solo lectura para una preferencia de asiento, más un guard determinista que impide afirmar mutaciones de memoria sin resultado nativo verificado. Ambos son código ZAUR informado por conceptos revisados en Open Instinct; no se copió código. El runtime live solo demuestra esa pregunta sintética, no un recall general.
 5. Especificar trabajos duraderos en Fase 6 con estados e idempotencia, no copiando el orden de
    ejecución del scheduler de Open Instinct.
 

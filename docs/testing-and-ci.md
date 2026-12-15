@@ -1,6 +1,6 @@
 # Pruebas, CI y estado de validación
 
-**Revisión:** 14 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `ba2af33e`; la suite raíz/Hermes corresponde al código probado en `ef978d46` y sus adaptaciones posteriores se validaron focalmente/canónicamente. La última imagen live ARM64 se reconstruyó desde `c6bf2543`. No se conectaron cuentas ni se descargaron modelos.
+**Revisión:** 15 de diciembre de 2026. **Resultado:** Fase 1A parcial; Fase 1B completada para infraestructura de desarrollo; Fase 1C parcial; Fase 2 no iniciada formalmente. HEAD actual `166d2415`; suite raíz sobre este commit: 325 pasadas y 176 subtests. La suite canónica Hermes completa no se repitió sobre este árbol: las cuatro particiones documentadas son evidencia histórica anterior, y esta revisión pasó focalmente 270 pruebas de memoria/aprobaciones y 98 de silencio/canales. Un intento de ejecutar todos los tests Hermes se interrumpió al 2%; no es resultado válido de la suite. La imagen ARM64 live `bd6d4ede…` se creó desde el mismo código de runtime antes del commit `166d2415`; no se reconstruyó después de `build: prune unused uv and pip`. No se conectaron cuentas ni se descargaron modelos.
 
 ## Revalidación live de resolver de memoria y guard de respuestas — 14 de diciembre
 
@@ -8,7 +8,7 @@ La imagen ARM64 `sha256:bd6d4ede8cb41e62d81415058f81376bd54cca750165a7e1e03bd19e
 
 El guard retiene el texto durante mutaciones y solo confirma un estado cuando el resultado nativo de `memory` lo acredita: una respuesta `staged` se presenta como pendiente de aprobación; errores y ausencia de resultado se traducen a “no se realizó”. Las pruebas sintéticas cubren esos estados. El modelo aún eligió `target=memory` al intentar borrar un recuerdo de `target=user`, y propuso `add` en lugar de `patch` para cambiar ventana por pasillo; las propuestas erróneas se rechazaron. Por tanto, las modificaciones naturales no están resueltas y no se cierra la recuperación natural general ni se acredita el 90 %.
 
-Suite raíz actual: `engine/.venv/bin/python -m pytest -q tests` — 325 pasadas y 176 subtests. Pruebas focales tool/memoria/resolver/guard: 100 pasadas (hay solapamiento con la ejecución separada de 47; no sumar como suites distintas). Ruff check pasó. Estos resultados no son las cuatro particiones canónicas Hermes ni CI hosted. La imagen ARM64 en Docker Desktop/macOS no valida producción Linux. Evidencia: `.zaur/dev-evidence/20261214T-memory-resolver-output-guard.md`.
+Suite raíz actual en `166d2415`: `engine/.venv/bin/python -m pytest -q tests` — 325 pasadas y 176 subtests, exit 0. Pruebas focales del último bloque: 270 memoria y aprobaciones; 98 de configuración de silencio/canales; hay solapamiento entre comandos. Ruff, secreto y `git diff --check` pasaron. Estos resultados no sustituyen las cuatro particiones canónicas Hermes ni CI hosted. Evidencia live asociada al código: `.zaur/dev-evidence/20261214T-memory-resolver-output-guard.md`; evidencia de la revisión actual: `.zaur/dev-evidence/20261215T-resume-checkpoint.md`. La imagen ARM64 en Docker Desktop/macOS no valida producción Linux.
 
 ## Revalidación final de runtime, JSON, cancelación y SBOM — snapshot `c6bf2543`
 
