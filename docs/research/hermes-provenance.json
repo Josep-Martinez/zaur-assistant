@@ -213,9 +213,9 @@
     {
       "path": "agent/conversation_loop.py",
       "upstream_git_blob_sha1": "48d00e0ada5757850e8e1705c89f1b563650dfa0",
-      "local_sha256": "b7ebe14ab1f9a866d64a9d507d12c0a1dcb75bd44e88e4b567b1c85e1062b036",
+      "local_sha256": "8928d894b23d371bfcf063f25b34df7c80602871a0db50c42e9d32c499cbb7c6",
       "mode": "100644",
-      "reason": "Add a narrow read-only natural-language memory recall path and verify memory mutation tool results before streaming claims of success."
+      "reason": "Add a narrow read-only natural-language memory recall path, route recognized memory mutations through native approval, and verify memory tool results before streaming success claims."
     },
     {
       "path": "agent/file_safety.py",
@@ -297,7 +297,7 @@
     {
       "path": "agent/zaur_memory_response_guard.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "ee02b3c806134dab6b55482d0df9bbffae6a43176ea79477c1f09507590d6045",
+      "local_sha256": "f8eca2fdafd564b1fcaf93def2ecb3ed879547e5410a840c9547973b37b842ad",
       "mode": "100644",
       "reason": "Prevent unsupported natural-language claims of memory creation, change, or deletion when no successful native memory result exists."
     },
@@ -1221,16 +1221,16 @@
     {
       "path": "tests/agent/test_zaur_memory_resolver.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "8547f3dcb22370daf06176e9d881237771207282783c1a4715d91205cc4694da",
+      "local_sha256": "e14295032ccaf839796af50c704316521c1ac9ce2248f3dd7753b0de2eb1c112",
       "mode": "100644",
-      "reason": "Test supported natural-language recall, accent normalization, conflicts, scope isolation, and abstention."
+      "reason": "Test supported natural-language recall, accent normalization, conflicts, scope isolation, abstention, and routing memory changes past the deterministic read resolver."
     },
     {
       "path": "tests/agent/test_zaur_memory_response_guard.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "fe183fac53f682c58b1697ac449ded202091dd2a1e85544656886a318677a845",
+      "local_sha256": "cb33c7ee5a2a2a4597d21b59e54776c52260ff6092159835d67df415b7389336",
       "mode": "100644",
-      "reason": "Test that memory mutation responses reflect only successful or staged native tool results."
+      "reason": "Test truthful approval-backed memory mutation responses, including natural Spanish add requests and non-memory list changes."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",

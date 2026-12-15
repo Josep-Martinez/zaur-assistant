@@ -15,6 +15,18 @@ _MUTATION_START = re.compile(
     r"cambia|cambie|cambiar|actualiza|actualice|actualizar|modifica|modifique|"
     r"remember|save|note|forget|delete|change|update)\b"
 )
+_MEMORY_SCOPE = re.compile(
+    r"\b(?:memoria|memorias|recuerdo|recuerdos|perfil|preferencia|preferencias|"
+    r"instruccion|instrucciones)\b"
+)
+_MEMORY_ADD = re.compile(
+    r"\b(?:anade|anadir|anadas|anada|anadan|anadiera|anadieras|anadiesen|anadido|"
+    r"agrega|agregar|agregues|agregue|agreguen|agregara|agregarias|"
+    r"incorpora|incorporar|incorpores|incorpore|incorporen|"
+    r"conserva|conservar|conserves|conserve|conserven|"
+    r"manten|mantener|mantengas|mantenga|mantengan|"
+    r"add|keep)\b"
+)
 
 
 def _fold(text: str) -> str:
@@ -29,7 +41,9 @@ def is_memory_mutation_request(message: Any) -> bool:
     if not isinstance(message, str) or len(message) > 4_000:
         return False
     normalized = re.sub(r"[,;:!?]+", " ", _fold(message).strip()).lstrip("¿¡ ")
-    return bool(_MUTATION_START.match(normalized))
+    if _MUTATION_START.match(normalized):
+        return True
+    return bool(_MEMORY_SCOPE.search(normalized) and _MEMORY_ADD.search(normalized))
 
 
 def _current_turn_tool_results(

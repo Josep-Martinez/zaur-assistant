@@ -27,6 +27,25 @@ def test_mutation_intents_do_not_match_memory_questions():
     assert is_memory_mutation_request("Recuerda que prefiero la ventana.") is True
     assert is_memory_mutation_request("Por favor, olvida esa preferencia.") is True
     assert is_memory_mutation_request("¿Podrías eliminar esa preferencia?") is True
+    assert (
+        is_memory_mutation_request(
+            "Añade a mis preferencias personales que cuando viajo prefiero sentarme junto a la ventana."
+        )
+        is True
+    )
+    assert (
+        is_memory_mutation_request(
+            "Quiero que añadas a mis preferencias que en los viajes elijo ventana."
+        )
+        is True
+    )
+    assert (
+        is_memory_mutation_request(
+            "¿Te importaría añadir a mi perfil que prefiero la ventana al viajar?"
+        )
+        is True
+    )
+    assert is_memory_mutation_request("Añade dos artículos a la lista de compra.") is False
 
 
 def test_unconfirmed_or_failed_mutation_cannot_claim_success():

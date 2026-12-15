@@ -1690,6 +1690,11 @@ def _resolve_supported_memory_turn(
     agent: Any, state: _LoopState
 ) -> Optional[dict[str, Any]]:
     """Complete a narrowly supported ZAUR memory question without model generation."""
+    from agent.zaur_memory_response_guard import is_memory_mutation_request
+
+    if is_memory_mutation_request(state.original_user_message):
+        return None
+
     manager = getattr(agent, "_memory_manager", None)
     resolver = getattr(manager, "resolve_supported_question", None)
     if not callable(resolver):

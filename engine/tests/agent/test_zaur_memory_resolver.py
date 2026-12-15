@@ -57,3 +57,23 @@ def test_unsupported_memory_question_falls_through_to_model(monkeypatch):
     )
 
     assert conversation_loop._resolve_supported_memory_turn(agent, state) is None
+
+
+def test_memory_mutation_is_never_short_circuited_as_a_read():
+    calls = []
+    manager = SimpleNamespace(
+        resolve_supported_question=lambda query: (
+            calls.append(query)
+            or "No tengo una preferencia de asiento guardada. No voy a adivinar."
+        )
+    )
+    agent = SimpleNamespace(_memory_manager=manager)
+    state = SimpleNamespace(
+        original_user_message=(
+            "Añade a mis preferencias personales que cuando viajo prefiero "
+            "sentarme junto a la ventana."
+        )
+    )
+
+    assert conversation_loop._resolve_supported_memory_turn(agent, state) is None
+    assert calls == []
