@@ -1253,6 +1253,15 @@ class RuntimeManagerTests(unittest.TestCase):
         self.assertIn("--show-session-key", argv)
         self.assertIn("--metrics-json", argv)
         self.assertEqual(options["stdin"], runtime.subprocess.PIPE)
+        self.assertIn(runtime.CHAT_CANCEL_NONCE_ENV, argv)
+        self.assertRegex(
+            options["env"][runtime.CHAT_CANCEL_NONCE_ENV],  # type: ignore[index]
+            r"^[A-Za-z0-9_-]{40,64}$",
+        )
+        self.assertNotIn(
+            options["env"][runtime.CHAT_CANCEL_NONCE_ENV],  # type: ignore[index]
+            argv,
+        )
         self.assertEqual(child.communicate.call_args.kwargs["input"], prompt.encode())
         self.assertEqual(
             child.communicate.call_args.kwargs["timeout"],
@@ -1324,14 +1333,59 @@ class RuntimeManagerTests(unittest.TestCase):
             child.poll.return_value = None
             child.wait.return_value = 0
             child.communicate.side_effect = KeyboardInterrupt
+            manager._cancel_chat_in_container = mock.Mock(  # type: ignore[method-assign]
+                return_value=True
+            )
             with mock.patch.object(runtime.subprocess, "Popen", return_value=child):
                 with mock.patch("builtins.print") as output:
                     self.assertEqual(manager.chat("synthetic"), 130)
+        manager._cancel_chat_in_container.assert_called_once_with(
+            CONTAINER_ID, mock.ANY
+        )
         child.send_signal.assert_called_once_with(runtime.signal.SIGINT)
         child.wait.assert_called_once_with(timeout=5.0)
         output.assert_called_once_with(
-            "ZAUR chat cancelled.", file=runtime.sys.stderr, flush=True
+            "Chat de ZAUR cancelado.", file=runtime.sys.stderr, flush=True
         )
+
+    def test_guest_cancel_uses_a_nonce_scoped_fixed_exec(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            result = runtime.subprocess.CompletedProcess([], 0, "", "")
+            manager._run = mock.Mock(return_value=result)  # type: ignore[method-assign]
+            nonce = "x" * 43
+            self.assertTrue(manager._cancel_chat_in_container(CONTAINER_ID, nonce))
+        argv = manager._run.call_args.args[0]
+        kwargs = manager._run.call_args.kwargs
+        self.assertIn("--env", argv)
+        self.assertIn(runtime.CHAT_CANCEL_NONCE_ENV, argv)
+        self.assertNotIn(nonce, argv)
+        self.assertEqual(argv[-2], "-c")
+        compile(argv[-1], "<cancel-helper>", "exec")
+        self.assertIn("os.pidfd_open", argv[-1])
+        self.assertIn("signal.pidfd_send_signal", argv[-1])
+        self.assertEqual(
+            kwargs["env"][runtime.CHAT_CANCEL_NONCE_ENV],  # type: ignore[index]
+            nonce,
+        )
+
+    def test_guest_cancel_requires_helper_acknowledgement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._run = mock.Mock(  # type: ignore[method-assign]
+                return_value=runtime.subprocess.CompletedProcess([], 5, "", "")
+            )
+            self.assertFalse(manager._cancel_chat_in_container(CONTAINER_ID, "x" * 43))
+
+    def test_guest_cancel_rejects_bad_identity_before_docker_exec(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = self.manager(tmp)
+            manager._run = mock.Mock()  # type: ignore[method-assign]
+            self.assertFalse(
+                manager._cancel_chat_in_container("../container", "x" * 43)
+            )
+            self.assertFalse(manager._cancel_chat_in_container(CONTAINER_ID, "short"))
+        manager._run.assert_not_called()
 
     def test_memory_review_requires_approved_profile_and_uses_fixed_script(
         self,

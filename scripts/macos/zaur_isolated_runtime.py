@@ -24,6 +24,7 @@ import pwd
 import re
 import shlex
 import shutil
+import secrets
 import signal
 import stat
 import subprocess
@@ -52,6 +53,46 @@ GATEWAY_SUPERVISOR_SCRIPT = "/opt/zaur/scripts/macos/isolated_gateway_supervisor
 CONTAINER_ENTRYPOINT = "/opt/zaur/scripts/container-entrypoint.sh"
 HEALTH_SCRIPT = "/opt/zaur/scripts/container-health.py"
 LIVE_CHAT_SCRIPT = "/opt/zaur/scripts/zaur_live_chat.py"
+CHAT_CANCEL_NONCE_ENV = "ZAUR_CHAT_NONCE"
+CHAT_CANCEL_HELPER = r"""
+import os, signal, sys, time
+nonce = os.environ.get("ZAUR_CHAT_NONCE", "")
+if len(nonce) < 40:
+    raise SystemExit(2)
+needle = ("ZAUR_CHAT_NONCE=" + nonce).encode()
+expected = b"/opt/zaur/scripts/zaur_live_chat.py"
+separator = bytes([0])
+def matches(pid):
+    base = "/proc/" + str(pid)
+    try:
+        argv = open(base + "/cmdline", "rb").read().split(separator)
+        env = open(base + "/environ", "rb").read().split(separator)
+    except OSError:
+        return False
+    return len(argv) > 1 and argv[1] == expected and needle in env
+found = [int(value) for value in os.listdir("/proc") if value.isdecimal() and matches(int(value))]
+if not found:
+    raise SystemExit(5)
+if len(found) != 1:
+    raise SystemExit(3)
+pid = found[0]
+try:
+    pidfd = os.pidfd_open(pid)
+except ProcessLookupError:
+    raise SystemExit(5)
+try:
+    if not matches(pid):
+        raise SystemExit(5)
+    signal.pidfd_send_signal(pidfd, signal.SIGINT)
+    deadline = time.monotonic() + 8.0
+    while time.monotonic() < deadline:
+        if not matches(pid):
+            raise SystemExit(0)
+        time.sleep(0.05)
+    raise SystemExit(4)
+finally:
+    os.close(pidfd)
+"""
 MEMORY_ADMIN_SCRIPT = "/opt/zaur/scripts/zaur_memory_admin.py"
 HERMES_COMMAND = "/home/zaur/.local/bin/hermes"
 HERMES_HOME = "/var/lib/zaur/hermes"
@@ -938,6 +979,7 @@ class RuntimeSupervisor:
         *,
         timeout: float = COMMAND_TIMEOUT_SECONDS,
         check: bool = True,
+        env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         try:
             result = self.runner(
@@ -946,7 +988,7 @@ class RuntimeSupervisor:
                 text=True,
                 timeout=timeout,
                 check=False,
-                env=self.env,
+                env=self.env if env is None else env,
                 shell=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
@@ -2384,6 +2426,38 @@ class RuntimeSupervisor:
         )
         return 0
 
+    def _cancel_chat_in_container(self, container_id: str, nonce: str) -> bool:
+        """Signal only the guest chat process carrying this one-use nonce."""
+        if not CONTAINER_ID_RE.fullmatch(container_id) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{40,64}", nonce
+        ):
+            return False
+        child_env = dict(self.env)
+        child_env[CHAT_CANCEL_NONCE_ENV] = nonce
+        try:
+            result = self._run(
+                [
+                    self.docker,
+                    "--context",
+                    self.context,
+                    "exec",
+                    "--user",
+                    CONTAINER_UID,
+                    "--env",
+                    CHAT_CANCEL_NONCE_ENV,
+                    container_id,
+                    "/usr/bin/python3",
+                    "-c",
+                    CHAT_CANCEL_HELPER,
+                ],
+                timeout=12.0,
+                check=False,
+                env=child_env,
+            )
+        except RuntimeControlError:
+            return False
+        return result.returncode == 0
+
     def chat(
         self,
         prompt: str | None,
@@ -2409,6 +2483,7 @@ class RuntimeSupervisor:
             not prompt.strip() or "\0" in prompt or len(prompt.encode("utf-8")) > 20_000
         ):
             raise RuntimeControlError("chat prompt must contain 1..20000 characters")
+        cancel_nonce = secrets.token_urlsafe(32)
         with self._locked():
             self._validate_context()
             record = self._record()
@@ -2454,6 +2529,8 @@ class RuntimeSupervisor:
             "ZAUR_LIVE_OLLAMA=1",
             "--env",
             "OLLAMA_NO_CLOUD=1",
+            "--env",
+            CHAT_CANCEL_NONCE_ENV,
             *profile_env_args,
             container_id,
             python,
@@ -2474,7 +2551,7 @@ class RuntimeSupervisor:
         try:
             child = subprocess.Popen(
                 command,
-                env=self.env,
+                env={**self.env, CHAT_CANCEL_NONCE_ENV: cancel_nonce},
                 stdin=None if interactive else subprocess.PIPE,
                 stdout=None,
                 stderr=None,
@@ -2490,13 +2567,29 @@ class RuntimeSupervisor:
                 )
                 return child.wait(timeout=0)
             except KeyboardInterrupt:
+                acknowledged = self._cancel_chat_in_container(
+                    container_id, cancel_nonce
+                )
                 _reap_chat_process(child, graceful_signal=signal.SIGINT)
-                print("ZAUR chat cancelled.", file=sys.stderr, flush=True)
+                status = (
+                    "Chat de ZAUR cancelado."
+                    if acknowledged
+                    else "No se pudo confirmar la cancelación de ZAUR; la inferencia podría seguir activa."
+                )
+                print(status, file=sys.stderr, flush=True)
                 return 130
             except subprocess.TimeoutExpired:
+                acknowledged = self._cancel_chat_in_container(
+                    container_id, cancel_nonce
+                )
                 _reap_chat_process(child, graceful_signal=signal.SIGTERM)
+                suffix = (
+                    "cancelación confirmada"
+                    if acknowledged
+                    else "cancelación no confirmada"
+                )
                 raise RuntimeControlError(
-                    "ZAUR chat exceeded its 30-minute bound"
+                    f"ZAUR superó el límite de 30 minutos; {suffix}"
                 ) from None
         except subprocess.TimeoutExpired:
             raise RuntimeControlError(
