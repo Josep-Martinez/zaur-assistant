@@ -132,13 +132,41 @@ jobs:
       - name: Validate native installer without installing
         run: ./install.sh --dry-run
 
-      - name: Run Hermes runtime regression subset
-        if: matrix.runner == 'ubuntu-24.04'
+  hermes-regressions:
+    name: Hermes regressions (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.12
+          enable-cache: false
+
+      - name: Install locked Hermes development and test dependencies
+        working-directory: engine
+        run: uv sync --locked --group dev --group test --extra acp --extra keychain --no-install-project
+
+      - name: Run canonical Hermes regressions for this complete file slice
         working-directory: engine
         env:
           HERMES_PYTHON: ${{ github.workspace }}/engine/.venv/bin/python
         run: |
-          bash scripts/run_tests.sh \
+          bash scripts/run_tests.sh --slice "${{ matrix.shard }}" \
             tests/agent/ tests/approval/ tests/cron/ tests/gateway/ \
             tests/persistence_sqlite/ tests/security/ tests/tools/ \
             tests/tui_gateway/test_tui_gateway_ws.py \
