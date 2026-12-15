@@ -1334,11 +1334,16 @@ def validate_ollama_chat_event(
             or function.get("name") != _selected_tool_name()
         ):
             raise ProtocolError("tool call shape is invalid")
+        validated_arguments = _validate_selected_tool_arguments(function["arguments"])
+        # Inspect the compact, schema-validated values. Dumping the raw model object first can
+        # classify an extra NaN/Infinity property as a generic serialization failure, obscuring
+        # the actual fail-closed schema refusal while still handling attacker-controlled data.
         try:
             arguments_size = len(
                 json.dumps(
-                    function.get("arguments"),
+                    validated_arguments,
                     separators=(",", ":"),
+                    ensure_ascii=False,
                     allow_nan=False,
                 ).encode("utf-8")
             )
@@ -1346,7 +1351,6 @@ def validate_ollama_chat_event(
             raise ProtocolError("tool call arguments are invalid") from None
         if arguments_size > MAX_TOOL_ARGUMENT_BYTES:
             raise ProtocolError("tool call arguments exceed limit")
-        validated_arguments = _validate_selected_tool_arguments(function["arguments"])
         if event.get("done") and event.get("done_reason") not in (None, "stop"):
             raise ProtocolError("tool call is invalid")
         message = dict(message)

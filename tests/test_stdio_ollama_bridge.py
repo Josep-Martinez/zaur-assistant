@@ -870,6 +870,26 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             ):
                 bridge._validate_memory_tool_arguments(arguments)
 
+    def test_nonfinite_extra_field_is_refused_by_schema_before_size_encoding(self) -> None:
+        arguments = {
+            "action": "patch",
+            "target": "user",
+            "content": "pasillo",
+            "old_text": "ventana",
+            "extra": float("inf"),
+        }
+        with (
+            patch.dict(os.environ, _memory_profile_environment("sqlite-approved")),
+            self.assertRaisesRegex(
+                bridge.ProtocolError, "tool arguments shape is invalid"
+            ),
+        ):
+            bridge.validate_ollama_chat_event(
+                _native_memory_tool_event(arguments),
+                model_name=TEST_MODEL,
+                allow_tool_calls=True,
+            )
+
     def test_sqlite_approved_profile_rejects_tool_call_with_other_name(self) -> None:
         arguments = {"a": 1, "b": 2}
         with (
