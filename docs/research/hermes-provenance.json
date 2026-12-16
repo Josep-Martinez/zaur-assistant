@@ -1093,6 +1093,13 @@
       "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
     },
     {
+      "path": "scripts/sandbox/pick-release-tags.sh",
+      "upstream_git_blob_sha1": "623c4cbf487c2fbc4ec53d67cf04e883487d2749",
+      "local_sha256": "b13c4b57f01aa0beae4efc76558c39b38781da5275d24e8bd5068c892e3a60e2",
+      "mode": "100755",
+      "reason": "Replace Bash 4 mapfile usage with Bash 3.2-compatible array population so the release-tag test and macOS shell remain supported."
+    },
+    {
       "path": "session_rules/turns.py",
       "upstream_git_blob_sha1": "4fed925203a0c62e6e6e091330728397f78b24c5",
       "local_sha256": "37efa81901dc26099fc76b03586ea45ca602abb83d81f5d8d4eb2e944f68fdc2",
