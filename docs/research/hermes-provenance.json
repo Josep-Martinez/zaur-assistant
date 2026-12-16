@@ -1128,11 +1128,39 @@
       "reason": "Adapt the package-build policy test after deliberate removal of the promotional website: keep PNPM allowBuilds invariants and explicitly assert website package manifest and lock are absent."
     },
     {
+      "path": "tests-js/desktop-get-windows-install.test.mjs",
+      "upstream_git_blob_sha1": "64be5c9513361e21bc13f0663cfb15fd03fcbcc0",
+      "local_sha256": "d728cf461038a937fcdba4c342b495710f475e69e8495e616ac79a0eb4899f3e",
+      "mode": "100644",
+      "reason": "Replace an out-of-scope Electron helper installation test with explicit assertions that get-windows is absent from the renderer manifest and its install script remains denied."
+    },
+    {
+      "path": "tests-js/desktop-mac-usage-descriptions.test.ts",
+      "upstream_git_blob_sha1": "bd8e9c980e5558827eae091a2236b498a4ab823d",
+      "local_sha256": "e0ff9b07666b438ddda16b2e4b9c7c1a73528d1af846124aad9d2555e9d01ef8",
+      "mode": "100644",
+      "reason": "Replace Hermes Electron privacy-plist expectations with a ZAUR negative contract that the desktop workspace remains a renderer and declares no Electron shell dependencies."
+    },
+    {
       "path": "tests-js/electron-runtime.test.mjs",
       "upstream_git_blob_sha1": "9f729c158b28c93ea801039366bfae784bde7f6c",
       "local_sha256": "2648cac30b0e9617a6b1c8914e08431efe03163dce3e18eb2344a70b8ad48a04",
       "mode": "100644",
       "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests-js/linux-publish-config.test.mjs",
+      "upstream_git_blob_sha1": "2b25fd9e49ec5d9969a6fb9bf6165825722914c7",
+      "local_sha256": "9641903030e89c1457461fcddc81b66ae61babbfb15068d843d9c82f229d67c2",
+      "mode": "100644",
+      "reason": "Replace Electron AppImage release-feed expectations with a negative regression that Linux packaging fails closed when the Electron shell dependency is absent from the ZAUR workspace."
+    },
+    {
+      "path": "tests-js/macos-publish-config.test.mjs",
+      "upstream_git_blob_sha1": "03c5b3de72c324c919042d4f06769be6e3a5c6d9",
+      "local_sha256": "69a316d5d6984da3a433980c0379ddb795cfe230f4916818675250f5898f7486",
+      "mode": "100644",
+      "reason": "Replace Electron macOS release-feed expectations with a negative regression that macOS packaging fails closed when the Electron shell dependency is absent from the ZAUR workspace."
     },
     {
       "path": "tests-js/package.json",
@@ -2325,7 +2353,7 @@
     "note": "Exact staged engine snapshot passed after adapting six canonical tests to the retired-channel policy. The upstream tag signature remains unverified.",
     "engine_tree": "ad1cec6337ae27a434fad5946e4f535b40dda6ba"
   },
-  "post_verification_delta": "The last clean-tree verifier predates commit baffaeba and the current memory recall and Telegram expiry changes. Rerun verification from a clean snapshot at the exact final commit before delivery; no verifier result is attributed to the current tree.",
+  "post_verification_delta": "Latest clean-tree verifier predates commits baffaeba, 52735393, f4a1fa93, and current JS exclusion test adaptations; rerun from an exact clean snapshot before delivery.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",
