@@ -352,46 +352,28 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
         if self._store is None or self._scope is None:
             return "No puedo consultar ahora la memoria local; no voy a adivinar."
         try:
-            records = self._store.search(scope=self._scope, query=query, limit=5)
+            records = self._store.search(
+                scope=self._scope,
+                query=query,
+                limit=5,
+                allowed_provenance=tuple(_APPROVED_PROVENANCE),
+            )
+            candidates = self._seat_preference_candidates(records)
+            if not candidates:
+                # Hermes' approved `memory` target is stored as a `note`, and its
+                # generated summary may use English even when the owner asked in
+                # Spanish. Use one bounded, fixed alias query in the same scope;
+                # this is lexical FTS5 expansion, not semantic/vector retrieval.
+                expanded_records = self._store.search(
+                    scope=self._scope,
+                    query="preferencia asiento viaje ventana pasillo aisle window preference seat",
+                    limit=20,
+                    allowed_provenance=tuple(_APPROVED_PROVENANCE),
+                )
+                candidates = self._seat_preference_candidates(expanded_records)
         except Exception:
             logger.warning("ZAUR SQLite deterministic recall failed; refusing to guess")
             return "No puedo consultar ahora la memoria local; no voy a adivinar."
-
-        seat_terms = {
-            "asiento",
-            "asientos",
-            "sentarme",
-            "sentarse",
-            "seat",
-            "seats",
-            "ventana",
-            "ventanilla",
-            "window",
-            "pasillo",
-            "aisle",
-            "plaza",
-            "plazas",
-        }
-        preference_terms = {
-            "prefiero",
-            "prefiere",
-            "preferir",
-            "preferia",
-            "gusta",
-            "gustaria",
-            "like",
-            "prefer",
-        }
-        candidates = []
-        for record in records:
-            if (
-                record.category != "profile"
-                or record.provenance not in _APPROVED_PROVENANCE
-            ):
-                continue
-            words = set(re.findall(r"[\w]+", _normalize_question(record.content)))
-            if words.intersection(seat_terms) and words.intersection(preference_terms):
-                candidates.append(record)
         if not candidates:
             return "No tengo una preferencia de asiento guardada. No voy a adivinar."
         if len(candidates) > 1:
@@ -400,6 +382,34 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
         if not content or len(content) > 900:
             return "La preferencia guardada no puede mostrarse con seguridad."
         return f"Según mi perfil, la preferencia de asiento guardada es: {content}"
+
+    @staticmethod
+    def _seat_preference_candidates(records: list[Any]) -> list[Any]:
+        """Keep only approved owner profile/note facts with seat and preference signals."""
+        seat_terms = {"asiento", "ventana", "pasillo", "seat", "window", "aisle"}
+        preference_terms = {
+            "preferencia",
+            "preference",
+            "prefer",
+            "prefiero",
+            "prefiere",
+            "preferir",
+            "preferia",
+            "gusta",
+            "gustaria",
+            "like",
+        }
+        candidates: list[Any] = []
+        for record in records:
+            if (
+                record.category not in {"profile", "note"}
+                or record.provenance not in _APPROVED_PROVENANCE
+            ):
+                continue
+            words = set(re.findall(r"[\w]+", _normalize_question(record.content)))
+            if words.intersection(seat_terms) and words.intersection(preference_terms):
+                candidates.append(record)
+        return candidates
 
     def _resolve_explicit_memory_question(self, topic: str) -> str:
         if self._store is None or self._scope is None:

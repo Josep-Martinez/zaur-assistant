@@ -226,6 +226,47 @@ def test_deterministic_seat_preference_resolution_uses_only_approved_scoped_fact
     provider.shutdown()
 
 
+def test_deterministic_seat_preference_resolution_finds_approved_note_synonyms(
+    tmp_path,
+):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    memory_id = writer.put(
+        scope=scope,
+        category="note",
+        content="Preference for a fictional journey: sit by the window.",
+        provenance="hermes-approved-add",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    assert provider.resolve_supported_question(
+        "¿Qué asiento debería elegir para mi próximo viaje ficticio?"
+    ) == (
+        "Según mi perfil, la preferencia de asiento guardada es: "
+        "Preference for a fictional journey: sit by the window."
+    )
+
+    assert writer.delete(scope=scope, memory_id=memory_id)
+    assert (
+        provider.resolve_supported_question(
+            "¿Qué asiento debería elegir para mi próximo viaje ficticio?"
+        )
+        == "No tengo una preferencia de asiento guardada. No voy a adivinar."
+    )
+    provider.shutdown()
+
+
 def test_deterministic_resolver_does_not_answer_writes_or_unapproved_facts(tmp_path):
     hermes_home = tmp_path / "hermes"
     state_home = tmp_path / "zaur-state"

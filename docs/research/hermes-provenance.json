@@ -1032,9 +1032,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "b8996e1f1dea74779e567397d83a8720caa6d3703fd00803ab2ec5c3e49441bf",
+      "local_sha256": "fb764fd8055384bd20e57db6ac24cf083115f4397aa63fc7a5f6c2a14a1d7c4b",
       "mode": "100644",
-      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; preserve profile scoping and abstain when no approved matching fact exists. Local source change recorded by commit: feat: answer explicit memory questions from approved local records."
+      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; expand a narrow seat-preference lookup across the authenticated owner scope and approved profile/note categories, with deterministic abstention on missing or conflicting records. Source adaptation by ZAUR; no code copied."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -2033,9 +2033,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "c6127bca87cc2bce6e8e1d8b55c35b219b23282a999c6e7375e11badbce64ffd",
+      "local_sha256": "92a623cd90145bea37c10e7d28c6059470073da008a9b86e69f1cae1ccedb99f",
       "mode": "100644",
-      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; preserve profile scoping and abstain when no approved matching fact exists. Local source change recorded by commit: feat: answer explicit memory questions from approved local records."
+      "reason": "Add a regression matching the approved Hermes memory target, note category, and English preference summary observed through local Ollama; synthetic fixture only."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
