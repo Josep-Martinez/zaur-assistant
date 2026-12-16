@@ -1,5 +1,18 @@
 # Inventarios SPDX de los locks de Hermes
 
+## Rescan de dependencias del 16 de diciembre de 2026
+
+La resolución PNPM local fijada (12.15.0) actualizó `semver` a 6.3.2 y 7.8.6 para [GHSA-rfgr-cjwv-66j6 / CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6); se conserva `minimumReleaseAge: 20160` y el scanner ya no informa `semver`. El lock mantiene `minimatch@11.0.9` junto con dos ocurrencias del mismo [GHSA-3924](https://github.com/advisories/GHSA-3924-r96c-gp9w), una en el lock y otra en su SPDX. El primer arreglo conocido de todos los avisos recientes del mantenedor es `11.0.12`, todavía dentro de cuarentena hasta el 22 dic 18:07:54 UTC; no se relajó la política ni se adelantó esa resolución.
+
+OSV-Scanner 2.7.1, fijado por digest en CI, escaneó el árbol exacto del momento con el comando del workflow: 3 paquetes afectados y 12 ocurrencias de vulnerabilidad (10 del sentinel editable `hermes-agent@0.0.0`, más las dos referencias `minimatch`); exit 1 por esos hallazgos. El inventario de licencias registró 383 ocurrencias `UNKNOWN`, sin deduplicar, y también terminó exit 1. Logs completos y exit codes: `.zaur/dev-evidence/20261216T-hermes-current-head/osv-source-post-semver-b905ba2c.log` y `osv-licenses-post-semver-b905ba2c.log`. El SPDX de lock vigente tiene 937 paquetes y solo representa dependencias resueltas del workspace, no paquetes instalados o el runtime.
+
+| Entrada | SHA-256 |
+| --- | --- |
+| `engine/pnpm-lock.yaml` | `823662345159de5738d1bbe383f58bf05dae3ba6ed91a5e8e89c7699c7e0627e` |
+| `docs/research/sbom/hermes-pnpm-workspace.spdx.json` | `ccc442dc6db705af5dbcf589169439325d8cb9af9ed28b5e1a13c1b7faf98918` |
+
+La imagen ARM64 `b905ba2c` tiene inventarios separados de Docker Scout en `.zaur/dev-evidence/20261216T-hermes-current-head/`; no se infieren sus vulnerabilidades desde el lock. La matriz SARIF tiene 58 ubicaciones/findings agrupados en 16 paquetes vulnerables (1 alta, 51 medias, 6 bajas); cada elemento sigue abierto hasta su triage y el inventario no demuestra explotabilidad.
+
 ## Locks vigentes y artefacto runtime — revisión 15 de diciembre de 2026
 
 El rescan actual posterior a retirar el website se ejecutó el 14 dic sobre los tres SPDX de lock, tres locks y `requirements.txt` opcional: 3 paquetes afectados/12 ocurrencias (5 altas, 5 medias, 2 bajas). Diez advisories pertenecen al sentinel editable `hermes-agent@0.0.0` de `engine/uv.lock`, y dos ocurrencias son el mismo GHSA-3924/CVE-2026-141514 de `minimatch@11.0.9` en lock y SBOM. El escaneo separado de licencias registró 383 declaraciones `UNKNOWN`; son ocurrencias agregadas sin deduplicar, no 383 componentes. Logs completos: `.zaur/dev-evidence/20261214T-final-live-p0/osv-after-website-removal.txt` y `osv-licenses-after-website-removal.txt`. El sentinel no se ha declarado no aplicable sin revisar cada advisory contra el pin.
@@ -56,7 +69,7 @@ Generados el 6 y 7 de diciembre de 2026 a partir de los locks conservados en `en
 | --- | --- | ---: | --- |
 | `engine-uv.lock.spdx.json` | `engine/uv.lock` | 339 | Cierre Python completo del motor, incluidos extras y variantes de plataforma |
 | `pm-uv.lock.spdx.json` | `engine/pm/uv.lock` | 6 | Cierre Python del gestor de paquetes incluido |
-| `hermes-pnpm-workspace.spdx.json` | `engine/pnpm-lock.yaml` | 938 | Dependencias resueltas del workspace PNPM; regenerado el 9 dic 2026 |
+| `hermes-pnpm-workspace.spdx.json` | `engine/pnpm-lock.yaml` | 937 | Dependencias resueltas del workspace PNPM; regenerado el 16 dic 2026 |
 
 Fingerprints vigentes de entrada y salida (SHA-256); verificar ambos lados antes de afirmar que un SBOM corresponde a un lock:
 
@@ -64,7 +77,7 @@ Fingerprints vigentes de entrada y salida (SHA-256); verificar ambos lados antes
 | --- | --- | --- |
 | `engine-uv.lock.spdx.json` | `100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457` | `978bff32ae2241208c0d89624a35b9832c18d7592d7258768226262ed69d45f6` |
 | `pm-uv.lock.spdx.json` | `7cd886aebd40548efa8285f88e97394b74afca9df94cda6f12513219c8d6d03c` | `a18b458736a123a6b1fb6c78d7d05c06cd20664b9e66aec22ebdcf4f09319a75` |
-| `hermes-pnpm-workspace.spdx.json` | `68c7ad7d26180013df4d5b3136b27b45e88e2e1446b9dcd0e9be6905fce71edd` | `c1e483c18fe1df0288e87c8f22a0a35a0dd78b8769140e66b9782e55b97fd956` |
+| `hermes-pnpm-workspace.spdx.json` | `823662345159de5738d1bbe383f58bf05dae3ba6ed91a5e8e89c7699c7e0627e` | `ccc442dc6db705af5dbcf589169439325d8cb9af9ed28b5e1a13c1b7faf98918` |
 
 Estos tres SBOM de locks se inventarían por separado porque describen proyectos y entornos distintos; los recuentos se solapan y no se deben sumar como si fueran paquetes únicos del runtime ZAUR. El inventario de 886 declaraciones `UNKNOWN` corresponde al escaneo de fuente anterior documentado en `.zaur/dev-evidence/20261208T-license-unknown-inventory-review/`, no al rescan OSV del 9 de diciembre. Los locks Python y PNPM no guardan licencias por paquete y dejan entradas como `NOASSERTION`; la clasificación de licencia es incompleta, no una conclusión automática de incompatibilidad. El código y las dependencias del bridge Baileys se retiraron del árbol fuente; su SBOM no forma parte del inventario vigente.
 
