@@ -110,7 +110,16 @@ def test_provider_prefetch_uses_profile_scope_and_has_no_write_tools(tmp_path):
     assert seed.get(scope=scope, memory_id=memory_id) is not None
 
 
-def test_preference_mutation_prefetch_includes_only_approved_same_scope_preimage(tmp_path):
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Cambia mi preferencia de asiento para el próximo viaje: ahora prefiero pasillo.",
+        "Corrige mi preferencia de asiento para el próximo viaje: ahora prefiero pasillo.",
+    ],
+)
+def test_preference_mutation_prefetch_includes_only_approved_same_scope_preimage(
+    tmp_path, query
+):
     hermes_home = tmp_path / "hermes"
     state_home = tmp_path / "zaur-state"
     other_home = tmp_path / "other-hermes"
@@ -147,9 +156,8 @@ def test_preference_mutation_prefetch_includes_only_approved_same_scope_preimage
         platform="cli",
     )
 
-    recalled = provider.prefetch(
-        "Cambia mi preferencia de asiento para el próximo viaje: ahora prefiero pasillo."
-    )
+    assert provider.resolve_supported_question(query) is None
+    recalled = provider.prefetch(query)
 
     payload = json.loads(recalled.split("\n", 1)[1])
     assert payload == [

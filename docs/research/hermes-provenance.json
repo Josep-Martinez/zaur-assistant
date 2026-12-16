@@ -1032,9 +1032,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "e09f9303ab45b0be6f1b7a370caa54df55d784d3c97a70e06dd722cd9197bbca",
+      "local_sha256": "7828e30ea3482b4494fc5e85a09315007e6ebdc0dd84b2f6394e1f38eb89360e",
       "mode": "100644",
-      "reason": "Add bounded read-only recall for explicit seat-preference edits from approved profile/note records in the authenticated SQLite scope; deterministic retrieval only and existing native approval remains the write gate. ZAUR-authored adaptation; no code copied."
+      "reason": "Keep preference edits out of the deterministic read-only recall answer path; recognize Spanish correction verbs (corrige/corregir/rectifica) as mutations and prefetch the approved scoped preimage for those requests. Regression is synthetic; native approval remains the write gate."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -2068,9 +2068,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "85a8ba51e3bfc92953293ca9d49aaa6cde7b7cf53df43e72bd6ccee600b65b8b",
+      "local_sha256": "6a19a62e8c218621a4dd89aeee9a37cf94aaeb861e95d221eef8b5ea7c3c4c34",
       "mode": "100644",
-      "reason": "Add synthetic regression proving a natural seat-preference edit prefetches only the approved same-scope preimage and excludes untrusted and cross-scope records."
+      "reason": "Cover both cambiar and corregir Spanish mutation forms, asserting the read-only resolver abstains and prefetch returns only approved same-scope preimages."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
@@ -2353,7 +2353,7 @@
     "note": "Exact staged engine snapshot passed after adapting six canonical tests to the retired-channel policy. The upstream tag signature remains unverified.",
     "engine_tree": "ad1cec6337ae27a434fad5946e4f535b40dda6ba"
   },
-  "post_verification_delta": "Latest clean-tree verifier predates commits baffaeba, 52735393, f4a1fa93, and current JS exclusion test adaptations; rerun from an exact clean snapshot before delivery.",
+  "post_verification_delta": "Latest clean-tree Hermes verification predates commit f776144c and the current Spanish memory mutation-classification change; rerun from an exact clean snapshot before delivery.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",

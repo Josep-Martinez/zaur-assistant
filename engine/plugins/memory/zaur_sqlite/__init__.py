@@ -79,6 +79,9 @@ def _is_seat_preference_question(query: str) -> bool:
             "actualizar",
             "cambia",
             "cambiar",
+            "corrige",
+            "corregir",
+            "rectifica",
             "guarda",
             "guardar",
             "elimina",
@@ -143,7 +146,8 @@ def _is_seat_preference_mutation(query: str) -> bool:
         return False
     words = set(re.findall(r"[\w]+", normalized))
     mutation_terms = {
-        "actualiza", "actualizar", "cambia", "cambiar", "modifica", "modificar",
+        "actualiza", "actualizar", "cambia", "cambiar", "corrige", "corregir", "rectifica",
+        "modifica", "modificar",
         "olvida", "olvidar", "elimina", "eliminar", "borra", "borrar", "quita", "quitar",
         "update", "change", "forget", "delete", "remove",
     }
