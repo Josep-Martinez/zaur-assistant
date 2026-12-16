@@ -136,6 +136,23 @@ def _is_seat_preference_question(query: str) -> bool:
     )
 
 
+def _is_seat_preference_mutation(query: str) -> bool:
+    """Detect explicit seat-preference edits so their approved preimage is in context."""
+    normalized = _normalize_question(query).strip()
+    if not normalized or len(normalized) > 2_000:
+        return False
+    words = set(re.findall(r"[\w]+", normalized))
+    mutation_terms = {
+        "actualiza", "actualizar", "cambia", "cambiar", "modifica", "modificar",
+        "olvida", "olvidar", "elimina", "eliminar", "borra", "borrar", "quita", "quitar",
+        "update", "change", "forget", "delete", "remove",
+    }
+    seat_terms = {"asiento", "asientos", "sentar", "sentarme", "seat", "seats", "ventana", "pasillo"}
+    travel_terms = {"viaje", "viajes", "viajar", "viajo", "travel", "trip", "trips"}
+    preference_terms = {"preferencia", "preferencias", "preference", "preferences"}
+    return bool(words & mutation_terms and words & seat_terms and (words & travel_terms or words & preference_terms))
+
+
 def _memory_question_topic(query: str) -> str | None:
     """Return a lexical topic for an explicit memory question, else ``None``."""
     normalized = _normalize_question(query).strip().lstrip("¿¡ ")
@@ -317,9 +334,22 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
         if self._store is None or self._scope is None:
             return ""
         try:
-            records = self._store.search(
-                scope=self._scope, query=query, limit=_MAX_RECORDS
-            )
+            if _is_seat_preference_mutation(query):
+                # The correction/removal prompt may use different Spanish words
+                # than the original note. Retrieve only approved owner facts from
+                # the same SQLite scope so the model can propose a precise patch
+                # or removal; the native approval gate still controls every write.
+                records = self._store.search(
+                    scope=self._scope,
+                    query="preferencia asiento viaje ventana pasillo aisle window preference seat",
+                    limit=20,
+                    allowed_provenance=tuple(_APPROVED_PROVENANCE),
+                )
+                records = self._seat_preference_candidates(records)[:_MAX_RECORDS]
+            else:
+                records = self._store.search(
+                    scope=self._scope, query=query, limit=_MAX_RECORDS
+                )
         except Exception:
             logger.warning(
                 "ZAUR SQLite memory recall failed; continuing without recalled data"

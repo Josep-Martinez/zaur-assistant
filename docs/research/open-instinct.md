@@ -8,7 +8,10 @@ ejecutaron instaladores, dependencias, cuentas ni servicios de Open Instinct. En
 implementaron cambios propios de ZAUR para prefetch natural de recuerdos locales y respuestas
 apoyadas en hechos recuperados. No se copió código fuente de Open Instinct ni se añadió dependencia.
 
-El proyecto sigue en `Fase_1C-Inferencia_local_real`. La matriz de esta nota refleja la investigación Open Instinct fijada; el código ZAUR se amplió en el bloque del 15 dic y su evidencia independiente está en `.zaur/dev-evidence/20261215T-memory-recall-natural/RESULTS.md`.
+El proyecto sigue en `Fase_1C-Inferencia_local_real`.
+
+**Actualización 16 dic:** el prefetch de memoria ZAUR ahora reconoce una petición explícita de editar/borrar una preferencia de asiento y coloca en el contexto únicamente registros aprobados `profile`/`note` de la misma identidad SQLite; el schema pide conservar el target original. La prueba sintética pasa y no cambia permisos: la aprobación digest-bound nativa controla la escritura. Sigue siendo una adaptación ZAUR del diseño de recuperación, no código Open Instinct copiado; la prueba en vivo con Ollama todavía debe repetirse para patch/delete.
+ La matriz de esta nota refleja la investigación Open Instinct fijada; el código ZAUR se amplió en el bloque del 15 dic y su evidencia independiente está en `.zaur/dev-evidence/20261215T-memory-recall-natural/RESULTS.md`.
 
 ## Qué está demostrado
 

@@ -1032,9 +1032,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "fb764fd8055384bd20e57db6ac24cf083115f4397aa63fc7a5f6c2a14a1d7c4b",
+      "local_sha256": "e09f9303ab45b0be6f1b7a370caa54df55d784d3c97a70e06dd722cd9197bbca",
       "mode": "100644",
-      "reason": "Enable bounded, read-only Spanish/English recall from approved SQLite facts; expand a narrow seat-preference lookup across the authenticated owner scope and approved profile/note categories, with deterministic abstention on missing or conflicting records. Source adaptation by ZAUR; no code copied."
+      "reason": "Add bounded read-only recall for explicit seat-preference edits from approved profile/note records in the authenticated SQLite scope; deterministic retrieval only and existing native approval remains the write gate. ZAUR-authored adaptation; no code copied."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -2040,9 +2040,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "92a623cd90145bea37c10e7d28c6059470073da008a9b86e69f1cae1ccedb99f",
+      "local_sha256": "85a8ba51e3bfc92953293ca9d49aaa6cde7b7cf53df43e72bd6ccee600b65b8b",
       "mode": "100644",
-      "reason": "Add a regression matching the approved Hermes memory target, note category, and English preference summary observed through local Ollama; synthetic fixture only."
+      "reason": "Add synthetic regression proving a natural seat-preference edit prefetches only the approved same-scope preimage and excludes untrusted and cross-scope records."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",
@@ -2166,9 +2166,9 @@
     {
       "path": "tools/memory_tool.py",
       "upstream_git_blob_sha1": "c3756355fd74217dcd58144dd0d934bb945af263",
-      "local_sha256": "4950b6a020fc4a6bb641c564362d9a03dff8ec5f1e6b7622b504b5faf1b6bbf3",
+      "local_sha256": "9bd2875480eb914b24c554d63a8f037821aa7e3130745d47a7c1e7fe392eb8f5",
       "mode": "100644",
-      "reason": "A compact, operator-approved synthetic profile schema guides natural preference changes to patch the existing user entry; ordinary edits retain exact old_text and native approval."
+      "reason": "Guide updates to preserve the existing user/note store target so a natural-language preference correction patches the approved preimage instead of duplicating it; native digest-bound approval remains required."
     },
     {
       "path": "tools/memory_tool_store.py",
@@ -2325,7 +2325,7 @@
     "note": "Exact staged engine snapshot passed after adapting six canonical tests to the retired-channel policy. The upstream tag signature remains unverified.",
     "engine_tree": "ad1cec6337ae27a434fad5946e4f535b40dda6ba"
   },
-  "post_verification_delta": "The latest clean-tree verification predates the current dependency remediation and the subsequent Telegram expiry parser fix; rerun scripts/verify_hermes_vendor.py from a clean snapshot at the exact final commit before delivery. No verification result is attributed to the current uncommitted tree.",
+  "post_verification_delta": "The last clean-tree verifier predates commit baffaeba and the current memory recall and Telegram expiry changes. Rerun verification from a clean snapshot at the exact final commit before delivery; no verifier result is attributed to the current tree.",
   "exclusion_notes": {
     "nix/desktop.nix": "ZAUR no conserva el producto Desktop/Electron de Hermes; el servicio Hermes y el renderer fuente de Webapp permanecen.",
     "nix/node-gyp-11-4-0-package-lock.json": "Lockfile solo necesario para el output Desktop/Electron retirado; no forma parte del runtime ni del Webapp renderer conservado.",

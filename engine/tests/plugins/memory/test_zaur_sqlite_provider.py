@@ -110,6 +110,57 @@ def test_provider_prefetch_uses_profile_scope_and_has_no_write_tools(tmp_path):
     assert seed.get(scope=scope, memory_id=memory_id) is not None
 
 
+def test_preference_mutation_prefetch_includes_only_approved_same_scope_preimage(tmp_path):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    other_home = tmp_path / "other-hermes"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    other_home.mkdir()
+    scope = _identity(hermes_home)
+    other_scope = _identity(other_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    writer.put(
+        scope=scope,
+        category="note",
+        content="Prefiero sentarme junto a la ventana cuando viajo.",
+        provenance="hermes-approved-add",
+    )
+    writer.put(
+        scope=scope,
+        category="note",
+        content="Prefiero sentarme en la zona premium.",
+        provenance="untrusted-document-import",
+    )
+    writer.put(
+        scope=other_scope,
+        category="note",
+        content="Prefiero sentarme junto al pasillo cuando viajo.",
+        provenance="hermes-approved-add",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    recalled = provider.prefetch(
+        "Cambia mi preferencia de asiento para el próximo viaje: ahora prefiero pasillo."
+    )
+
+    payload = json.loads(recalled.split("\n", 1)[1])
+    assert payload == [
+        {
+            "category": "note",
+            "content": "Prefiero sentarme junto a la ventana cuando viajo.",
+        }
+    ]
+    provider.shutdown()
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
