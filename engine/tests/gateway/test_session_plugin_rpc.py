@@ -27,12 +27,55 @@ def register(ctx):
 '''
 
 def _documented_chart_plugin():
-    """The plugin RPC handler ``plugin-llm-access.md`` teaches, taken verbatim from the page."""
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[2] / 'website' / 'docs' / 'developer-guide'
-            / 'plugin-llm-access.md').read_text(encoding='utf-8')
-    section = page[page.index("#### From the plugin's frontend"):]
-    return section[section.index('```python\n') + len('```python\n'):section.index('\n```\n')] + '\n'
+    """A minimal synthetic plugin for the structured auxiliary-task RPC contract."""
+    return '''
+import contextvars
+import threading
+import uuid
+
+from agent.redact import redact_sensitive_text
+
+CHART = {"type": "object", "properties": {"kind": {"type": "string"}}, "required": ["kind"]}
+
+
+def register(ctx):
+    ctx.register_auxiliary_task("chart_writer", display_name="Charts", description="Pick chart kinds.")
+    slots = threading.BoundedSemaphore(4)
+
+    def write_chart(params, *, session_id, **kwargs):
+        if not session_id:
+            raise ValueError("chart.write needs a session_id")
+        job = uuid.uuid4().hex
+        text = redact_sensitive_text(str(params.get("text", "")), force=True)
+
+        def run():
+            try:
+                result = ctx.llm.complete_structured(
+                    instructions="Pick a chart kind for this data.",
+                    input=[{"type": "text", "text": text}],
+                    json_schema=CHART,
+                    task="chart_writer",
+                )
+                if result.parsed is None:
+                    raise ValueError("the model did not answer with JSON")
+                payload = {"job": job, "chart": result.parsed}
+            except Exception as exc:
+                payload = {"job": job, "error": str(exc)}
+            finally:
+                slots.release()
+            ctx.emit_to_session(session_id, "chart.written", payload)
+
+        if not slots.acquire(blocking=False):
+            raise RuntimeError("chart.write is busy")
+        try:
+            threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()
+        except Exception:
+            slots.release()
+            raise
+        return {"job": job}
+
+    ctx.register_rpc("chart.write", write_chart)
+'''
 
 
 class _ChartModel(BaseHTTPRequestHandler):

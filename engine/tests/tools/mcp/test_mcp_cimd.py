@@ -17,7 +17,6 @@ test lost the race fail on a port another file legitimately held.
 import asyncio
 import json
 import socket
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -39,13 +38,25 @@ from tools.mcp.oauth import (
     _maybe_use_cimd,
 )
 
-_DOCUMENT_PATH = (
-    Path(__file__).resolve().parents[3]
-    / "website" / "static" / "oauth" / "client-metadata.json"
-)
-
 def _document() -> dict:
-    return json.loads(_DOCUMENT_PATH.read_text())
+    """Return a synthetic copy of the public-client contract for local tests.
+
+    Hermes publishes this document from its upstream website, which ZAUR does
+    not redistribute. Keep the protocol contract testable without restoring
+    that promotional website asset or making tests depend on network access.
+    """
+    redirect_uris = [
+        f"http://{host}:{port}/callback"
+        for host in _CIMD_REDIRECT_HOSTS
+        for port in _CIMD_PORTS
+    ]
+    return {
+        "client_id": _CIMD_CLIENT_METADATA_URL,
+        "application_type": "native",
+        "token_endpoint_auth_method": "none",
+        "grant_types": ["authorization_code", "refresh_token"],
+        "redirect_uris": redirect_uris,
+    }
 
 def _set_interactive_stdin(monkeypatch, *, is_tty: bool = True) -> None:
     mock_stdin = MagicMock()

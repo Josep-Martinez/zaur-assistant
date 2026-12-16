@@ -11,18 +11,18 @@
   },
   "signature_verified_by_github": false,
   "latest_git_object_verification": {
-    "verified_on": "2026-12-15",
+    "verified_on": "2026-12-16",
     "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 27426,
     "excluded_upstream_files": 975,
-    "verified_local_deltas": 301,
+    "verified_local_deltas": 305,
     "authorized_local_additions": 26,
-    "local_modifications": 275,
+    "local_modifications": 279,
     "verified_files": 27452,
-    "verified_bytes": 246388476,
+    "verified_bytes": 246389674,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -34,18 +34,18 @@
     "clean_git_archive_reproduced_versioned_engine_tree": true,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261215T-memory-recall-natural/RESULTS.md",
-    "post_verification_delta": "Verified clean detached worktree at 1858948c with exact overlays for engine/agent/zaur_memory_store.py, engine/plugins/memory/zaur_sqlite/__init__.py, engine/plugins/memory/zaur_sqlite/approval_bridge.py, engine/tests/plugins/memory/test_zaur_sqlite_provider.py, and this manifest; no engine changes after verification.",
-    "head_before_commit": "1858948c",
-    "snapshot_method": "Detached worktree at 1858948c with only the exact engine source/test files and updated provenance manifest copied from the worktree; verify Hermes engine/ via --engine-root.",
+    "artifacts": ".zaur/dev-evidence/20261216T-hermes-current-head/RESULTS.md",
+    "post_verification_delta": "Verified detached worktree at 0796d4bf with exact overlays for engine/tests/cron/test_blueprint_catalog.py, engine/tests/gateway/test_estop_interactive_turns.py, engine/tests/gateway/test_session_plugin_rpc.py, engine/tests/tools/mcp/test_mcp_cimd.py, and this manifest; no engine changes after verification.",
+    "head_before_commit": "0796d4bf1b7f2014a6493d4c13f75fb2d8cc34f0",
+    "snapshot_method": "Detached worktree at 0796d4bf with only the exact engine test overlays and updated provenance manifest copied from the worktree; verify Hermes engine/ via --engine-root.",
     "tracked_engine_files": 27452,
     "checkout_eol_normalized_files": 44,
     "verified_upstream_files": 27426,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "verification_result": ".zaur/dev-evidence/20261215T-locked-memory-context-gate.md",
-    "note": "The upstream commit signature is not verified; this result establishes content correspondence and the declared local delta set only. The locked memory context gate description delta was updated and verified."
+    "verification_result": ".zaur/dev-evidence/20261216T-hermes-current-head/hermes-provenance-verification.json",
+    "note": "The upstream commit signature is not verified; this result establishes content correspondence and the declared local delta set only. The new website-exclusion regression-test deltas were validated in the exact detached snapshot."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -1275,6 +1275,13 @@
       "reason": "Remove CI change classifiers for the deleted WhatsApp bridge and keep ZAUR policy focused on centralized root .github workflows."
     },
     {
+      "path": "tests/cron/test_blueprint_catalog.py",
+      "upstream_git_blob_sha1": "be0573726c828a5f01c19c3e8051c61a484877ff",
+      "local_sha256": "fdd40bccdc8bcda9a3705580767c8e5b6bee09b9ba80875204104442ffbb5535",
+      "mode": "100644",
+      "reason": "Adapt Hermes tests for the deliberate removal of the promotional website while preserving current runtime contracts with synthetic fixtures."
+    },
+    {
       "path": "tests/docker/test_tui_prebuilt_bundle.py",
       "upstream_git_blob_sha1": "12fcf336f018b74164bc9d322b98ba5545bd16b6",
       "local_sha256": "d3e81240ea179a325f6c7f8fe74922bc5715e8e6b541685771f4fbc9d6c15a29",
@@ -1441,6 +1448,13 @@
       "local_sha256": "b89f6277e13e13437cc49668e01682c76230b72afb21bad5da214f04810e0a36",
       "mode": "100644",
       "reason": "Limit environment override assertions to configured ZAUR channels and assert removed WhatsApp cannot be enabled through legacy environment settings."
+    },
+    {
+      "path": "tests/gateway/test_estop_interactive_turns.py",
+      "upstream_git_blob_sha1": "8809259e38dd5e7fa4247a825e7f7489a87f89c8",
+      "local_sha256": "0896e7d8bfa053457239fc3b8583e79c34814c3d04e42811ccc6a6e109566cf6",
+      "mode": "100644",
+      "reason": "Adapt Hermes tests for the deliberate removal of the promotional website while preserving current runtime contracts with synthetic fixtures."
     },
     {
       "path": "tests/gateway/test_exec_approval_cutting_text_prompt.py",
@@ -1693,6 +1707,13 @@
       "local_sha256": "9cf80fc39ac42b7b7ba38ef0bf6f1945263ae74ff256b93327d7af29eededb08",
       "mode": "100644",
       "reason": "Tests that approved-memory synchronization is disabled outside the explicit local operator profile and rejects non-local channels."
+    },
+    {
+      "path": "tests/gateway/test_session_plugin_rpc.py",
+      "upstream_git_blob_sha1": "cfa1dc42f1c618d6ffefb5ce76d053064c0c8c9f",
+      "local_sha256": "5aedbf157bef698259fe4bd62aa5ef8e6426ce8fe93b828deceea76c2a65f88e",
+      "mode": "100644",
+      "reason": "Adapt Hermes tests for the deliberate removal of the promotional website while preserving current runtime contracts with synthetic fixtures."
     },
     {
       "path": "tests/gateway/test_shared_adapter_utils.py",
@@ -2050,6 +2071,13 @@
       "local_sha256": "f3b4cb468228d89ae991ea4c21615d1995bd649f3e88b9c79faa5e29b6f18467",
       "mode": "100644",
       "reason": "Retain ZAUR regression coverage for locked runtime policy, session isolation, or upstream compatibility. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+    },
+    {
+      "path": "tests/tools/mcp/test_mcp_cimd.py",
+      "upstream_git_blob_sha1": "55e4607a828997de70c194b4328c14052a08cf0f",
+      "local_sha256": "3be8308b280dad370e699e1730cc7271b57471c4512b9825ddb2353c1311661b",
+      "mode": "100644",
+      "reason": "Adapt Hermes tests for the deliberate removal of the promotional website while preserving current runtime contracts with synthetic fixtures."
     },
     {
       "path": "tests/tools/test_memory_tool.py",
