@@ -1,5 +1,11 @@
 # Inventarios SPDX de los locks de Hermes
 
+## Runtime ARM64 exacto — 16 de diciembre de 2026
+
+Imagen reconstruida desde el código runtime `c2e4fc93f4cbd5fd59365fb6a8eda8688830dd11`: `zaur-hermes:validation-c2e4fc93`, image ID `sha256:90127257c60474794c2c9fb614a48dab0c7a2a5b16771f8079969d0382d0ede8`, Linux ARM64, 1.886.584.031 bytes. Docker Scout 1.28.0 generó runtime SPDX con 320 paquetes y 3.858 archivos (SHA-256 `8468ff62604bd0f0097134665c50099b7e81f25294b4a9fbd124212e8c88d8b4`) y SARIF con 58 hallazgos en 16 PURLs: 1 alto, 51 medios y 6 bajos (SHA-256 `856ece8ccc74f86d11c413fec53da9d20ec1a035ef6086b10f1bd62d98bef949`). La matriz actualizada por advisory+PURL está en `.zaur/dev-evidence/20261216T-final-c2e4fc93/runtime-vulnerability-matrix-c2e4fc93.csv` (58 filas; SHA-256 `72ceb631ebfc12038facdb9a46f0c404c7db5b81e8f4933d0cce8dc1b46dc7b5`); SPDX, SARIF y comandos están en esa misma carpeta local de evidencia.
+
+La comparación con el SARIF anterior de `validation-b905ba2c` encontró los mismos 58 pares advisory/PURL, sin adiciones o desapariciones. Las 58 entradas no representan vulnerabilidades explotables demostradas: Scout confirma presencia en el artefacto y reporta rangos/versiones, pero reachability y aplicabilidad siguen abiertas. La matriz conserva todos los hallazgos como abiertos; el cambio de código de memoria no altera las dependencias de la imagen.
+
 ## Rescan de dependencias del 16 de diciembre de 2026
 
 La resolución PNPM local fijada (12.15.0) actualizó `semver` a 6.3.2 y 7.8.6 para [GHSA-rfgr-cjwv-66j6 / CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6); se conserva `minimumReleaseAge: 20160` y el scanner ya no informa `semver`. El lock mantiene `minimatch@11.0.9` junto con dos ocurrencias del mismo [GHSA-3924](https://github.com/advisories/GHSA-3924-r96c-gp9w), una en el lock y otra en su SPDX. El primer arreglo conocido de todos los avisos recientes del mantenedor es `11.0.12`, todavía dentro de cuarentena hasta el 22 dic 18:07:54 UTC; no se relajó la política ni se adelantó esa resolución.
