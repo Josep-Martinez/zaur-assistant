@@ -348,6 +348,17 @@ def _prune_telegram_onboarding_pairings() -> None:
         _telegram_onboarding_pairings.pop(pairing_id, None)
 
 
+def _parse_expiry_ts(value: str) -> float:
+    """Parse the pairing service's ISO-8601 expiry timestamp as Unix seconds."""
+    text = value.strip()
+    if text.endswith("Z"):
+        text = f"{text[:-1]}+00:00"
+    parsed = datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.timestamp()
+
+
 _TELEGRAM_USER_ID_RE = re.compile(r"\d+")
 
 

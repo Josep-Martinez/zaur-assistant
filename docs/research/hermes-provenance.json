@@ -920,9 +920,9 @@
     {
       "path": "hermes_cli/web_routers/messaging.py",
       "upstream_git_blob_sha1": "5234c3765830bd336eca023f4a9bb8ae8b130651",
-      "local_sha256": "1d44d0a53a8b937db62d8052afe2a2f8faf82f8476adcc4539bab4ced044f28a",
+      "local_sha256": "468a6626aa5d932a5c2b6497e69e3dd18fa731f03f657fe0a7b737e422f274e9",
       "mode": "100644",
-      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+      "reason": "Fix the pinned Telegram onboarding route to parse the ISO-8601 expiry timestamp before storing the pairing; the previously undefined parser raised NameError on successful synthetic start requests. The focused Hermes endpoint regression passes."
     },
     {
       "path": "hermes_cli/web_server_messaging.py",
