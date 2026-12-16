@@ -1,5 +1,11 @@
 # Roadmap y criterios de aceptación
 
+## Snapshot de continuidad — 16 de diciembre de 2026
+
+**Código:** `c2e4fc93f4cbd5fd59365fb6a8eda8688830dd11`, rama `Fase_1C-Inferencia_local_real`; remoto `585b157fc674ffa2db9176b9613f791f2bbe58d1`, 63 commits por delante. Fase 1A continúa parcial por licencias/atribuciones y `UNKNOWN`/`NOASSERTION`, advisories de dependencias, SBOM exacto/triage y CI hosted no verde. La cuarentena PNPM del fix completo actual de minimatch impide actualizar antes del 22 dic a las 18:07:54 UTC. Fase 1C continúa parcial: la imagen ARM64 exacta de este HEAD aprobó alta y borrado natural, persistencia tras reinicio, recuperación parafraseada de lectura y ausencia final en SQLite/FTS5; la corrección natural todavía se convirtió en `add`, y aparecieron propuestas de borrado duplicadas. Raíz: 332 pruebas/180 subtests; memoria/aprobaciones Hermes focal: 143 pruebas. La suite canónica Hermes se está ejecutando en cuatro particiones reproducibles; no contar hasta obtener los resultados. El último run hosted consultado (`49171317444`) corresponde al commit remoto y falla dependencias/licencias. Sin push, merge ni inicio formal de Fase 2. Evidencias: `docs/testing-and-ci.md` y `.zaur/dev-evidence/20261216T-final-c2e4fc93/RESULTS.md`.
+
+El detalle de estados anteriores en las secciones siguientes conserva su fecha y revisión; no sustituye este snapshot actual.
+
 ## Fase 0 — Arquitectura y planificación
 
 **Estado:** completada documentalmente; los documentos reflejan ya el estado de implementación y los límites reales.
