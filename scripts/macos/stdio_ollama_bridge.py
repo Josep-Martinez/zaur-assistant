@@ -302,10 +302,7 @@ def _validate_memory_tool_arguments(arguments: Any) -> dict[str, str]:
         raise ProtocolError("tool target is invalid")
     content = arguments.get("content", "")
     old_text = arguments.get("old_text", "")
-    if (
-        not isinstance(content, str)
-        or not isinstance(old_text, str)
-    ):
+    if not isinstance(content, str) or not isinstance(old_text, str):
         raise ProtocolError("tool arguments text types are invalid")
     if (
         len(content) > MAX_MEMORY_ARGUMENT_TEXT_CHARS

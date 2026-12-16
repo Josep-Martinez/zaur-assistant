@@ -872,12 +872,15 @@ class StdioOllamaBridgeTests(unittest.TestCase):
             ),
         ]
         for arguments, reason in cases:
-            with self.subTest(reason=reason), self.assertRaisesRegex(
-                bridge.ProtocolError, reason
+            with (
+                self.subTest(reason=reason),
+                self.assertRaisesRegex(bridge.ProtocolError, reason),
             ):
                 bridge._validate_memory_tool_arguments(arguments)
 
-    def test_nonfinite_extra_field_is_refused_by_schema_before_size_encoding(self) -> None:
+    def test_nonfinite_extra_field_is_refused_by_schema_before_size_encoding(
+        self,
+    ) -> None:
         arguments = {
             "action": "patch",
             "target": "user",
