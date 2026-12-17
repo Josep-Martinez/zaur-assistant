@@ -24,22 +24,19 @@ def _non_elevated_client(monkeypatch):
 
 
 def test_unmanaged_runtime_drops_session_config_bypass_flags(tmp_path, monkeypatch):
-    from types import SimpleNamespace
     from hermes_cli import gateway_runtime_start as start
-    from hermes_cli import gateway_windows
 
     flags = ('HERMES_SAFE_MODE', 'HERMES_IGNORE_USER_CONFIG')
     for key in flags:
         monkeypatch.setenv(key, '1')
     monkeypatch.setenv('RUNTIME_TEST_SENTINEL', 'retained')
-    monkeypatch.setattr(gateway_windows, 'windowless_gateway_restart_spec',
-                        lambda command: (command, None, {'RUNTIME_TEST_OVERLAY': '1'}))
     captured = {}
-    child = SimpleNamespace(pid=123)
+    child = object()
     def spawn(command, **kwargs):
         captured.update(kwargs)
         return child
-    monkeypatch.setattr(start.subprocess, 'Popen', spawn)
+    monkeypatch.setattr(start.sys, "platform", "darwin")
+    monkeypatch.setattr(start, "start_gateway_job", spawn)
     assert start.spawn_unmanaged_gateway(tmp_path, deadline=time.monotonic() + 5) is child
     assert all(key not in captured['env'] for key in flags)
     assert captured['env']['RUNTIME_TEST_SENTINEL'] == 'retained'

@@ -144,18 +144,20 @@ def test_kill_reaps_children_spawned_during_the_grace_window(tmp_path, monkeypat
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(ProcessRegistry, "_daemon_term_grace_seconds", staticmethod(lambda: 1.5))
     monkeypatch.setattr(ProcessRegistry, "_write_checkpoint", lambda self: None)
-    started, pid_file = tmp_path / "started", tmp_path / "late_pids"
+    armed, pid_file = tmp_path / "armed", tmp_path / "late_pids"
     reg = ProcessRegistry()
     s = reg.spawn_local(
-        f"touch {started}; sleep 0.5; for i in 1 2 3; do sleep 30 & echo $! >> {pid_file}; done; wait",
+        f"trap '' TERM; touch {armed}; sleep 0.5; "
+        f"for i in 1 2 3; do sleep 30 & echo $! >> {pid_file}; done; wait",
         cwd=str(tmp_path),
     )
     late = []
     try:
         deadline = time.monotonic() + 15  # login-shell startup can be slow under load
-        while not started.exists() and time.monotonic() < deadline:
+        while not armed.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
-        # Kill once the script runs but before the late children exist.
+        assert armed.exists(), "the shell did not install its SIGTERM trap"
+        # Kill once the SIGTERM-ignoring shell is armed but before late children exist.
         result = reg.kill_process(s.id)
         late = [int(p) for p in pid_file.read_text(encoding="utf-8").split()] if pid_file.exists() else []
         settle = time.monotonic() + 5  # SIGKILL lands asynchronously on a loaded box

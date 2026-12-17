@@ -11,14 +11,20 @@ from hermes_cli import runtime_provider as rp
 
 
 @pytest.fixture(autouse=True)
-def _no_live_builtin_provider_probes(monkeypatch):
-    """Keep picker tests offline: builtin-provider catalog fetches hit the network."""
+def _no_live_builtin_provider_probes(monkeypatch, tmp_path):
+    """Keep picker tests offline and isolate provider caches from the developer home."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr("hermes_cli.models.fetch_api_models", lambda *_a, **_kw: None)
     monkeypatch.setattr(
         "hermes_cli.models.cached_provider_model_ids", lambda *_a, **_kw: []
     )
     monkeypatch.setattr(
         "hermes_cli.models.provider_model_ids", lambda *_a, **_kw: []
+    )
+    monkeypatch.setattr("hermes_cli.models.get_curated_nous_model_ids", list)
+    monkeypatch.setattr(
+        "hermes_cli.model_switch_providers._fetch_picker_live_models",
+        lambda *_a, **_kw: None,
     )
 
 
@@ -127,11 +133,12 @@ def test_list_authenticated_providers_uses_live_models_for_user_provider(monkeyp
 
     calls = []
 
-    def fake_fetch_api_models(api_key, base_url, **kwargs):
-        calls.append((api_key, base_url, kwargs))
+    def fake_fetch_picker_models(api_key, base_url, native_provider, preserve_native_models, **kwargs):
+        calls.append((api_key, base_url, native_provider, preserve_native_models, kwargs))
         return ["old-configured-model", "new-live-model"]
 
-    monkeypatch.setattr("hermes_cli.models.fetch_api_models", fake_fetch_api_models)
+    monkeypatch.setattr(
+        "hermes_cli.model_switch_providers._fetch_picker_live_models", fake_fetch_picker_models)
 
     user_providers = {
         "crs-henkee": {
@@ -162,6 +169,8 @@ def test_list_authenticated_providers_uses_live_models_for_user_provider(monkeyp
         (
             "sk-test",
             "http://127.0.0.1:3000/api/v1",
+            "custom",
+            False,
             {"timeout": 5.0, "api_mode": None, "headers": None},
         )
     ]
@@ -519,14 +528,16 @@ def test_section3_probes_no_key_endpoint_without_explicit_models(monkeypatch):
 
     probed = {}
 
-    def _fake_fetch(api_key, api_url, **kwargs):
+    def _fake_fetch(api_key, api_url, native_provider, preserve_native_models, **kwargs):
         probed["called"] = True
         probed["api_key"] = api_key
         probed["api_url"] = api_url
+        probed["native_provider"] = native_provider
+        probed["preserve_native_models"] = preserve_native_models
         probed["kwargs"] = kwargs
         return ["live-model-1", "live-model-2", "live-model-3"]
 
-    monkeypatch.setattr("hermes_cli.models.fetch_api_models", _fake_fetch)
+    monkeypatch.setattr("hermes_cli.model_switch_providers._fetch_picker_live_models", _fake_fetch)
 
     user_providers = {
         "local-llamacpp": {
@@ -566,12 +577,13 @@ def test_section3_probes_no_key_endpoint_with_singular_default_model(monkeypatch
 
     probed = {}
 
-    def _fake_fetch(api_key, api_url, **kwargs):
+    def _fake_fetch(api_key, api_url, native_provider, preserve_native_models, **kwargs):
         probed["called"] = True
         probed["api_key"] = api_key
+        probed["api_url"] = api_url
         return ["live-model-1", "live-model-2", "live-model-3"]
 
-    monkeypatch.setattr("hermes_cli.models.fetch_api_models", _fake_fetch)
+    monkeypatch.setattr("hermes_cli.model_switch_providers._fetch_picker_live_models", _fake_fetch)
 
     user_providers = {
         "local-ollama": {

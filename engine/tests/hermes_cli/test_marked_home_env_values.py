@@ -209,22 +209,36 @@ def test_a_marker_written_by_another_process_is_seen_at_the_next_read(root):
     assert cfg.get_env_value("MH2_KEY") == "from-the-ops-home"
 
 
-def test_a_marker_is_seen_when_its_folders_time_does_not_move(root):
-    """Not every filesystem touches a folder's time when a file is added to it, and two changes can
-    share one tick of its clock: the marker file's own stat is part of what is compared."""
+def test_a_marker_is_seen_when_its_folders_time_does_not_move(root, monkeypatch):
+    """A marker's stat invalidates the cache when directory metadata stays fixed."""
     folder = pre.run_elsewhere_dir(root)
     folder.mkdir()
     (folder / "dev.json").write_text("{}", encoding="utf-8")
-    assert cfg.get_env_value("MH2_KEY") == "from-the-ops-home"
     before = os.stat(folder)
+    stat = os.stat
+
+    class StableFolderStat:
+        def __init__(self, value):
+            self._value = value
+
+        def __getattr__(self, name):
+            if name == "st_size":
+                return before.st_size
+            if name == "st_mtime_ns":
+                return before.st_mtime_ns
+            return getattr(self._value, name)
+
+    def stable_folder_stat(path, *args, **kwargs):
+        value = stat(path, *args, **kwargs)
+        return StableFolderStat(value) if Path(path) == folder else value
+
+    monkeypatch.setattr(pre.os, "stat", stable_folder_stat)
     marker = folder / "ops.json"
-    for change, expected in ((lambda: marker.write_text("{}", encoding="utf-8"), None),
-                             (marker.unlink, "from-the-ops-home")):
-        change()
-        os.utime(folder, ns=(before.st_atime_ns, before.st_mtime_ns))
-        after = os.stat(folder)
-        assert (after.st_mode, after.st_size, after.st_mtime_ns) == (before.st_mode, before.st_size, before.st_mtime_ns)
-        assert cfg.get_env_value("MH2_KEY") == expected
+    assert cfg.get_env_value("MH2_KEY") == "from-the-ops-home"
+    marker.write_text(json.dumps({"plugin": PLUGIN}), encoding="utf-8")
+    assert cfg.get_env_value("MH2_KEY") is None
+    marker.unlink()
+    assert cfg.get_env_value("MH2_KEY") == "from-the-ops-home"
 
 
 def _point(link: Path, target: Path) -> None:
