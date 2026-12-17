@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 import unittest
 import hashlib
+import http.client
+import io
 from unittest.mock import patch
 from pathlib import Path
 
@@ -10,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from generate_python_lock_sbom import build_sbom
 from verify_hermes_vendor import (
     VerificationError,
+    _read_json,
     _compare_local_inventory,
     _git_blob_sha1,
     _is_excluded,
@@ -23,6 +26,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class HermesProvenanceInventoryTests(unittest.TestCase):
+    def test_github_api_json_read_retries_an_incomplete_response(self) -> None:
+        with (
+            patch(
+                "verify_hermes_vendor.urllib.request.urlopen",
+                side_effect=[
+                    http.client.IncompleteRead(b"{"),
+                    io.BytesIO(b'{"ok":true}'),
+                ],
+            ),
+            patch("verify_hermes_vendor.time.sleep") as sleep,
+        ):
+            self.assertEqual(_read_json("https://api.github.test/tree"), {"ok": True})
+        sleep.assert_called_once_with(1)
+
     def test_git_blob_hash_uses_git_object_header(self) -> None:
         self.assertEqual(
             _git_blob_sha1(b"hello\n"),

@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
 import stat
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,6 +26,7 @@ API_HEADERS = {
     "Accept": "application/vnd.github+json",
     "User-Agent": "ZAUR-Hermes-Provenance-Check/1.0",
 }
+API_READ_ATTEMPTS = 3
 
 
 class VerificationError(RuntimeError):
@@ -32,13 +35,26 @@ class VerificationError(RuntimeError):
 
 def _read_json(url: str) -> dict[str, Any]:
     request = urllib.request.Request(url, headers=API_HEADERS)
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            value = json.load(response)
-    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+    last_error: Exception | None = None
+    for attempt in range(API_READ_ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                value = json.load(response)
+            break
+        except (
+            http.client.HTTPException,
+            OSError,
+            urllib.error.URLError,
+            json.JSONDecodeError,
+        ) as exc:
+            last_error = exc
+            if attempt + 1 < API_READ_ATTEMPTS:
+                time.sleep(min(2**attempt, 4))
+    else:
         raise VerificationError(
-            f"cannot read GitHub API response from {url}: {exc}"
-        ) from exc
+            f"cannot read GitHub API response from {url} after "
+            f"{API_READ_ATTEMPTS} attempts: {last_error}"
+        ) from last_error
     if not isinstance(value, dict):
         raise VerificationError(f"unexpected JSON object from {url}")
     return value
