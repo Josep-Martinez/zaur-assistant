@@ -2,7 +2,7 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "annotations": [
     {
-      "annotationDate": "2026-12-07T23:17:11Z",
+      "annotationDate": "2026-12-17T11:43:53Z",
       "annotationType": "OTHER",
       "annotator": "Tool: ZAUR generate_python_lock_sbom.py",
       "comment": "The lockfile contains package identities and artifact SHA-256 values, but no license declarations. Dependency license fields are therefore NOASSERTION; this inventory is not a legal approval or an installed-runtime SBOM."
@@ -10,7 +10,7 @@
   ],
   "creationInfo": {
     "comment": "Input lockfile SHA-256: 100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457",
-    "created": "2026-12-07T23:17:11Z",
+    "created": "2026-12-17T11:43:53Z",
     "creators": [
       "Tool: ZAUR generate_python_lock_sbom.py"
     ]

@@ -339,6 +339,13 @@
       "reason": "Adds operator-reviewed write approvals; bounds pending reads/listing and uses pinned directory descriptors for no-follow reads and deletion."
     },
     {
+      "path": "apps/bootstrap-installer/package.json",
+      "upstream_git_blob_sha1": "5907efba3bd1bd43ec365c4e43f6ee0dc3b86269",
+      "mode": "100644",
+      "local_sha256": "aa9a5d14fa0380eb2a288cec1d67c36afe1d2719ae3fa963e8c6436d0e9a093a",
+      "reason": "Update vulnerable development dependency Vite 8.3.4 to 8.3.7 for GHSA-p4f5-76q4-ffq7; 8.3.7 was published 2026-11-09 and passed the configured 14-day release-age quarantine. No Vite runtime package is added to the ZAUR inference image."
+    },
+    {
       "path": "apps/desktop/electron/challenge-window.ts",
       "upstream_git_blob_sha1": "55a50da07c2de7091840be14c4529714132590b7",
       "local_sha256": "3965b55875b468f5a08c1d7f1e682d3851af4381537774312bb6110f944d9e6c",
@@ -376,9 +383,9 @@
     {
       "path": "apps/desktop/package.json",
       "upstream_git_blob_sha1": "580cca0e25ebd115889936c9688330cf55d1ccd0",
-      "local_sha256": "1fdb3d5bf633c7886cad919193daa22be93b1ee0c2e34a7748194f81bd527665",
+      "local_sha256": "879b932e568402a38673d4d43859966bc40de0d87438a7e0d418c9fadc521541",
       "mode": "100644",
-      "reason": "Retain ZAUR desktop host-contract and preview-surface hardening changes while preserving reusable renderer components. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+      "reason": "Update vulnerable development dependency Vite 8.3.4 to 8.3.7 for GHSA-p4f5-76q4-ffq7; 8.3.7 was published 2026-11-09 and passed the configured 14-day release-age quarantine. No Vite runtime package is added to the ZAUR inference image."
     },
     {
       "path": "apps/desktop/scripts/assert-root-install.mjs",
@@ -1055,9 +1062,9 @@
     {
       "path": "pnpm-lock.yaml",
       "upstream_git_blob_sha1": "3234caa5cfc33e3eefe061a87451aae82275aab5",
-      "local_sha256": "f6210d132203ea41abb0731e7c82ebdf5e5635d3c8f1b7bce8e697a0c6bdddbb",
+      "local_sha256": "6d1dcf045fcd3d7a7ed5ac6bc9e889b325049cfcc0ea450ab2587b938d950f17",
       "mode": "100644",
-      "reason": "Update vulnerable minimatch 11.0.9 to fixed 11.0.10 after the configured 14-day release-age quarantine elapsed; GHSA-3924-r96c-gp9w fix and publication time were checked against the GitHub Advisory Database and npm registry."
+      "reason": "Update vulnerable minimatch 11.0.9 to 11.0.10 after its configured release-age quarantine elapsed, and update vulnerable Vite 8.3.4 to 8.3.7 after its configured release-age quarantine elapsed; fixes verified against official OSV/GitHub advisory records and npm publication timestamps."
     },
     {
       "path": "pnpm-workspace.yaml",
@@ -1181,9 +1188,9 @@
     {
       "path": "tests-js/package.json",
       "upstream_git_blob_sha1": "846eedcb7accd600f0a640ac7ba33db79609480a",
-      "local_sha256": "a27c804d7c4b4d04ee185925526ad4ef3d42237d2ab58d282c46645227d9d855",
+      "local_sha256": "977a870a09a903e3f3217f2cd281beea56d22b6da03ade7457f2e586ecfde58a",
       "mode": "100644",
-      "reason": "Retain the reviewed Hermes v0.23.6 adaptation required by ZAUR runtime, packaging, security policy, or product scope. Local source change is recorded by commit: refactor: remove deprecated whatsapp and photon messaging platforms and update desktop components."
+      "reason": "Update vulnerable development dependency Vite 8.3.4 to 8.3.7 for GHSA-p4f5-76q4-ffq7; 8.3.7 was published 2026-11-09 and passed the configured 14-day release-age quarantine. No Vite runtime package is added to the ZAUR inference image."
     },
     {
       "path": "tests-js/product-builders.test.mjs",
@@ -2395,6 +2402,13 @@
       "local_sha256": "100df1c2a522a0c001fd194363efdb29e7e5d75dc5755213b9fd64bba60ef457",
       "mode": "100644",
       "reason": "Actualiza únicamente filelock y semver a versiones corregidas para avisos OSV; sus locks se regeneraron con uv y el escaneo posterior confirmó que ambos avisos desaparecieron."
+    },
+    {
+      "path": "web/package.json",
+      "upstream_git_blob_sha1": "835dfeaaa44c06fedc8688009f5a69242037ca20",
+      "mode": "100644",
+      "local_sha256": "40583ba31d862c7e3b4db8dc7c57a0aa62ea37b21b8bf62c01fb4d170deb1a38",
+      "reason": "Update vulnerable development dependency Vite 8.3.4 to 8.3.7 for GHSA-p4f5-76q4-ffq7; 8.3.7 was published 2026-11-09 and passed the configured 14-day release-age quarantine. No Vite runtime package is added to the ZAUR inference image."
     },
     {
       "path": "web/src/lib/api-messaging.ts",
