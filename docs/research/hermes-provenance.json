@@ -2377,9 +2377,9 @@
     {
       "path": "tools/memory_tool.py",
       "upstream_git_blob_sha1": "c3756355fd74217dcd58144dd0d934bb945af263",
-      "local_sha256": "9bd2875480eb914b24c554d63a8f037821aa7e3130745d47a7c1e7fe392eb8f5",
+      "local_sha256": "f7292eb392acdcb9107a62abbbf660a518726f9399dd4d882f8bb2905000ce0c",
       "mode": "100644",
-      "reason": "Guide updates to preserve the existing user/note store target so a natural-language preference correction patches the approved preimage instead of duplicating it; native digest-bound approval remains required."
+      "reason": "Guides natural preference corrections to patch the existing USER entry in its original target rather than create a contradiction; native digest-bound approval remains required."
     },
     {
       "path": "tools/memory_tool_store.py",
