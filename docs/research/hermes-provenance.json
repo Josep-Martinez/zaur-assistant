@@ -1055,9 +1055,9 @@
     {
       "path": "pnpm-lock.yaml",
       "upstream_git_blob_sha1": "3234caa5cfc33e3eefe061a87451aae82275aab5",
-      "local_sha256": "823662345159de5738d1bbe383f58bf05dae3ba6ed91a5e8e89c7699c7e0627e",
+      "local_sha256": "f6210d132203ea41abb0731e7c82ebdf5e5635d3c8f1b7bce8e697a0c6bdddbb",
       "mode": "100644",
-      "reason": "Regenerate the pinned PNPM workspace lock with semver 6.3.2 and 7.8.6 to remediate GHSA-rfgr-cjwv-66j6 / CVE-2026-137201; minimumReleaseAge remains enforced."
+      "reason": "Update vulnerable minimatch 11.0.9 to fixed 11.0.10 after the configured 14-day release-age quarantine elapsed; GHSA-3924-r96c-gp9w fix and publication time were checked against the GitHub Advisory Database and npm registry."
     },
     {
       "path": "pnpm-workspace.yaml",
