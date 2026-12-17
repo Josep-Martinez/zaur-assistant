@@ -11,19 +11,32 @@ from hermes_cli import gateway_migrate_backends_plan as plan_mod
 from hermes_cli.web_server_boundary import public_hosts_engage_gate, public_url_hosts
 from tests.hermes_cli.test_gateway_migrate_backends_apply import FakeHost
 
-_GUIDE = Path(__file__).resolve().parents[3] / "website" / "docs" / "user-guide" / "features" / "web-dashboard.md"
+_ENGINE_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _write_config(home: Path, body: str) -> None:
-    (home / "config.yaml").write_text("model:\n  default: fake-model\n" + body, encoding="utf-8")
+    (home / "config.yaml").write_text(
+        "model:\n  default: fake-model\n" + body, encoding="utf-8"
+    )
 
 
-def _host_on(home: Path, *, bind: str = "0.0.0.0", port: int = 9119, supervisor: str = "systemd") -> FakeHost:
+def _host_on(
+    home: Path, *, bind: str = "0.0.0.0", port: int = 9119, supervisor: str = "systemd"
+) -> FakeHost:
     # FakeHost._reaches() does not alias "localhost" to probe_host("localhost") == "127.0.0.1".
-    host = FakeHost(home, host="127.0.0.1" if bind == "localhost" else bind, supervisor=supervisor)
+    host = FakeHost(
+        home, host="127.0.0.1" if bind == "localhost" else bind, supervisor=supervisor
+    )
     host.argv = [
-        "/venv/bin/python", "-m", "hermes_cli.main", "dashboard", "--no-open",
-        "--host", bind, "--port", str(port),
+        "/venv/bin/python",
+        "-m",
+        "hermes_cli.main",
+        "dashboard",
+        "--no-open",
+        "--host",
+        bind,
+        "--port",
+        str(port),
     ]
     return host
 
@@ -48,21 +61,31 @@ def test_secret_source_blocker_explains_why_and_local_lan_options(home):
     assert "LAN" in blocker
     assert "Desktop-only" in blocker
     assert "http://127.0.0.1:9119" in blocker
-    assert "hermes -p default config set webapp.public_url http://127.0.0.1:9119" in blocker
+    assert (
+        "hermes -p default config set webapp.public_url http://127.0.0.1:9119"
+        in blocker
+    )
     assert blocker.endswith("Nothing changed.")
 
 
-@pytest.mark.parametrize(("bind", "port", "expected_url", "expected_arg"), [
-    ("0.0.0.0", 9119, "http://127.0.0.1:9119", "http://127.0.0.1:9119"),
-    ("127.0.0.1", 8443, "http://127.0.0.1:8443", "http://127.0.0.1:8443"),
-    ("192.168.1.50", 9120, "http://127.0.0.1:9120", "http://127.0.0.1:9120"),
-    ("localhost", 9119, "http://localhost:9119", "http://localhost:9119"),
-    ("LOCALHOST", 8080, "http://localhost:8080", "http://localhost:8080"),
-    ("::", 9119, "http://[::1]:9119", "'http://[::1]:9119'"),
-    ("::1", 8080, "http://[::1]:8080", "'http://[::1]:8080'"),
-])
+@pytest.mark.parametrize(
+    ("bind", "port", "expected_url", "expected_arg"),
+    [
+        ("0.0.0.0", 9119, "http://127.0.0.1:9119", "http://127.0.0.1:9119"),
+        ("127.0.0.1", 8443, "http://127.0.0.1:8443", "http://127.0.0.1:8443"),
+        ("192.168.1.50", 9120, "http://127.0.0.1:9120", "http://127.0.0.1:9120"),
+        ("localhost", 9119, "http://localhost:9119", "http://localhost:9119"),
+        ("LOCALHOST", 8080, "http://localhost:8080", "http://localhost:8080"),
+        ("::", 9119, "http://[::1]:9119", "'http://[::1]:9119'"),
+        ("::1", 8080, "http://[::1]:8080", "'http://[::1]:8080'"),
+    ],
+)
 def test_suggested_loopback_url_matches_backend_and_unblocks_migration(
-    home, bind, port, expected_url, expected_arg,
+    home,
+    bind,
+    port,
+    expected_url,
+    expected_arg,
 ):
     """The loopback URL the blocker suggests is valid for webapp.public_url, does not engage the auth
     gate on loopback, and unblocks build_plan once configured."""
@@ -77,7 +100,10 @@ def test_suggested_loopback_url_matches_backend_and_unblocks_migration(
     assert accepted_public_url(expected_url) == expected_url
     assert public_hosts_engage_gate(public_url_hosts(expected_url)) is False
 
-    _write_config(home, f"secrets:\n  vault:\n    enabled: true\nwebapp:\n  public_url: {expected_url}\n")
+    _write_config(
+        home,
+        f"secrets:\n  vault:\n    enabled: true\nwebapp:\n  public_url: {expected_url}\n",
+    )
     unblocked = plan_mod.build_plan(_host_on(home, bind=bind, port=port))
 
     assert unblocked.exit_code() == plan_mod.EXIT_OK
@@ -87,7 +113,9 @@ def test_suggested_loopback_url_matches_backend_and_unblocks_migration(
 def test_secret_source_blocker_does_not_suggest_config_set_on_nix(home):
     """Nix-managed installs refuse `hermes config set`, so the blocker points at Nix configuration."""
     _write_config(home, "secrets:\n  vault:\n    enabled: true\n")
-    plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119, supervisor="nix-systemd"))
+    plan = plan_mod.build_plan(
+        _host_on(home, bind="0.0.0.0", port=9119, supervisor="nix-systemd")
+    )
 
     assert plan.exit_code() == plan_mod.EXIT_BLOCKED
     assert len(plan.blockers) == 1
@@ -99,13 +127,17 @@ def test_secret_source_blocker_does_not_suggest_config_set_on_nix(home):
 
 
 @pytest.mark.parametrize("marker", ["nixos", "home-manager", ""])
-def test_secret_source_blocker_uses_nix_guidance_for_managed_home(home, monkeypatch, marker):
+def test_secret_source_blocker_uses_nix_guidance_for_managed_home(
+    home, monkeypatch, marker
+):
     """A .managed home (even with a manual backend) refuses `hermes config set`, so point at Nix configuration."""
     monkeypatch.delenv("HERMES_MANAGED", raising=False)
     (home / ".managed").write_text(marker, encoding="utf-8")
     _write_config(home, "secrets:\n  vault:\n    enabled: true\n")
 
-    plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119, supervisor="manual"))
+    plan = plan_mod.build_plan(
+        _host_on(home, bind="0.0.0.0", port=9119, supervisor="manual")
+    )
     assert plan.exit_code() == plan_mod.EXIT_BLOCKED
     assert len(plan.blockers) == 1
     blocker = plan.blockers[0]
@@ -119,21 +151,30 @@ def test_secret_source_blocker_uses_nix_guidance_for_managed_home(home, monkeypa
     assert "config set" not in direct
 
 
-def test_secret_source_blocker_respects_other_managed_and_opt_out_markers(home, monkeypatch):
+def test_secret_source_blocker_respects_other_managed_and_opt_out_markers(
+    home, monkeypatch
+):
     """Non-Nix managed markers also suppress `config set`; explicit opt-out (`false`) keeps `config set`."""
     monkeypatch.delenv("HERMES_MANAGED", raising=False)
     _write_config(home, "secrets:\n  vault:\n    enabled: true\n")
 
     (home / ".managed").write_text("apt", encoding="utf-8")
-    managed_plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119, supervisor="manual"))
+    managed_plan = plan_mod.build_plan(
+        _host_on(home, bind="0.0.0.0", port=9119, supervisor="manual")
+    )
     assert managed_plan.exit_code() == plan_mod.EXIT_BLOCKED
     assert "apt configuration" in managed_plan.blockers[0]
     assert "config set" not in managed_plan.blockers[0]
 
     (home / ".managed").write_text("false", encoding="utf-8")
-    unmanaged_plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119, supervisor="manual"))
+    unmanaged_plan = plan_mod.build_plan(
+        _host_on(home, bind="0.0.0.0", port=9119, supervisor="manual")
+    )
     assert unmanaged_plan.exit_code() == plan_mod.EXIT_BLOCKED
-    assert "config set webapp.public_url http://127.0.0.1:9119" in unmanaged_plan.blockers[0]
+    assert (
+        "config set webapp.public_url http://127.0.0.1:9119"
+        in unmanaged_plan.blockers[0]
+    )
 
 
 def test_secret_source_blocker_uses_kept_webapp_port_with_keep_webapp_address(home):
@@ -142,14 +183,18 @@ def test_secret_source_blocker_uses_kept_webapp_port_with_keep_webapp_address(ho
         home,
         "secrets:\n  vault:\n    enabled: true\nwebapp:\n  enabled: true\n  host: 127.0.0.1\n  port: 9200\n",
     )
-    plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119), keep_webapp=True)
+    plan = plan_mod.build_plan(
+        _host_on(home, bind="0.0.0.0", port=9119), keep_webapp=True
+    )
 
     assert plan.exit_code() == plan_mod.EXIT_BLOCKED
     assert "http://127.0.0.1:9200" in plan.blockers[0]
     assert "http://127.0.0.1:9119" not in plan.blockers[0]
 
 
-def test_secret_source_blocker_names_no_port_while_the_webapp_is_enabled_elsewhere(home):
+def test_secret_source_blocker_names_no_port_while_the_webapp_is_enabled_elsewhere(
+    home,
+):
     """The Webapp already on 9200 blocks a move onto the old backend's 9119 until --keep-webapp-address keeps
     it on 9200, so an example on 9119 would leave webapp.public_url on the port that re-run retires. With no
     port known it prints no command either: saved as is, the placeholder would keep the Webapp off."""
@@ -171,7 +216,10 @@ def test_secret_source_blocker_ignores_keep_webapp_address_on_a_by_hand_move(hom
         home,
         "secrets:\n  vault:\n    enabled: true\nwebapp:\n  enabled: true\n  host: 127.0.0.1\n  port: 9200\n",
     )
-    plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119, supervisor="nix-systemd"), keep_webapp=True)
+    plan = plan_mod.build_plan(
+        _host_on(home, bind="0.0.0.0", port=9119, supervisor="nix-systemd"),
+        keep_webapp=True,
+    )
 
     blocker = next(b for b in plan.blockers if "external secret source" in b)
     assert "http://127.0.0.1:<port>" in blocker
@@ -197,20 +245,31 @@ def test_secret_source_blocker_keeps_fail_closed_and_url_validation_invariants(h
     _write_config(home, "secrets:\n  vault:\n    enabled: false\n")
     assert plan_mod.secret_source_blocker(FakeHost(home)) is None
 
-    _write_config(home, "secrets:\n  vault:\n    enabled: true\nwebapp:\n  public_url: 127.0.0.1\n")
+    _write_config(
+        home,
+        "secrets:\n  vault:\n    enabled: true\nwebapp:\n  public_url: 127.0.0.1\n",
+    )
     bare_ip = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119))
     assert bare_ip.exit_code() == plan_mod.EXIT_BLOCKED
-    assert any("webapp.public_url must be an http:// or https://" in b for b in bare_ip.blockers)
+    assert any(
+        "webapp.public_url must be an http:// or https://" in b
+        for b in bare_ip.blockers
+    )
 
     for valid_url in ("http://mybox.local:9119", "https://hermes.example.com"):
-        _write_config(home, f"secrets:\n  vault:\n    enabled: true\nwebapp:\n  public_url: {valid_url}\n")
+        _write_config(
+            home,
+            f"secrets:\n  vault:\n    enabled: true\nwebapp:\n  public_url: {valid_url}\n",
+        )
         ok = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119))
         assert ok.exit_code() == plan_mod.EXIT_OK, valid_url
         assert ok.blockers == [], valid_url
 
 
 def test_migration_docs_explain_secret_source_public_url_guidance():
-    text = " ".join(_GUIDE.read_text(encoding="utf-8-sig").split())
-    assert "when an external secret source is enabled under `secrets:`" in text
-    assert "the planner never reads vault values" in text
-    assert "without exposing anything to the internet" in text
+    # ZAUR has no Hermes website/dashboard distribution; keep blocker guidance
+    # in the executable message contract above and require ZAUR-owned docs only.
+    assert not (_ENGINE_ROOT / "website").exists()
+    docs = _ENGINE_ROOT.parent / "docs"
+    assert (docs / "architecture.md").is_file()
+    assert (docs / "security.md").is_file() or (docs / "risk-register.md").is_file()
