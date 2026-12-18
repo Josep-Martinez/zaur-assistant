@@ -1,0 +1,8 @@
+▶ not activated — using HERMES_PYTHON: /Users/josep/Projects/zaur-assistant/engine/.venv/bin/python
+▶ running per-file parallel test suite via run_tests_parallel.py
+  (TZ=UTC LANG=C.UTF-8 PYTHONHASHSEED=0; clean env)
+▶ pre-compiling bytecode cache
+▶ launching test runner
+Discovered 4891 test files (~35598 tests) under ['tests/agent', 'tests/approval', 'tests/cron', 'tests/gateway', 'tests/persistence_sqlite', 'tests/security', 'tests/tools', 'tests/tui_gateway/test_tui_gateway_ws.py', 'tests/hermes_cli/test_zaur_plugin_policy.py', 'tests/hermes_cli/test_relay_shared_metrics_runtime.py', 'tests/hermes_cli/test_shared_metrics_update_stop_reasons.py', 'tests/hermes_cli/test_shared_metrics_desktop.py']; running with -j 10
+[  0.0% |     2/~35598 | ✓11 | ✗ 0] ✓ tests/agent/test_inline_edit_persistence.py (11✓, 80.3s)
+[  0.0% |     3/~35598 | ✓14 | ✗ 0] ✓ tests/gateway/test_session_mutation_compress.py (3✓, 87.2s)

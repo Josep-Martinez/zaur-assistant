@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync, symlinkSync, statSync, utimesSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, realpathSync, rmSync, symlinkSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -17,6 +17,15 @@ function fixture() {
   const dir = mkdtempSync(path.join(tmpdir(), 'product builders '))
   temporary.push(dir)
   return dir
+}
+function canonicalPath(pathname) {
+  const missing = []
+  let existing = path.resolve(pathname)
+  while (!existsSync(existing)) {
+    missing.unshift(path.basename(existing))
+    existing = path.dirname(existing)
+  }
+  return path.join(realpathSync(existing), ...missing)
 }
 function put(root, name, content) {
   const file = path.join(root, name)
@@ -58,13 +67,13 @@ test('product outputs exclude the source tree except supported generated destina
   for (const name of ['hermes_cli/web_dist', 'apps/desktop/dist', 'apps/desktop/build/native-deps', 'apps/desktop/build/native-deps-win32-x64',
     'apps/desktop/build/native-deps-darwin-arm64', 'apps/desktop/build/products/tui', 'apps/desktop/build/products/web', '.build/web', '.build/termux/tui']) {
     const out = path.join(source, name)
-    expect(productOutput(source, out, inputs).out).toBe(out)
+    expect(productOutput(source, out, inputs).out).toBe(canonicalPath(out))
     expect(existsSync(out)).toBe(false)
     await withProduct(out, product => put(product, 'built.txt', 'product'))
-    expect(productOutput(source, out, inputs).out).toBe(out)
+    expect(productOutput(source, out, inputs).out).toBe(canonicalPath(out))
   }
   const adjacent = path.join(base, 'web-product')
-  expect(productOutput(source, adjacent, inputs).out).toBe(adjacent)
+  expect(productOutput(source, adjacent, inputs).out).toBe(canonicalPath(adjacent))
   // Ownership never exempts a directory from source/input protection.
   const sourceDir = path.join(source, 'pm')
   await withProduct(sourceDir, product => put(product, 'keep.txt', 'source'))
@@ -104,7 +113,7 @@ test('publication replaces only builder-owned directories and rechecks ownership
 
   const out = path.join(base, 'product')
   await withProduct(out, product => put(product, 'old.txt', 'old product'))
-  expect(productOutput(source, out, []).out).toBe(out)
+  expect(productOutput(source, out, []).out).toBe(canonicalPath(out))
   await withProduct(out, product => put(product, 'new.txt', 'new product'))
   expect(existsSync(path.join(out, 'old.txt'))).toBe(false)
   await expect(withProduct(out, () => { throw new Error('compile failed') })).rejects.toThrow('compile failed')

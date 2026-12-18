@@ -52,12 +52,23 @@ def test_bare_localpart_entry_admits_no_foreign_domain(monkeypatch, platform, en
 
 
 @pytest.mark.parametrize(
-    ("platform", "user_id"),
-    [
-        (Platform.WHATSAPP, "15550000001@s.whatsapp.net"),
-        (Platform.WHATSAPP, "15550000001:47@s.whatsapp.net"),
-        (Platform.WHATSAPP_CLOUD, "15550000001@s.whatsapp.net"),
-    ],
+    "user_id",
+    ["15550000001@s.whatsapp.net", "15550000001:47@s.whatsapp.net"],
 )
-def test_whatsapp_bare_phone_entry_still_matches_jid(platform, user_id):
-    assert _principal_matches_allowlist(_source(platform, user_id), user_id, {"15550000001"}) is True
+def test_retired_whatsapp_jid_alias_does_not_authorize_senders(user_id):
+    # ZAUR removes the legacy Baileys adapter; its JID alias must not become an active route.
+    assert _principal_matches_allowlist(_source(Platform.WHATSAPP, user_id), user_id,
+                                        {"15550000001"}) is False
+
+
+def test_cloud_jid_normalization_remains_a_pure_helper():
+    # The helper retains WhatsApp Cloud normalization for compatibility, but no Cloud adapter is
+    # configured or enabled by ZAUR (covered by channel policy tests).
+    user_id = "15550000001@s.whatsapp.net"
+    assert _principal_matches_allowlist(_source(Platform.WHATSAPP_CLOUD, user_id), user_id,
+                                        {"15550000001"}) is True
+
+
+def test_telegram_exact_user_allowlist_still_matches():
+    assert _principal_matches_allowlist(_source(Platform.TELEGRAM, "fixture-user"), "fixture-user",
+                                        {"fixture-user"}) is True

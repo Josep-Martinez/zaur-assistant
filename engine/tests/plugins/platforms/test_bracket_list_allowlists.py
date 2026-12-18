@@ -23,7 +23,7 @@ def _discord(extra):
 
 
 def _whatsapp(extra):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
 
     adapter = object.__new__(WhatsAppAdapter)
     adapter.platform = Platform.WHATSAPP

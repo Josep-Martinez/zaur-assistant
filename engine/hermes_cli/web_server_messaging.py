@@ -5,12 +5,10 @@ and Telegram onboarding state.
 import functools
 import logging
 import os
-import subprocess
 import threading
 from dataclasses import dataclass
 from fastapi import HTTPException
-from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 from hermes_cli.config_provider_env import core_declared_env_names
 from hermes_cli.config import (
     OPTIONAL_ENV_VARS, _manifest_env_info, _platform_plugin_manifests, write_platform_config_field)
@@ -58,7 +56,7 @@ _PLATFORM_OVERRIDES: dict[str, dict[str, Any]] = {
 # Display order: well-known platforms surface first; unknown plugins fall to
 # the end alphabetically.
 _PLATFORM_ORDER: tuple[str, ...] = (
-    "telegram", "discord", "slack", "mattermost", "matrix", "whatsapp", "signal", "bluebubbles",
+    "telegram", "discord", "slack", "mattermost", "matrix", "signal", "bluebubbles",
     "email", "sms", "google_chat",
     "api_server", "webhook",
 )
@@ -209,50 +207,6 @@ def _build_catalog_entry(platform_id: str, plugin_entry: Any | None = None,
 
 def _write_platform_enabled(platform_id: str, enabled: bool) -> None:
     write_platform_config_field(platform_id, "enabled", enabled)
-
-
-@dataclass
-class _WhatsAppOnboardingSession:
-    proc: subprocess.Popen | None
-    mode: str
-    allowed_users: str
-    session_path: str
-    expires_at: str
-    expires_at_ts: float
-    profile: str | None = None
-    status: str = "starting"
-    qr_payload: str | None = None
-    account_id: str | None = None
-    account_name: str | None = None
-    account_phone: str | None = None
-    error: str | None = None
-    starting_process: bool = False
-    session_reserved: bool = False
-    expiry_timer: threading.Timer | None = None
-    web_version: str = ""  # whatsapp.web_version, validated by the start route before the worker launches
-
-
-_whatsapp_onboarding_sessions: dict[str, _WhatsAppOnboardingSession] = {}
-
-
-def _whatsapp_session_path() -> Path:
-    from hermes_constants import get_hermes_dir
-    return get_hermes_dir("platforms/whatsapp/session", "whatsapp/session")
-
-
-_WHATSAPP_PAYLOAD_FIELDS = (
-    "status", "qr_payload", "expires_at", "mode", "allowed_users", "account_id", "account_name",
-    "account_phone", "error",
-)
-
-
-def _whatsapp_onboarding_payload(pairing_id: str, record: _WhatsAppOnboardingSession) -> dict[str, Any]:
-    return {"pairing_id": pairing_id, **{f: getattr(record, f) for f in _WHATSAPP_PAYLOAD_FIELDS}}
-
-
-def _restart_gateway_after_whatsapp_onboarding(profile: Optional[str] = None) -> dict[str, Any]:
-    from hermes_cli.web_server_gateway import _restart_gateway_after
-    return _restart_gateway_after(profile, what="WhatsApp onboarding", label="WhatsApp onboarding")
 
 
 _TELEGRAM_ONBOARDING_DEFAULT_URL = "https://setup.hermes-agent.nousresearch.com"

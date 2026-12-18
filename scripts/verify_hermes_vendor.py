@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
 import stat
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,6 +26,7 @@ API_HEADERS = {
     "Accept": "application/vnd.github+json",
     "User-Agent": "ZAUR-Hermes-Provenance-Check/1.0",
 }
+API_READ_ATTEMPTS = 3
 
 
 class VerificationError(RuntimeError):
@@ -32,13 +35,26 @@ class VerificationError(RuntimeError):
 
 def _read_json(url: str) -> dict[str, Any]:
     request = urllib.request.Request(url, headers=API_HEADERS)
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            value = json.load(response)
-    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+    last_error: Exception | None = None
+    for attempt in range(API_READ_ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                value = json.load(response)
+            break
+        except (
+            http.client.HTTPException,
+            OSError,
+            urllib.error.URLError,
+            json.JSONDecodeError,
+        ) as exc:
+            last_error = exc
+            if attempt + 1 < API_READ_ATTEMPTS:
+                time.sleep(min(2**attempt, 4))
+    else:
         raise VerificationError(
-            f"cannot read GitHub API response from {url}: {exc}"
-        ) from exc
+            f"cannot read GitHub API response from {url} after "
+            f"{API_READ_ATTEMPTS} attempts: {last_error}"
+        ) from last_error
     if not isinstance(value, dict):
         raise VerificationError(f"unexpected JSON object from {url}")
     return value
@@ -59,8 +75,7 @@ def _checkout_eol_attributes(paths: list[str]) -> dict[str, str]:
             ["git", "check-attr", "-z", "--stdin", "eol"],
             cwd=ROOT,
             input=path_input,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=True,
             timeout=30,
         )
@@ -124,9 +139,13 @@ def _local_blob(path: Path) -> tuple[bytes, str]:
     try:
         mode = path.stat(follow_symlinks=False).st_mode
     except OSError as exc:
-        raise VerificationError(f"cannot inspect local Hermes delta {path}: {exc}") from exc
+        raise VerificationError(
+            f"cannot inspect local Hermes delta {path}: {exc}"
+        ) from exc
     if not stat.S_ISREG(mode):
-        raise VerificationError(f"local Hermes delta is not a regular file or symlink: {path}")
+        raise VerificationError(
+            f"local Hermes delta is not a regular file or symlink: {path}"
+        )
     return path.read_bytes(), "100755" if mode & 0o111 else "100644"
 
 
@@ -158,46 +177,67 @@ def _validate_local_deltas(
     delta_bytes = 0
     for item in declarations:
         if not isinstance(item, dict) or set(item) != required_fields:
-            raise VerificationError("provenance manifest has a malformed local Hermes delta")
+            raise VerificationError(
+                "provenance manifest has a malformed local Hermes delta"
+            )
         path = _validate_delta_path(item.get("path"))
         if path in delta_by_path:
             raise VerificationError(f"duplicate local Hermes delta declaration: {path}")
         if _is_excluded(path, exclusions):
-            raise VerificationError(f"excluded upstream path cannot be a local Hermes delta: {path}")
+            raise VerificationError(
+                f"excluded upstream path cannot be a local Hermes delta: {path}"
+            )
         reason = item.get("reason")
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
-            raise VerificationError(f"local Hermes delta needs a concise reason: {path}")
+            raise VerificationError(
+                f"local Hermes delta needs a concise reason: {path}"
+            )
         local_sha256 = item.get("local_sha256")
-        if not isinstance(local_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", local_sha256):
-            raise VerificationError(f"local Hermes delta has an invalid local SHA-256: {path}")
+        if not isinstance(local_sha256, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", local_sha256
+        ):
+            raise VerificationError(
+                f"local Hermes delta has an invalid local SHA-256: {path}"
+            )
         mode = item.get("mode")
         if not isinstance(mode, str) or mode not in {"100644", "100755", "120000"}:
-            raise VerificationError(f"local Hermes delta has an invalid Git mode: {path}")
+            raise VerificationError(
+                f"local Hermes delta has an invalid Git mode: {path}"
+            )
 
         local_path = local.get(path)
         if local_path is None:
             raise VerificationError(f"declared local Hermes delta is missing: {path}")
         content, actual_mode = _local_blob(local_path)
         if hashlib.sha256(content).hexdigest() != local_sha256 or actual_mode != mode:
-            raise VerificationError(f"local Hermes delta content or mode mismatch: {path}")
+            raise VerificationError(
+                f"local Hermes delta content or mode mismatch: {path}"
+            )
         delta_bytes += len(content)
 
         upstream_entry = upstream.get(path)
         upstream_sha = item.get("upstream_git_blob_sha1")
         if upstream_entry is None:
             if upstream_sha is not None:
-                raise VerificationError(f"local Hermes addition unexpectedly names an upstream blob: {path}")
+                raise VerificationError(
+                    f"local Hermes addition unexpectedly names an upstream blob: {path}"
+                )
             additions.add(path)
         else:
-            if not isinstance(upstream_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", upstream_sha):
-                raise VerificationError(f"modified Hermes file lacks a valid upstream blob ID: {path}")
-            if upstream_sha != upstream_entry.get("sha"):
-                raise VerificationError(f"local Hermes delta upstream blob differs from the pin: {path}")
-            normalized = _normalize_checkout_eol(content, eol_attributes.get(path))
-            if (
-                _git_blob_sha1(normalized) == upstream_sha
-                and actual_mode == upstream_entry.get("mode")
+            if not isinstance(upstream_sha, str) or not re.fullmatch(
+                r"[0-9a-f]{40}", upstream_sha
             ):
+                raise VerificationError(
+                    f"modified Hermes file lacks a valid upstream blob ID: {path}"
+                )
+            if upstream_sha != upstream_entry.get("sha"):
+                raise VerificationError(
+                    f"local Hermes delta upstream blob differs from the pin: {path}"
+                )
+            normalized = _normalize_checkout_eol(content, eol_attributes.get(path))
+            if _git_blob_sha1(
+                normalized
+            ) == upstream_sha and actual_mode == upstream_entry.get("mode"):
                 raise VerificationError(f"stale local Hermes delta declaration: {path}")
 
         delta_by_path[path] = {
@@ -250,7 +290,9 @@ def _compare_local_inventory(
         upstream_entry = upstream[path]
         if _git_blob_sha1(content) != upstream_entry.get("sha"):
             normalized = _normalize_checkout_eol(content, eol_attributes.get(path))
-            if normalized != content and _git_blob_sha1(normalized) == upstream_entry.get("sha"):
+            if normalized != content and _git_blob_sha1(
+                normalized
+            ) == upstream_entry.get("sha"):
                 checkout_eol_normalized_files += 1
             else:
                 content_mismatches.append(path)
@@ -302,7 +344,7 @@ def _pinned_version() -> str:
     return match.group(1)
 
 
-def verify() -> dict[str, int | str]:
+def verify(engine_root: Path | None = None) -> dict[str, int | str]:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     commit_sha = manifest["commit"]
     if _pinned_commit() != commit_sha:
@@ -359,7 +401,7 @@ def verify() -> dict[str, int | str]:
     exclusions = manifest["intentional_exclusions"]
     inventory = _compare_local_inventory(
         upstream,
-        ROOT / "engine",
+        (engine_root or ROOT / "engine").resolve(),
         exclusions,
         manifest.get("local_deltas", []),
     )
@@ -381,8 +423,18 @@ def verify() -> dict[str, int | str]:
 
 
 def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--engine-root",
+        type=Path,
+        default=ROOT / "engine",
+        help="Hermes source snapshot to verify (defaults to the repository engine/ tree)",
+    )
+    args = parser.parse_args()
     try:
-        print(json.dumps(verify(), indent=2, sort_keys=True))
+        print(json.dumps(verify(args.engine_root), indent=2, sort_keys=True))
     except (KeyError, OSError, json.JSONDecodeError, VerificationError) as exc:
         print(f"Hermes provenance verification failed: {exc}", file=sys.stderr)
         return 1

@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-13",
+  "timezone": "Europe/Madrid",
+  "branch": "Fase_1C-Inferencia_local_real",
+  "base_commit": "585b157fc674ffa2db9176b9613f791f2bbe58d1",
+  "runtime_image": "not rebuilt for this evidence",
+  "model": "not used",
+  "fixtures": "synthetic only",
+  "focused_pytest": "50 passed, 5 subtests passed",
+  "root_pytest": "319 passed, 176 subtests passed",
+  "retrieval": {
+    "baseline_diagnostic": "2/15 relevant queries",
+    "in_sample": "24/24 exact expected record at rank 1",
+    "holdout": "12/12 exact expected record at rank 1",
+    "unanswered": "4/4 empty"
+  },
+  "limitations": [
+    "No Ollama final-response quality evaluation",
+    "No live final-image memory lifecycle validation",
+    "Lexical FTS5 retrieval only; not semantic search"
+  ]
+}

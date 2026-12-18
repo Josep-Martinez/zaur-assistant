@@ -1,0 +1,18 @@
+▶ not activated — using HERMES_PYTHON: /Users/josep/Projects/zaur-assistant/engine/.venv/bin/python
+▶ running per-file parallel test suite via run_tests_parallel.py
+  (TZ=UTC LANG=C.UTF-8 PYTHONHASHSEED=0; clean env)
+▶ pre-compiling bytecode cache
+▶ launching test runner
+Discovered 1 test files (~23 tests) under ['tests/approval/test_approval_windows.py']; running with -j 10
+[100.0% |    23/~23 | ✓226 | ✗  0] ✓ tests/approval/test_approval_windows.py (226✓, 4.3s)
+
+=== Summary: 1 files, 226 tests passed, 0 failed (100% complete) in 4.3s (10 workers) ===
+  Durations cached to test_durations.json (1 files)
+
+=== Per-file subprocess time distribution ===
+  Files:   1
+  Total subprocess CPU-wall: 4.3s  (runner wall: 4.3s, parallelism: 10x)
+  P50: 4.30s  P90: 4.30s  P95: 4.30s  P99: 4.30s  Max: 4.30s
+  <1s: 0 files (0%)  <2s: 0 files (0%)
+  Top 10 slowest:
+      4.30s  tests/approval/test_approval_windows.py

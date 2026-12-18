@@ -19,8 +19,8 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-# Baileys and Cloud share phone/JID/LID identity rules; other platforms compare exactly.
-_WHATSAPP_IDENTITY_PLATFORMS = {"whatsapp", "whatsapp_cloud"}
+# WhatsApp Cloud phone identifiers use pure canonical phone normalization; other platforms compare exactly.
+_WHATSAPP_IDENTITY_PLATFORMS = {"whatsapp_cloud"}
 _WHATSAPP_NON_USER_SUFFIXES = ("@g.us", "@broadcast", "@newsletter")
 
 
@@ -32,20 +32,19 @@ def _is_whatsapp_non_user_chat(chat_id: Optional[str]) -> bool:
 def _whatsapp_user_chat_ids_match(platform: str, left: Optional[str], right: Optional[str]) -> bool:
     """True when two WhatsApp *user* chat_ids refer to the same person.
 
-    Uses ``expand_whatsapp_aliases`` (same helper as session keys and adapter allowlists) so a bare
-    number, JID and LID collapse to one identity. Group/broadcast JIDs are chats, not senders;
-    non-WhatsApp platforms → False.
+    Normalizes phone-number spelling only. Legacy Baileys LID mappings are not consulted;
+    group/broadcast JIDs are not sender identities; non-Cloud platforms → False.
     """
     if (
         (platform or "").strip().lower() not in _WHATSAPP_IDENTITY_PLATFORMS
         or not left or not right
         or _is_whatsapp_non_user_chat(left) or _is_whatsapp_non_user_chat(right)
+        or "@lid" in str(left).lower() or "@lid" in str(right).lower()
     ):
         return False
-    from gateway.whatsapp_identity import expand_whatsapp_aliases
+    from gateway.whatsapp_identity import normalize_whatsapp_identifier
 
-    left_aliases = expand_whatsapp_aliases(str(left))
-    return bool(left_aliases and left_aliases & expand_whatsapp_aliases(str(right)))
+    return normalize_whatsapp_identifier(str(left)) == normalize_whatsapp_identifier(str(right))
 
 
 class ProfileRouteRejected(RuntimeError):

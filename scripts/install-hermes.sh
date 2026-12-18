@@ -77,8 +77,9 @@ if [[ -n "$(find "$SOURCE_DIR" \( -name .git -o -name .gitmodules \) -print -qui
     printf 'Vendored Hermes must be plain source without nested Git metadata or submodules.\n' >&2
     exit 4
 fi
-if [[ -n "$(find "$SOURCE_DIR" -type l -print -quit)" ]]; then
-    printf 'Vendored Hermes contains a symlink; review the source tree before installation.\n' >&2
+SOURCE_SYMLINK="$(find "$SOURCE_DIR" -type l -print -quit)"
+if [[ -n "$SOURCE_SYMLINK" ]]; then
+    printf 'Vendored Hermes contains a symlink; review the source tree before installation: %s\n' "$SOURCE_SYMLINK" >&2
     exit 4
 fi
 

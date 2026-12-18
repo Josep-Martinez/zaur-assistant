@@ -12,15 +12,37 @@ from gateway.session import SessionSource
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
         "WHATSAPP_ALLOWED_USERS",
+        "TELEGRAM_ALLOWED_USERS",
         "GATEWAY_ALLOWED_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
         "WHATSAPP_ALLOW_ALL_USERS",
+        "AUTHZPROBE_ALLOW_ALL_USERS",
+        "AUTHZPROBE_DM_POLICY",
+        "AUTHZPROBE_GROUP_POLICY",
     ):
         monkeypatch.delenv(key, raising=False)
 
 
+@pytest.fixture
+def own_policy_probe(monkeypatch):
+    """Use a synthetic registry entry so these generic guard tests don't depend on a retired channel."""
+    from gateway.platform_registry import PlatformEntry, platform_registry
+
+    name = "authzprobe_multiplex"
+    platform_registry.register(PlatformEntry(
+        name=name,
+        label="Multiplex Authz Probe",
+        adapter_factory=lambda _cfg: None,
+        check_fn=lambda: True,
+        allow_all_env="AUTHZPROBE_ALLOW_ALL_USERS",
+        own_policy_env=("AUTHZPROBE_DM_POLICY", "AUTHZPROBE_GROUP_POLICY"),
+    ))
+    yield Platform(name)
+    platform_registry.unregister(name)
+
+
 def _make_multiplex_runner(monkeypatch):
-    """Runner with default allowlist WhatsApp and secondary open-policy WhatsApp."""
+    """Runner with default allowlist Telegram and secondary open-policy Telegram."""
     from gateway.run import GatewayRunner
 
     _clear_auth_env(monkeypatch)
@@ -41,9 +63,9 @@ def _make_multiplex_runner(monkeypatch):
         _group_policy="open",
     )
 
-    runner.adapters = {Platform.WHATSAPP: default_adapter}
+    runner.adapters = {Platform.TELEGRAM: default_adapter}
     runner._profile_adapters = {
-        "coder": {Platform.WHATSAPP: secondary_adapter},
+        "coder": {Platform.TELEGRAM: secondary_adapter},
     }
     runner.pairing_store = MagicMock()
     runner.pairing_store.is_approved.return_value = False
@@ -55,7 +77,7 @@ def test_default_profile_still_trusts_own_allowlist(monkeypatch):
     runner, _default_adapter, _secondary_adapter = _make_multiplex_runner(monkeypatch)
 
     source = SessionSource(
-        platform=Platform.WHATSAPP,
+        platform=Platform.TELEGRAM,
         user_id="allowed-user",
         chat_id="dm-chat",
         user_name="allowed-user",
@@ -71,7 +93,7 @@ def test_active_profile_stamp_resolves_primary_adapter(monkeypatch):
     runner, default_adapter, _secondary_adapter = _make_multiplex_runner(monkeypatch)
     runner._active_profile_name = lambda: "dev"
 
-    assert runner._authorization_adapter(Platform.WHATSAPP, profile="dev") is default_adapter
+    assert runner._authorization_adapter(Platform.TELEGRAM, profile="dev") is default_adapter
 
 
 def test_scoped_secondary_profile_still_uses_profile_adapters(monkeypatch):
@@ -126,10 +148,10 @@ def test_secondary_allowlist_dm_behavior_ignores_unauthorized(monkeypatch):
     secondary_adapter._dm_policy = "allowlist"
 
     assert runner._get_unauthorized_dm_behavior(
-        Platform.WHATSAPP,
+        Platform.TELEGRAM,
         profile="coder",
     ) == "ignore"
-    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP) == "ignore"
+    assert runner._get_unauthorized_dm_behavior(Platform.TELEGRAM) == "ignore"
 
 
 def test_adapter_auth_check_stamps_secondary_profile(monkeypatch):
@@ -155,12 +177,12 @@ def test_adapter_auth_check_stamps_secondary_profile(monkeypatch):
 
     runner._is_user_authorized = fake_is_user_authorized
 
-    check = runner._make_adapter_auth_check(Platform.WHATSAPP, profile_name="coder")
+    check = runner._make_adapter_auth_check(Platform.TELEGRAM, profile_name="coder")
     assert check("some-user", "dm", "dm-chat") is True
     assert captured["profile"] == "coder"
 
 
-def test_startup_guard_gateway_allow_all_reads_scope_not_environ(monkeypatch):
+def test_startup_guard_gateway_allow_all_reads_scope_not_environ(monkeypatch, own_policy_probe):
     """The GATEWAY_ALLOW_ALL_USERS opt-in check inside the startup guard
     must honor the active profile secret scope (#93522): the default
     profile's env-only opt-in must not leak into a secondary profile that
@@ -172,7 +194,7 @@ def test_startup_guard_gateway_allow_all_reads_scope_not_environ(monkeypatch):
     _clear_auth_env(monkeypatch)
     cfg = GatewayConfig(multiplex_profiles=True)
     cfg.platforms = {
-        Platform.WHATSAPP: PlatformConfig(enabled=True, extra={"dm_policy": "open"}),
+        own_policy_probe: PlatformConfig(enabled=True, extra={"dm_policy": "open"}),
     }
 
     previous_multiplex = secret_scope.is_multiplex_active()
@@ -196,7 +218,7 @@ def test_startup_guard_gateway_allow_all_reads_scope_not_environ(monkeypatch):
         secret_scope.set_multiplex_active(previous_multiplex)
 
 
-def test_secondary_open_policy_fails_startup_guard(monkeypatch):
+def test_secondary_open_policy_fails_startup_guard(monkeypatch, own_policy_probe):
     """Secondary profiles must pass the same open-policy startup guard."""
     from gateway.run import _own_policy_open_startup_violation
 
@@ -204,7 +226,7 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
 
     secondary_cfg = GatewayConfig(multiplex_profiles=True)
     secondary_cfg.platforms = {
-        Platform.WHATSAPP: PlatformConfig(
+        own_policy_probe: PlatformConfig(
             enabled=True,
             extra={"dm_policy": "open"},
         ),
@@ -212,7 +234,7 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
 
     violation = _own_policy_open_startup_violation(secondary_cfg)
     assert violation is not None
-    assert "whatsapp" in violation
+    assert own_policy_probe.value in violation
     assert "open policy" in violation
 
 

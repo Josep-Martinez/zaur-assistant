@@ -1,6 +1,7 @@
 """Regression tests for #48820 Bug 2: an explicit ``platforms.<x>.enabled: false``
-in config.yaml must survive ``_apply_env_overrides`` when that platform's
-credentials are present in the environment.
+in config.yaml must survive ``_apply_env_overrides`` when a retained platform's
+credentials are present in the environment. The upstream WhatsApp adapters are
+retired in ZAUR and are intentionally excluded from the generic credential matrix.
 
 Before the fix, twelve credential-presence branches (weixin, whatsapp_cloud,
 email, sms, bluebubbles)
@@ -17,14 +18,8 @@ import pytest
 from gateway import config_env as gateway_config_env
 from gateway.config import Platform, load_gateway_config
 
-# platform -> env credentials that trigger its env-enable branch
+# Retained platform -> env credentials that trigger its env-enable branch.
 CRED_ENV = {
-    "whatsapp_cloud": {
-        "WHATSAPP_CLOUD_PHONE_NUMBER_ID": "1234567890",
-        "WHATSAPP_CLOUD_ACCESS_TOKEN": "EAAB-test-access-token",
-    },
-    # flag-driven, not credential-driven: WHATSAPP_ENABLED=true must not beat an explicit YAML disable (#73289)
-    "whatsapp": {"WHATSAPP_ENABLED": "true"},
     "email": {
         "EMAIL_ADDRESS": "bot@example.com",
         "EMAIL_PASSWORD": "app-password",
@@ -138,7 +133,7 @@ def test_explicit_disable_with_env_credentials_warns_once(platform, tmp_path, mo
 
 @pytest.mark.usefixtures("_fresh_warn_dedup")
 def test_no_warning_when_yaml_has_no_opinion_or_is_enabled(tmp_path, monkeypatch, caplog):
-    hermes_home = _isolate(monkeypatch, tmp_path, {**CRED_ENV["whatsapp_cloud"], **CRED_ENV["bluebubbles"]})
+    hermes_home = _isolate(monkeypatch, tmp_path, CRED_ENV["bluebubbles"])
     (hermes_home / "config.yaml").write_text(
         "platforms:\n  bluebubbles:\n    enabled: true\n", encoding="utf-8"
     )
@@ -146,7 +141,6 @@ def test_no_warning_when_yaml_has_no_opinion_or_is_enabled(tmp_path, monkeypatch
     with caplog.at_level(logging.WARNING, logger="gateway.config"):
         config = load_gateway_config()
 
-    assert config.platforms[Platform.WHATSAPP_CLOUD].enabled is True
     assert config.platforms[Platform.BLUEBUBBLES].enabled is True
     assert not [r for r in caplog.records if "explicitly disabled" in r.getMessage()]
 

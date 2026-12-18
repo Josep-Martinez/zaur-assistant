@@ -101,13 +101,6 @@ CASES = {
         _lanes(frontend=True, e2e_upgrade=True, e2e_desktop_core=True, e2e_desktop_update=True, docker=True),
     ),
     "root JS tests → frontend": (["tests-js/product-builders.test.mjs"], _lanes(python=True, frontend=True)),
-    # The bridge's node --test suites run in the JS & TS job (js-tests.yml).
-    "whatsapp bridge → frontend": (
-        ["scripts/whatsapp-bridge/bridge_helpers.js"], _lanes(python=True, frontend=True),
-    ),
-    "whatsapp adapter → frontend": (
-        ["plugins/platforms/whatsapp/adapter.py"], _lanes(python=True, frontend=True, scan=True),
-    ),
     "docs-only → nothing heavy": (["README.md", "docs/guide.md"], _lanes()),
     "python source → python": (["run_agent.py"], _lanes(python=True, scan=True)),
     # pyproject.toml declares the pytest markers the OS lanes select on, so it
@@ -578,6 +571,11 @@ def test_every_desktop_update_path_file_starts_the_desktop_update_suite(path):
 
 
 _REPO = Path(__file__).resolve().parents[2]
+_HERMES_CI_RETAINED = (_REPO / ".github").is_dir()
+_HERMES_CI_SKIP = pytest.mark.skipif(
+    not _HERMES_CI_RETAINED,
+    reason="ZAUR removed engine/.github; its workflows are centralized at repository root",
+)
 
 
 def _yaml(rel: str) -> dict:
@@ -585,6 +583,15 @@ def _yaml(rel: str) -> dict:
     return yaml.safe_load((_REPO / rel).read_text(encoding="utf-8-sig"))
 
 
+def test_zaur_ci_is_centralized_outside_the_vendored_engine():
+    """The vendored Hermes tree must not restore a second GitHub workflow tree."""
+    zaur_root = _REPO.parent
+    assert not (_REPO / ".github").exists()
+    assert (zaur_root / ".github" / "workflows" / "quality.yml").is_file()
+    assert (zaur_root / "scripts" / "validate_github_policy.py").is_file()
+
+
+@_HERMES_CI_SKIP
 def test_every_lane_reaches_the_composite_action():
     """The action is the one surface every consumer reads, so it must carry all
     of them — ci.yaml, nix.yml and docker.yml each re-export a different subset.
@@ -594,6 +601,7 @@ def test_every_lane_reaches_the_composite_action():
     assert lanes - action_outputs == set(), "lane(s) missing from the composite action's outputs"
 
 
+@_HERMES_CI_SKIP
 def test_classifier_runs_in_the_detect_jobs_sparse_checkout(tmp_path):
     """The detect job checks out only its sparse list; an import outside it fails CI on every PR."""
     steps = _yaml(".github/workflows/ci.yaml")["jobs"]["detect"]["steps"]
@@ -612,6 +620,7 @@ def test_classifier_runs_in_the_detect_jobs_sparse_checkout(tmp_path):
     assert "e2e_upgrade=true" in run.stdout.splitlines()
 
 
+@_HERMES_CI_SKIP
 def test_ci_jobs_only_gate_on_detect_outputs_that_detect_actually_declares():
     """An ``if`` that reads an undeclared output resolves to the empty string.
 
@@ -664,6 +673,7 @@ _REAL_UPDATE_LANES = (
 
 
 @pytest.mark.parametrize("caller,job,called,lane", _REAL_UPDATE_LANES)
+@_HERMES_CI_SKIP
 def test_real_update_suites_gate_the_merge_when_their_lane_fires(caller, job, called, lane):
     """A real-update suite that runs but cannot fail the merge is decoration.
 
@@ -682,6 +692,7 @@ def test_real_update_suites_gate_the_merge_when_their_lane_fires(caller, job, ca
         assert not body.get("continue-on-error"), f"{called}::{name} cannot fail the merge"
 
 
+@_HERMES_CI_SKIP
 def test_remote_backends_lane_runs_test_files_that_exist_and_start_it():
     """The lane's test list and its path gate must agree: a renamed test file would
     otherwise drop silently out of the run (run_tests.sh skips a missing path) or stop
@@ -696,6 +707,7 @@ def test_remote_backends_lane_runs_test_files_that_exist_and_start_it():
     assert "scripts/run_tests.sh --fail-on-skip" in text
 
 
+@_HERMES_CI_SKIP
 def test_windows_venv_e2e_runs_only_test_files_that_exist():
     """``run_tests.sh`` drops a missing path (or a ``::node`` selector) without
     a word, so a stale entry silently stops running on every wine2e push."""
@@ -812,6 +824,7 @@ def test_pull_request_labels_prefers_the_live_labels_over_the_replayed_event(tmp
     assert pull_request_labels() == ["run-e2e"]
 
 
+@_HERMES_CI_SKIP
 def test_catalog_lane_runs_every_test_that_reads_the_shipped_catalog():
     """A catalog-only PR runs only the lane's discovered files, so a test that
     reads the real ``plugin-catalog/`` must be among them."""

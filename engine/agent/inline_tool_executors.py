@@ -145,11 +145,65 @@ def _session_search(agent, args: dict, ctx: InlineToolContext) -> Any:
 
 
 def _memory(agent, args: dict, ctx: InlineToolContext) -> Any:
+    # Qwen sometimes emits `add` for a clear correction/forget request. When the
+    # authenticated ZAUR SQLite provider can resolve one simple seat preference,
+    # replace the model's operation with a native approval-backed proposal. This
+    # remains deliberately narrow; all other calls retain the ordinary tool path.
+    resolution_applied = False
+    manager = getattr(agent, "_memory_manager", None)
+    if (
+        isinstance(args, dict)
+        and manager is not None
+        and isinstance(ctx.messages, list)
+    ):
+        user_query = next(
+            (
+                message.get("content")
+                for message in reversed(ctx.messages)
+                if isinstance(message, dict)
+                and message.get("role") == "user"
+                and isinstance(message.get("content"), str)
+            ),
+            None,
+        )
+        if isinstance(user_query, str):
+            resolver = getattr(manager, "resolve_supported_mutation", None)
+            try:
+                resolution = resolver(user_query) if callable(resolver) else None
+            except Exception:
+                resolution = {
+                    "status": "clarify",
+                    "message": "No he cambiado nada: no pude verificar con seguridad el recuerdo vigente.",
+                }
+            if isinstance(resolution, dict) and resolution.get("status") == "clarify":
+                return json.dumps(
+                    {
+                        "success": False,
+                        "clarification_required": True,
+                        "message": str(
+                            resolution.get("message") or "No he cambiado nada."
+                        ),
+                    },
+                    ensure_ascii=False,
+                )
+            if (
+                isinstance(resolution, dict)
+                and resolution.get("status") == "proposal"
+                and isinstance(resolution.get("arguments"), dict)
+            ):
+                args = resolution["arguments"]
+                resolution_applied = True
     result = _call_tool(
-        "tools.memory_tool", "memory_tool", args,
+        "tools.memory_tool",
+        "memory_tool",
+        args,
         (
-            ("action", "action"), ("target", "target"), ("content", "content"),
-            ("old_text", "old_text"), ("new_text", "new_text"), ("operations", "operations"),
+            ("action", "action"),
+            ("target", "target"),
+            ("content", "content"),
+            ("old_text", "old_text"),
+            ("new_text", "new_text"),
+            ("operations", "operations"),
         ),
         store=agent._memory_store,
     )
@@ -164,8 +218,15 @@ def _memory(agent, args: dict, ctx: InlineToolContext) -> Any:
                 tool_call_id=ctx.tool_call_id,
             ),
         )
+    if resolution_applied:
+        try:
+            parsed = json.loads(result) if isinstance(result, str) else result
+            if isinstance(parsed, dict):
+                parsed["resolved_from_explicit_owner_request"] = True
+                return json.dumps(parsed, ensure_ascii=False)
+        except (json.JSONDecodeError, TypeError):
+            pass
     return result
-
 
 _read_preview = _callback_tool(
     "tools.read_preview_tool", "read_preview_tool", "read_preview_callback",

@@ -452,7 +452,9 @@ def build_policy(params, config, *, private_secrets=None, profile_terminal=True,
     if locked:
         if problem := locked_session_create_problem(params, internal=True):
             _refuse('zaur.security_profile', problem)
-        params = {**params, 'ignore_rules': True, 'toolsets': []}
+        # The gateway derives the sole optional test grant; callers cannot select it.
+        from hermes_cli.zaur_policy import locked_test_toolsets
+        params = {**params, 'ignore_rules': True, 'toolsets': locked_test_toolsets()}
     unknown = sorted(set(params) - CREATE_FIELDS)
     if unknown or not isinstance(source, str) or source not in SURFACES:
         _refuse(f'params.{unknown[0]}' if unknown else 'source',
@@ -852,7 +854,7 @@ def accept_launch_hooks(policy):
     from hermes_cli.zaur_policy import is_locked_mode
     if is_locked_mode():
         from agent.shell_hooks import sync_from_config
-        sync_from_config(lambda: {})
+        sync_from_config(dict)
         return
     if json.loads(policy.request_json).get('accept_hooks') and not policy.ignore_user_config:
         from agent.shell_hooks import accept_for_launch
@@ -872,7 +874,7 @@ def refresh_profile_hooks(policy):
     from hermes_cli.zaur_policy import is_locked_mode
     if is_locked_mode():
         from agent.shell_hooks import sync_from_config
-        sync_from_config(lambda: {})
+        sync_from_config(dict)
         from agent.outbound_webhooks import register_from_config as register_outbound_webhooks
         register_outbound_webhooks({})
         return
@@ -895,7 +897,7 @@ def register_worker_hooks(policy):
     from hermes_cli.zaur_policy import is_locked_mode
     if is_locked_mode():
         from agent.shell_hooks import sync_from_config
-        sync_from_config(lambda: {})
+        sync_from_config(dict)
         from agent.outbound_webhooks import register_from_config as register_outbound_webhooks
         register_outbound_webhooks({})
         return

@@ -25,7 +25,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
     server_version = "zaur-llm-gateway"
     sys_version = ""
 
-    def log_message(self, fmt: str, *args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         return
 
     def _log(self, status: int, elapsed: float, route: str) -> None:

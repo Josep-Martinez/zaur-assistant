@@ -13,14 +13,11 @@ def _generator():
     return module
 
 
-def test_committed_parity_table_matches_every_client_verdict():
-    """A command whose gateway verdict, classic route, Ink/Desktop/ACP handling or port note
-    changes without re-running the generator is drift; every registry command has a row."""
+def test_registry_parity_is_checked_without_shipping_the_promotional_table():
+    """Keep the parity calculation covered while excluding Hermes' promotional site artifact."""
     gen = _generator()
     rendered = gen.render()
-    assert gen.OUT.read_text(encoding="utf-8-sig") == rendered, (
-        "website/docs/developer-guide/gateway-command-parity.md is stale — run "
-        "scripts/gen_gateway_command_parity.py")
+    assert not gen.OUT.exists()
     from hermes_cli.commands import COMMAND_REGISTRY
     rows = [line for line in rendered.splitlines() if line.startswith("| `/")]
     assert len(rows) == len(COMMAND_REGISTRY)

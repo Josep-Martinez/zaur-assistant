@@ -683,6 +683,17 @@ def _make_agent(
     ignore_rules = is_truthy_value(os.environ.get("HERMES_IGNORE_RULES"))
     with _sessions_lock:
         session = _sessions.get(sid)
+    enabled_toolsets = onboarding_toolsets(
+        _load_enabled_toolsets(platform),
+        session_db if session_db is not None else _get_db(),
+        session_id or key,
+        persistence=persistence if session_db is not None else _launch_persistence(),
+    )
+    # Apply the operator-only synthetic grant after onboarding can fold in its own toolsets.
+    from hermes_cli.zaur_policy import TEST_TOOLSET, locked_test_tool_profile_enabled
+
+    if locked_test_tool_profile_enabled():
+        enabled_toolsets = [TEST_TOOLSET]
     agent = AIAgent(
         model=model, max_iterations=_cfg_max_turns(cfg), provider=runtime.get("provider"),
         requested_provider=runtime.get("requested_provider"),
@@ -693,9 +704,7 @@ def _make_agent(
         reasoning_config=(
             reasoning_config_override if reasoning_config_override is not None else _load_reasoning_config(str(model or ""))),
         service_tier=service_tier_override if service_tier_override is not None else _load_service_tier(),
-        enabled_toolsets=onboarding_toolsets(_load_enabled_toolsets(platform),
-                                             session_db if session_db is not None else _get_db(), session_id or key,
-                                             persistence=persistence if session_db is not None else _launch_persistence()),
+        enabled_toolsets=enabled_toolsets,
         disabled_toolsets=_load_disabled_toolsets(),
         # OpenRouter provider_routing prefs (gateway + CLI parity).
         providers_allowed=_pr.get("only"), providers_ignored=_pr.get("ignore"), providers_order=_pr.get("order"),

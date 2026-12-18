@@ -49,7 +49,7 @@ import { currentSessionId } from '@/store/preview-ownership'
 import { $selectedStoredSessionId, knownSessionProfile, ownerLookupSessionRows } from '@/store/session'
 import { canOpenBrowserWindow, isBrowserWindow } from '@/store/windows'
 
-import { previewPartitionForProfile } from '../../../../electron/preview-guest-throttle'
+import { previewPartitionForProfile } from '@/lib/preview-partition'
 
 import { placeAnnotateCard, PreviewAnnotateCard } from './preview-annotate-card'
 import {

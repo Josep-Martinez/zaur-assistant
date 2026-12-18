@@ -982,7 +982,7 @@ class AuthorityConnection:
     def _require_locked_chat_session(self, ref):
         """Refuse legacy or migrated session receipts under ZAUR's local-only profile."""
         from hermes_cli.zaur_policy import (
-            LOCKED_PROFILE, is_locked_mode, locked_local_model_config_problem,
+            LOCKED_PROFILE, is_locked_mode, locked_local_model_config_problem, locked_test_toolsets,
         )
         if not is_locked_mode():
             return
@@ -1007,7 +1007,8 @@ class AuthorityConnection:
             request = json.loads(policy.request_json)
         except Exception as exc:
             raise AuthorityRefusal('permission_denied', detail='session policy is unavailable') from exc
-        if (policy.security_profile != LOCKED_PROFILE or policy.toolsets or not policy.ignore_rules
+        if (policy.security_profile != LOCKED_PROFILE or tuple(policy.toolsets) != tuple(locked_test_toolsets())
+                or not policy.ignore_rules
                 or policy.safe_mode or policy.ignore_user_config or policy.client_env_json is not None
                 or policy.credential_ref is not None
                 or policy.skills_prompt is not None or request.get('yolo') is True

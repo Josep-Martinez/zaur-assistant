@@ -13,7 +13,7 @@ import logging
 import re
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 from agent.error_classifier import FailoverReason
 from agent.message_metadata import append_message
@@ -316,7 +316,7 @@ def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -
     4), then the ceiling exit that drops the fragment trail and keeps the stitched partial.
     Never appends an interim assistant row with NO visible content — strict providers
     reject it with 400 — only the nudge."""
-    from agent.conversation_loop import _get_continuation_prompt, _join_truncated_parts
+    from agent.conversation_loop import _get_continuation_prompt
 
     agent = st.agent
     messages = st.messages
@@ -382,16 +382,22 @@ def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -
 def _model_output_limit(agent: Any) -> Optional[int]:
     """The model's real max output tokens when Hermes knows it, else None: Claude on the Messages wire
     and on Bedrock Converse (the Converse builder sends that same ceiling when no cap is configured)."""
+    zaur_limit = getattr(agent, "_zaur_output_token_limit", None)
+    if type(zaur_limit) is not int or zaur_limit <= 0:
+        zaur_limit = None
     model = getattr(agent, "model", None) or ""
     api_mode = getattr(agent, "api_mode", None)
     # Local: only these wires need the adapter modules.
+    provider_limit = None
     if api_mode == "anthropic_messages":
         from agent.anthropic_adapter import _get_anthropic_max_output
-        return _get_anthropic_max_output(model)
-    if api_mode == "bedrock_converse":
+        provider_limit = _get_anthropic_max_output(model)
+    elif api_mode == "bedrock_converse":
         from agent.bedrock_adapter import claude_output_ceiling
-        return claude_output_ceiling(model)
-    return None
+        provider_limit = claude_output_ceiling(model)
+    if zaur_limit and provider_limit:
+        return min(zaur_limit, provider_limit)
+    return zaur_limit or provider_limit
 
 
 def boosted_output_cap(agent: Any, requested_cap: Optional[int], n: int, base: Optional[int] = None) -> int:
@@ -407,7 +413,7 @@ def boosted_output_cap(agent: Any, requested_cap: Optional[int], n: int, base: O
     anchor = requested_cap or base
     limit = _model_output_limit(agent)
     if limit and anchor >= limit:
-        return anchor  # already at the model ceiling: doubling cannot help
+        return min(anchor, limit)  # never exceed a provider or ZAUR policy ceiling
     boost = min(max(base * (2 ** n), requested_cap or 0), max(32768, anchor * 2))
     return min(boost, limit) if limit else boost
 

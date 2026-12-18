@@ -38,6 +38,8 @@ services:
     command: ["hermes", "gateway", "run"]
     environment:
       HERMES_HOME: /var/lib/zaur/hermes
+      HERMES_RUNTIME_PROFILE: zaur-locked
+      HERMES_RUNTIME_ROOT: /opt/zaur/hermes-runtime
       ZAUR_CONFIG_FILE: /var/lib/zaur/config/config.yaml
       ZAUR_LLM_BASE_URL: http://127.0.0.1:11434/v1
       ZAUR_MODEL_NAME: ${ZAUR_MODEL_NAME:-zaur-infra-test}

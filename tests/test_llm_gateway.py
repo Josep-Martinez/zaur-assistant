@@ -258,15 +258,18 @@ class GatewayForwardUnitTests(unittest.TestCase):
         opener = FakeOpener()
         client = FakeClientHandler()
         body = b'{"model":"fixture","messages":[{"content":"synthetic"}]}'
-        with patch.object(gateway, "UPSTREAM_ROOT", "http://127.0.0.1:11434"), patch.object(
-            gateway, "OPENER", opener
+        with (
+            patch.object(gateway, "UPSTREAM_ROOT", "http://127.0.0.1:11434"),
+            patch.object(gateway, "OPENER", opener),
         ):
             status = gateway.GatewayHandler._forward(
                 client, "POST", "/v1/chat/completions", body
             )
 
         self.assertEqual(status, 200)
-        self.assertEqual(opener.request.full_url, "http://127.0.0.1:11434/v1/chat/completions")
+        self.assertEqual(
+            opener.request.full_url, "http://127.0.0.1:11434/v1/chat/completions"
+        )
         self.assertEqual(opener.request.data, body)
         self.assertEqual(opener.request.get_method(), "POST")
         self.assertEqual(opener.timeout, gateway.UPSTREAM_TIMEOUT_SECONDS)

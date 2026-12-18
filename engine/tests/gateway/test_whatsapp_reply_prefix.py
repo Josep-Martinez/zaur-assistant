@@ -2,7 +2,7 @@
 
 Covers:
 - config.yaml whatsapp.reply_prefix bridging into PlatformConfig.extra
-- WhatsAppAdapter reading reply_prefix from config.extra
+- shared config reading reply_prefix from config.extra
 - Bridge subprocess receiving WHATSAPP_REPLY_PREFIX env var
 - config.yaml whatsapp.send_read_receipts bridging into PlatformConfig.extra
 - WhatsAppAdapter parsing send_read_receipts as a boolean
@@ -71,61 +71,6 @@ class TestConfigYamlBridging:
 # ---------------------------------------------------------------------------
 
 
-
-
-class TestBridgeEnvironment:
-    @pytest.mark.parametrize(
-        ("configured", "explicit_env", "expected"),
-        [
-            ("Custom Bot\\n", None, "Custom Bot\\n"),
-            ("", None, ""),
-            ("Config Bot\\n", "Env Bot\\n", "Env Bot\\n"),
-        ],
-    )
-    def test_reply_prefix_reaches_bridge_with_existing_precedence(
-        self, monkeypatch, configured, explicit_env, expected
-    ):
-        from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-
-        monkeypatch.delenv("WHATSAPP_REPLY_PREFIX", raising=False)
-        if explicit_env is not None:
-            monkeypatch.setenv("WHATSAPP_REPLY_PREFIX", explicit_env)
-
-        adapter = WhatsAppAdapter(
-            PlatformConfig(enabled=True, extra={"reply_prefix": configured})
-        )
-
-        assert adapter._bridge_env()["WHATSAPP_REPLY_PREFIX"] == expected
-
-
-class TestReadReceiptPolicyOrdering:
-    @pytest.mark.asyncio
-    async def test_accepted_receipt_key_is_sent_to_bridge(self):
-        from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-
-        adapter = WhatsAppAdapter(
-            PlatformConfig(enabled=True, extra={"send_read_receipts": True})
-        )
-        response = SimpleNamespace(status=200)
-        session = MagicMock()
-        session.post.return_value = _AsyncResponseContext(response)
-        adapter._http_session = session
-        key = {
-            "id": "incoming-1",
-            "remoteJid": "120363001234567890@g.us",
-            "participant": "15550001111@s.whatsapp.net",
-            "fromMe": False,
-        }
-
-        await adapter._send_read_receipt({"readReceiptKey": key})
-
-        assert session.post.call_args.kwargs["json"] == {"key": key}
-        assert session.post.call_args.args[0].endswith("/read")
-
-
-# ---------------------------------------------------------------------------
-# Config version regression guard
-# ---------------------------------------------------------------------------
 
 
 class TestConfigVersionCoverage:

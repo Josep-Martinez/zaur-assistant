@@ -278,7 +278,7 @@ def build_write_denied_paths(home: str) -> set[str]:
     # and the global root: overwriting the root .env leaks credentials across every profile that
     # inherits it, and the root Anthropic PKCE store is still read by default /
     # non-profile sessions when a profile is active. google_oauth.json is an OAuth
-    # token store; SECRET_CACHE_STORES hold secret values and the Photon sidecar token.
+    # token store; SECRET_CACHE_STORES hold secret values and a legacy Photon sidecar token.
     #
     # auth.json, auth.lock, config.yaml and webhook_subscriptions.json are
     # deliberately NOT here: #45947 freed those control files on purpose

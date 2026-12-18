@@ -1,0 +1,28 @@
+Hermes canonical CI test runner, reproducible partition 1/4
+Timestamp: 2026-12-14 00:02 UTC
+Branch: Fase_1C-Inferencia_local_real
+Commit: a1a87e0a (ZAUR workspace)
+Host: macOS Apple Silicon (Darwin); this does not represent Linux CI.
+
+Command (working directory: engine/):
+HERMES_PYTHON="$PWD/.venv/bin/python" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 1/4 -q
+
+Exit code: 1. Runner completed all selected 1,223 test files in 808.0 seconds (10 workers):
+- 13,005 passed
+- 13 failed across 7 files
+- 204 skipped
+- 55 Linux-only and 15 Windows-only files skipped on Darwin
+- 1,223 files in the reproducible slice were run; this is not all four slices
+
+Failing files:
+- tests/gateway/test_native_admission_arrival_order.py (7)
+- tests/gateway/outbound/test_send_message_target_parse.py (1)
+- tests/gateway/test_native_admission_path_text.py (1)
+- tests/gateway/test_stop_waits_for_admissions_in_flight.py (1)
+- tests/gateway/test_native_execution_secret_scope_off_loop.py (1)
+- tests/gateway/test_own_policy_startup_gate.py (1)
+- tests/gateway/test_platform_connected_checkers.py (1)
+
+Triage: each failure is tied to a test fixture or expectation that configures/instantiates the deliberately retired WhatsApp adapters. No product runtime failure is established by this result. The generic admission-order, path-as-text, stop-fence and off-loop hydration tests are being moved to the maintained synthetic Telegram fixture. WhatsApp-specific startup, platform checker and outbound routing expectations are being changed to assert non-registration or fail-closed routing. The follow-up targeted test run determines whether those adaptations pass; no skip was used to mask the initial result.
+
+Limitations: the remaining 3/4 partitions have not run in this review. macOS skips Linux-specific tests and cannot validate the hosted Linux lane. Hosted CI run 49171317444 remains on remote commit 585b157f and was cancelled on Linux AMD64 after about 50 minutes.

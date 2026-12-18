@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.config import GatewayConfig, Platform
 from gateway.platforms.base import SendResult
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
@@ -12,16 +12,17 @@ from gateway.session_ingress import admit_message
 from gateway.session_results import execution_result
 from persistence_assembly import close_stores_under
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'fixture-chat'
+USER = 'fixture-user'
 
 
 @pytest.mark.asyncio
 async def test_epoch_zero_producer_timestamp_runs_with_local_time_and_keeps_retry_identity(tmp_path, monkeypatch):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', USER)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter = Adapter()
+    adapter.gateway_runner, runner.adapters = runner, {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='stamp')
     runner._wire_adapter_handlers(adapter)
     stamps = []
@@ -36,7 +37,7 @@ async def test_epoch_zero_producer_timestamp_runs_with_local_time_and_keeps_retr
 
     monkeypatch.setattr(adapter, 'send', send)
     monkeypatch.setattr(runner, '_handle_message_with_agent', turn)
-    source = adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm')
+    source = adapter.build_source(chat_id=CHAT, user_id=USER, chat_type='dm')
     pinned = lambda: MessageEvent(text='hi', source=source, message_id='p1',
                                   timestamp=datetime.fromtimestamp(0, UTC))
     try:

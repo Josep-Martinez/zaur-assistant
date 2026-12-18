@@ -8,6 +8,7 @@ the guest entry point applies it directly.
 """
 
 import sqlite3
+import sys
 
 import pytest
 
@@ -32,8 +33,7 @@ def test_guest_barriers_apply_configured_synchronous(monkeypatch, tmp_path):
         assert conn.execute("PRAGMA synchronous").fetchone()[0] == 2
         # And the journal mode was NOT touched — that is the whole contract.
         assert (
-            str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
-            == "delete"
+            str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "delete"
         )
     finally:
         conn.close()
@@ -46,7 +46,10 @@ def test_guest_barriers_leave_synchronous_alone_when_unset(monkeypatch, tmp_path
         conn.execute("PRAGMA journal_mode=DELETE")
         conn.execute("PRAGMA synchronous=1")
         apply_durability_barriers(conn)
-        assert conn.execute("PRAGMA synchronous").fetchone()[0] == 1
+        # macOS enforces FULL as a durability floor even when the operator did not
+        # configure a level. Linux leaves this connection's existing setting alone.
+        expected = 2 if sys.platform == "darwin" else 1
+        assert conn.execute("PRAGMA synchronous").fetchone()[0] == expected
     finally:
         conn.close()
 

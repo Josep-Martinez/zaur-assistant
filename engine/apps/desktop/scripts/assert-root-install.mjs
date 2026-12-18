@@ -16,42 +16,28 @@ import { createRequire } from "module"
 import { resolve, join, dirname } from "path"
 import { isMain } from "./utils.mjs"
 
-// Packages the build *consumes*, as opposed to merely declares. Each one is
-// load-bearing for a distinct build step, and each one has been observed
-// missing from a partial root install:
+// Packages the browser renderer build *consumes*, as opposed to merely
+// declares. Electron packaging is retained as source, but intentionally stays
+// outside this workspace's active manifest and lockfile.
 //
 //   vite            — bundles the renderer (`vite build`).
 //   katex           — `src/styles.css` imports `katex/dist/katex.min.css`, so
 //                     the CSS transform fails before a single chunk is emitted.
-//   electron        — the runtime electron-builder packages; without it `pack`
-//                     cannot produce an unpacked app at all.
-//   electron-builder — the packager `pnpm run builder` shells out to.
-//
-// Checking only `vite` (the original guard) passes a tree missing any of the
-// others, which is how an incomplete install reached `vite build` and died on
-// an unresolved `katex/dist/katex.min.css` with no hint that the install — not
-// the source — was at fault (#86443).
-//
-// These four are the documented floor — always checked, even when the app's
+// These renderer essentials are always checked, even when the app's
 // package.json cannot be read. The full class is wider: EVERY non-optional
 // package the workspace manifest declares is something the build may import
 // (`vite.config.ts` pulls `@rolldown/plugin-babel`, `@vitejs/plugin-react`,
-// `@tailwindcss/vite`; `bundle-electron-main.mjs` pulls `esbuild`; the renderer
-// imports the rest). A hand-maintained list drifts the moment a new import
+// `@tailwindcss/vite`; the renderer imports the rest). A hand-maintained list drifts the moment a new import
 // lands, so `checkRootInstall` unions the floor with the manifest's declared
 // `dependencies` + `devDependencies` — a partial install is refused whichever
 // package it happened to drop. `optionalDependencies` are excluded by design:
 // pnpm legitimately skips them on platforms they do not support.
-const BUILD_CRITICAL_PACKAGES = ["vite", "katex", "electron", "electron-builder"]
+const BUILD_CRITICAL_PACKAGES = ["vite", "katex"]
 export { BUILD_CRITICAL_PACKAGES }
 
-// Declared packages the build degrades without instead of failing.
-// `get-windows` is a regular dependency only so pnpm does not skip it by name
-// (pnpm-workspace.yaml allowBuilds); an interrupted install can still leave it
-// half-extracted (#90829), and stage-native-deps then ships without
-// read_window_below and prints the repair hint. Requiring it here would fail
-// the source build on the case staging exists to survive.
-const SOFT_PACKAGES = new Set(["get-windows"])
+// No platform-native soft dependencies are part of the browser renderer. Those
+// remain in the inactive Electron shell source manifest.
+const SOFT_PACKAGES = new Set()
 
 // Resolve the way Node's own lookup does — walk `node_modules` upward — rather
 // than through `require.resolve`. A package whose `exports` map does not expose

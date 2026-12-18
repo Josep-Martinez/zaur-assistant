@@ -16,7 +16,6 @@ GATEWAY_DIR = REPO_ROOT / current_path("gateway")
 UPDATE_RESPONSE_FILES = (
     REPO_ROOT / current_path("plugins/platforms/discord/adapter.py"),
     REPO_ROOT / current_path("plugins/platforms/telegram/adapter.py"),
-    REPO_ROOT / current_path("plugins/platforms/whatsapp/adapter.py"),
     REPO_ROOT / current_path("plugins/platforms/google_chat/adapter.py"),
     REPO_ROOT / current_path("plugins/platforms/google_chat/oauth.py"),
 )
@@ -26,7 +25,11 @@ SUPPRESSION = "# gateway-utf8: ok"
 
 def _find_violations():
     violations = []
-    py_files = list(GATEWAY_DIR.rglob("*.py")) + list(UPDATE_RESPONSE_FILES)
+    # Enumerate files that exist in this checkout; ZAUR deliberately omits
+    # upstream platform adapters that are not part of the shipped runtime.
+    py_files = list(GATEWAY_DIR.rglob("*.py")) + [
+        path for path in UPDATE_RESPONSE_FILES if path.is_file()
+    ]
     for py_file in sorted(py_files):
         source = py_file.read_text(encoding="utf-8")
         source_lines = source.splitlines()

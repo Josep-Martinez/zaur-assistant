@@ -83,11 +83,13 @@ def _pin_matched_entries(store: MemoryStore, payload: dict[str, Any]) -> Optiona
 
 def _gate_or_stage(store: MemoryStore, summary: str, detail: str, payload: dict[str, Any]) -> Optional[str]:
     """JSON tool-result string when the write must NOT proceed (blocked or staged
-    for approval), None to proceed. Fails open if the gate module can't load."""
+    for approval), None to proceed. Fails closed if the gate module can't load."""
     try:
         from approval import write_approval as wa
     except Exception:
-        return None
+        logger.warning("Memory write refused because approval controls are unavailable")
+        FAILURE_CLASS.set("gate_refused")
+        return tool_error("Memory write refused because approval controls are unavailable.", success=False)
     decision = wa.evaluate_gate(wa.MEMORY, inline_summary=summary, inline_detail=detail)
     if decision.allow:
         return None
@@ -381,6 +383,14 @@ MEMORY_SCHEMA = {
         "to free room AND add new ones, even when an add alone would overflow. The response "
         "reports current/limit chars and confirms completion; one batch call finishes the "
         "update, so don't repeat it.\n\n"
+        "CHANGING A SAVED PREFERENCE: a new durable user preference uses target='user'. If the "
+        "user corrects or changes an existing preference, patch the existing USER entry (the "
+        "matching saved entry) in the "
+        "same target where it already lives ('user' for profile entries, 'memory' for notes); do "
+        "not add a second contradictory fact. Copy the old phrase exactly into old_text and use the "
+        "revised full sentence as content. Example: «Prefiero ventana» → «Ahora prefiero pasillo» "
+        "is a patch to target='user'. If there is no one clear matching entry or you cannot copy "
+        "its exact text, ask one short clarification and make no change.\n\n"
         "WHEN: only for facts that apply to EVERY session regardless of task: who the user "
         "is, stable environment facts, standing conventions with no task home. Anything "
         "learned while doing a task (procedures, pitfalls, and the user's preferences and "
@@ -455,6 +465,47 @@ def _build_memory_schema_overrides() -> dict[str, Any]:
     parameters = copy.deepcopy(MEMORY_SCHEMA["parameters"])
     target_schema, description = parameters["properties"]["target"], MEMORY_SCHEMA["description"]
     target_schema["enum"] = targets
+    try:
+        from hermes_cli.zaur_policy import locked_test_memory_profile_enabled
+
+        approval_backed_test_profile = locked_test_memory_profile_enabled()
+    except Exception:
+        approval_backed_test_profile = False
+    if approval_backed_test_profile:
+        # This operator-only profile exercises one approved mutation at a time. Keep its
+        # advertised schema small; normal sessions retain the full batch contract and tests.
+        return {
+            "description": (
+                "Proposal only; operator approval required. New preference: target='user'. "
+                "Change a saved fact with patch; never add a conflict. Copy exact old_text; "
+                "ask if unclear. «Ventana» → «pasillo» = patch."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["add", "patch", "remove"],
+                        "description": "Add, replace, or remove an entry.",
+                    },
+                    "target": {
+                        "type": "string",
+                        "enum": targets,
+                        "description": "The enabled memory store.",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "New text for add or replacement text for patch.",
+                    },
+                    "old_text": {
+                        "type": "string",
+                        "description": "Exact existing text to patch or remove.",
+                    },
+                },
+                "required": ["action", "target"],
+                "additionalProperties": False,
+            },
+        }
     if narrowed := _SINGLE_TARGET_TEXT.get(tuple(targets)):
         target_schema["description"], replacement = narrowed
         description = description.replace(

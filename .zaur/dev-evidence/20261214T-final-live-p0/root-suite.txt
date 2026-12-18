@@ -1,0 +1,5 @@
+HEAD at invocation: da510b3f929fd91df3490a542e0d1bb11646c963; cancellation changes in scripts/zaur_live_chat.py and tests/test_zaur_live_chat.py were staged and later committed unchanged as a1a87e0a. The engine regression-only changes in a140eb39 do not alter this root suite.
+Platform: macOS arm64, Python engine/.venv
+Command: ./engine/.venv/bin/python -m pytest -q tests
+Exit: 0
+Result: 323 passed, 176 subtests passed in 16.95s

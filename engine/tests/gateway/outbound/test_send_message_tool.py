@@ -904,16 +904,6 @@ class TestParseTargetRef:
             ("signal", "15551234567", "15551234567", None),
             ("sms", "+15551234567", "+15551234567", None),
             ("whatsapp", "+15551234567", "+15551234567", None),
-            ("photon", "+15551234567", "+15551234567", None),
-            # WhatsApp native JIDs. Regression: group (@g.us) and linked-identity
-            # (@lid) JIDs matched no branch and silently fell through to the
-            # configured home DM instead of the requested group.
-            ("whatsapp", "120363408391911677@g.us", "120363408391911677@g.us", None),
-            ("whatsapp", "19255551234@s.whatsapp.net", "19255551234@s.whatsapp.net", None),
-            ("whatsapp", "149606612619433@lid", "149606612619433@lid", None),
-            ("whatsapp", "status@broadcast", "status@broadcast", None),
-            ("whatsapp", "120363000000000000@newsletter",
-             "120363000000000000@newsletter", None),
             # Slack: channel/group/DM ids, thread ts, and user targets that the
             # caller must open as a DM.
             ("slack", "C0B0QV5434G:171.000001", "C0B0QV5434G", "171.000001"),
@@ -944,7 +934,14 @@ class TestParseTargetRef:
             ("signal", "+1234567890123456"),     # E.164 too long
             ("signal", "+12abc4567890"),         # non-numeric
             ("signal", "+"),
-            ("whatsapp", "general"),             # friendly name, not a JID
+            # ZAUR does not register WhatsApp target syntax. JIDs must not be treated as
+            # explicit targets and accidentally fall through to a configured default chat.
+            ("whatsapp", "general"),
+            ("whatsapp", "120363408391911677@g.us"),
+            ("whatsapp", "19255551234@s.whatsapp.net"),
+            ("whatsapp", "149606612619433@lid"),
+            ("whatsapp", "status@broadcast"),
+            ("whatsapp", "120363000000000000@newsletter"),
             ("slack", "W123ABCDEF"),             # workspace id is not sendable
             ("slack", "c0b0qv5434g"),            # lowercase
             ("slack", "C123"),                   # too short

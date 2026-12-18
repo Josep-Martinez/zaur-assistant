@@ -7,7 +7,7 @@ before dispatching; Telegram waits 0.3s (1.0s near a split chunk).
 import pytest
 
 from gateway.config import PlatformConfig
-from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
 
 
 

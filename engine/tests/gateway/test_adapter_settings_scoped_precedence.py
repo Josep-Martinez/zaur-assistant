@@ -159,57 +159,54 @@ def test_matrix_yaml_lists_gate_intake_and_approval(homes):
     assert a._handle_text_message.await_count == 0 and owner_ok and not other_ok
 
 
-def test_whatsapp_bridge_env_carries_the_secondary_effective_policy(homes, monkeypatch):
-    """bridge.js gates DMs and group intake before Python: it must receive the adapter's resolved
-    dm_policy/allow_from/group_policy, not the launch process's WHATSAPP_* values."""
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+def test_whatsapp_cloud_policy_uses_secondary_effective_config(homes, monkeypatch):
+    """The retained Cloud adapter reads the owning profile's policies, not launch-process values."""
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
     _, secondary = homes
-    monkeypatch.setenv("WHATSAPP_DM_POLICY", "allowlist")
-    monkeypatch.setenv("WHATSAPP_GROUP_POLICY", "disabled")
-    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "15550001111")
+    monkeypatch.setenv("WHATSAPP_CLOUD_DM_POLICY", "allowlist")
+    monkeypatch.setenv("WHATSAPP_CLOUD_GROUP_POLICY", "disabled")
+    monkeypatch.setenv("WHATSAPP_CLOUD_ALLOWED_USERS", "15550001111")
     monkeypatch.setenv("WHATSAPP_GROUP_ALLOWED_USERS", "120363000000000000@g.us")
     (secondary / "config.yaml").write_text(
-        "whatsapp:\n  enabled: true\n  dm_policy: pairing\n  group_policy: allowlist\n"
+        "whatsapp_cloud:\n  enabled: true\n  dm_policy: pairing\n  group_policy: allowlist\n"
         "  group_allow_from: [120363001234567890@g.us]\n", encoding="utf-8")
     with _secondary_scope(secondary):
-        a = WhatsAppAdapter(load_gateway_config().platforms[Platform.WHATSAPP])
-        env = a._bridge_env()
-    assert a._dm_policy == "pairing" == env["WHATSAPP_DM_POLICY"]
-    assert a._group_policy == "allowlist" == env["WHATSAPP_GROUP_POLICY"]
-    assert env["WHATSAPP_GROUP_ALLOWED_USERS"] == "120363001234567890@g.us"
-    assert "WHATSAPP_ALLOWED_USERS" not in env
+        a = WhatsAppAdapter(load_gateway_config().platforms[Platform.WHATSAPP_CLOUD])
+    assert a._dm_policy == "pairing"
+    assert a._group_policy == "allowlist"
+    assert a._group_allow_from == {"120363001234567890@g.us"}
 
 
 @pytest.mark.parametrize("secondary_prefix", [None, "Secondary Bot: ", ""])
 def test_whatsapp_reply_prefix_isolated_across_profile_scopes(
     homes, monkeypatch, secondary_prefix
 ):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
 
     launch, secondary = homes
     monkeypatch.setenv("WHATSAPP_REPLY_PREFIX", "Launch Bot: ")
     (launch / "config.yaml").write_text(
-        'whatsapp:\n  enabled: true\n  reply_prefix: "Launch YAML: "\n'
+        'whatsapp_cloud:\n  enabled: true\n  reply_prefix: "Launch YAML: "\n'
     )
     launch_before = WhatsAppAdapter(
-        load_gateway_config().platforms[Platform.WHATSAPP]
+        load_gateway_config().platforms[Platform.WHATSAPP_CLOUD]
     )
-    assert launch_before._bridge_env()["WHATSAPP_REPLY_PREFIX"] == "Launch Bot: "
+    assert launch_before._effective_reply_prefix() == "Launch YAML: "
 
-    secondary_yaml = "whatsapp:\n  enabled: true\n"
+    secondary_yaml = "whatsapp_cloud:\n  enabled: true\n"
     if secondary_prefix is not None:
         secondary_yaml += f'  reply_prefix: "{secondary_prefix}"\n'
     (secondary / "config.yaml").write_text(secondary_yaml)
     with _secondary_scope(secondary):
         secondary_adapter = WhatsAppAdapter(
-            load_gateway_config().platforms[Platform.WHATSAPP]
+            load_gateway_config().platforms[Platform.WHATSAPP_CLOUD]
         )
         assert (
-            secondary_adapter._bridge_env().get("WHATSAPP_REPLY_PREFIX")
-            == secondary_prefix
+            secondary_adapter._effective_reply_prefix()
+            == (secondary_prefix if secondary_prefix is not None else WhatsAppAdapter.DEFAULT_REPLY_PREFIX)
         )
 
     launch_after = WhatsAppAdapter(
-        load_gateway_config().platforms[Platform.WHATSAPP]
+        load_gateway_config().platforms[Platform.WHATSAPP_CLOUD]
     )
-    assert launch_after._bridge_env()["WHATSAPP_REPLY_PREFIX"] == "Launch Bot: "
+    assert launch_after._effective_reply_prefix() == "Launch YAML: "

@@ -14,7 +14,6 @@ QQ's ``_resolve_qq_secret``.
 """
 
 import contextlib
-import os
 
 import pytest
 
@@ -74,6 +73,27 @@ def multiplex_on(monkeypatch):
     monkeypatch.setattr("agent.secret_scope._MULTIPLEX_ACTIVE", True)
 
 
+@pytest.fixture
+def own_policy_probe():
+    """Use a synthetic platform so the generic startup guard test stays channel agnostic."""
+    from gateway.config import Platform
+    from gateway.platform_registry import PlatformEntry, platform_registry
+
+    name = "authzscope_probe"
+    platform_registry.register(PlatformEntry(
+        name=name,
+        label="Authz Scope Probe",
+        adapter_factory=lambda _cfg: None,
+        check_fn=lambda: True,
+        allow_all_env="AUTHZSCOPE_ALLOW_ALL_USERS",
+        own_policy_env=("AUTHZSCOPE_DM_POLICY", "AUTHZSCOPE_GROUP_POLICY"),
+    ))
+    try:
+        yield Platform(name)
+    finally:
+        platform_registry.unregister(name)
+
+
 @pytest.mark.parametrize(
     "module_path,helper_name",
     [
@@ -120,10 +140,9 @@ def test_helper_falls_back_to_environ_without_scope(module_path, helper_name, va
 # ─────────────────────────────────────────────────────────────────────
 
 
-def test_startup_guard_uses_scoped_gateway_flag(multiplex_on):
+def test_startup_guard_uses_scoped_gateway_flag(multiplex_on, own_policy_probe, monkeypatch):
     """_own_policy_open_startup_violation must consult the scope for
     GATEWAY_ALLOW_ALL_USERS, not raw os.environ (#93522)."""
-    from gateway.platforms.base import Platform
     from gateway.run import _own_policy_open_startup_violation
 
     class _PlatformConfig:
@@ -131,7 +150,7 @@ def test_startup_guard_uses_scoped_gateway_flag(multiplex_on):
         extra = {"dm_policy": "open"}
 
     class _Config:
-        platforms = {Platform.WHATSAPP: _PlatformConfig()}
+        platforms = {own_policy_probe: _PlatformConfig()}
 
     cfg = _Config()
     with _scope({"GATEWAY_ALLOW_ALL_USERS": "true"}):
@@ -141,13 +160,6 @@ def test_startup_guard_uses_scoped_gateway_flag(multiplex_on):
     with _scope({}):
         # Scope lacks the opt-in while os.environ has it -> violation (the
         # default profile's flag must not satisfy this profile's check).
-        monkey_env_backup = os.environ.get("GATEWAY_ALLOW_ALL_USERS")
-        os.environ["GATEWAY_ALLOW_ALL_USERS"] = "true"
-        try:
-            reason = _own_policy_open_startup_violation(cfg)
-            assert reason is not None and "whatsapp" in reason.lower()
-        finally:
-            if monkey_env_backup is None:
-                os.environ.pop("GATEWAY_ALLOW_ALL_USERS", None)
-            else:
-                os.environ["GATEWAY_ALLOW_ALL_USERS"] = monkey_env_backup
+        monkeypatch.setenv("GATEWAY_ALLOW_ALL_USERS", "true")
+        reason = _own_policy_open_startup_violation(cfg)
+        assert reason is not None and own_policy_probe.value in reason

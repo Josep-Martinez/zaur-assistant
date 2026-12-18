@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-13",
+  "branch": "Fase_1C-Inferencia_local_real",
+  "synthetic_project": "zaur-f1c-recall-20261213",
+  "model": "qwen3.5:4b",
+  "prior_live_result": "failed: configured SQLite recall was suppressed by locked skip_memory and scope identity mismatch",
+  "current_focused_tests": "37 passed",
+  "current_root_tests": "319 passed, 176 subtests passed",
+  "rebuild_live_retest": "pending"
+}

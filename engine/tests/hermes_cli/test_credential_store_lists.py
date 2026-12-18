@@ -1,4 +1,4 @@
-"""The Bitwarden and 1Password secret caches and the Photon sidecar record are covered by every guard
+"""The Bitwarden and 1Password secret caches are covered by every guard
 over credential stores (profile export, file tools, gateway media delivery, the dashboard Files API,
 backups), at their current location and at the one earlier releases used.
 
@@ -16,7 +16,8 @@ import pytest
 
 # Where earlier releases kept the same stores; Hermes deletes a copy there unread.
 PREVIOUS_LOCATIONS = (
-    "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json",
+    "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "photon-sidecar.json",
+    "runtime/photon-sidecar.json",
 )
 
 
@@ -31,10 +32,7 @@ def home(tmp_path, monkeypatch):
 def _current(home: Path) -> tuple[str, ...]:
     from agent.secret_sources import bitwarden as bw
     from agent.secret_sources import onepassword as op
-    from plugins.platforms.photon import adapter as photon
-
-    paths = (bw._disk_cache_path(home), bw._encrypted_disk_cache_path(home), op._STORE.disk.path(home),
-             photon._runtime_record_path())
+    paths = (bw._disk_cache_path(home), bw._encrypted_disk_cache_path(home), op._STORE.disk.path(home))
     return tuple(p.relative_to(home).as_posix() for p in paths)
 
 
@@ -50,7 +48,7 @@ def _touch(base: Path, rel: str) -> Path:
 
 
 def test_the_stores_sit_at_the_top_of_the_profile_home(home):
-    assert _current(home) == ("bws_cache.json", "bws_cache.enc.json", "op_cache.json", "photon-sidecar.json")
+    assert _current(home) == ("bws_cache.json", "bws_cache.enc.json", "op_cache.json")
 
 
 def test_the_shared_list_names_both_locations(home):
@@ -111,3 +109,11 @@ def test_backups_leave_them_out(home):
         assert _should_exclude(Path(rel)), rel
     # Same names deeper in the tree are user data.
     assert not _should_exclude(Path("skills", "demo", "op_cache.json"))
+
+
+def test_backups_exclude_legacy_photon_sidecar_at_profile_root():
+    """Existing profile sidecar tokens remain excluded after Photon is pruned."""
+    from hermes_cli.backup import _should_exclude
+
+    assert _should_exclude(Path("photon-sidecar.json"))
+    assert _should_exclude(Path("profiles", "work", "photon-sidecar.json"))

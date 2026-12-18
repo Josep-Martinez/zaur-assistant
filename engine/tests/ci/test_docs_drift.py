@@ -29,14 +29,13 @@ def gaps(drift):
     return drift.find_gaps()
 
 
-def test_no_new_undocumented_config_keys_or_slash_commands(drift, gaps):
-    new, _ = drift.compare(gaps, drift._load_baseline())
-    assert not any(new.values()), drift.failure_message(new)
-    # Documenting a baselined key never fails a PR (that would punish the fix); the script
-    # prints a note and `--update` prunes the baseline whenever someone gets to it.
+def test_promotional_website_docs_are_not_a_runtime_requirement():
+    """The ZAUR checkout deliberately omits Hermes' promotional website and its docs."""
+    assert not (ROOT / "website").exists()
+    assert not (ROOT / ".github").exists()
 
 
-def test_detects_each_documentation_form(drift, monkeypatch):
+def test_detects_each_documentation_form(drift, monkeypatch, tmp_path):
     docs = (
         "Set `agent.max_turns` to cap a run.\n"
         "Every `auxiliary.<task>.timeout` is in seconds; `display.pet.*` tunes the pet.\n"
@@ -49,5 +48,11 @@ def test_detects_each_documentation_form(drift, monkeypatch):
         "agent.max_turns", "auxiliary.vision.timeout", "display.pet.size",
         "compression.threshold", "agent.secret_knob", "auxiliary.vision.api_key",
         "providers.nous.models.hermes.timeout_seconds"])
-    monkeypatch.setattr(drift, "slash_commands", list)
-    assert drift.find_gaps()["config"] == ["agent.secret_knob", "auxiliary.vision.api_key"]
+    monkeypatch.setattr(drift, "slash_commands", lambda: ["status", "model"])
+    slash_page = tmp_path / "slash-commands.md"
+    slash_page.write_text("`/status` is local.\n", encoding="utf-8")
+    monkeypatch.setattr(drift, "SLASH_PAGE", slash_page)
+    assert drift.find_gaps() == {
+        "config": ["agent.secret_knob", "auxiliary.vision.api_key"],
+        "slash_commands": ["model"],
+    }

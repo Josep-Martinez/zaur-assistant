@@ -1,10 +1,9 @@
-"""Regression test for #75349 — WhatsApp bridge loses WHATSAPP_* vars under multiplex.
+"""Regression test for #75349 — WhatsApp behavior helpers must read profile-scoped settings under multiplex.
 
 Under ``_profile_runtime_scope`` (the context installed for every secondary-profile
 turn in a multiplexed gateway), ``os.getenv("WHATSAPP_MODE")`` bypasses the
 profile's secret scope and returns the process-global value (often unset),
-causing the bridge to silently fall back to ``"self-chat"`` and reject all
-inbound messages.
+which could make a secondary profile inherit or lose another profile's messaging policy.
 
 The fix routes WHATSAPP_* reads through ``get_secret()`` (``agent.secret_scope``)
 which honours the active scope.
@@ -28,7 +27,7 @@ class TestWhatsAppEnvViaSecretScope:
     def test_wenv_reads_scope_under_multiplex(self, tmp_path, monkeypatch):
         """When multiplexing is active and a scope is installed, the profile's
         .env values are returned — not the global os.environ values."""
-        from plugins.platforms.whatsapp.adapter import _wenv
+        from gateway.platforms.whatsapp_common import _get_wsecret
 
         # Set a misleading value in os.environ that would be returned by
         # os.getenv("WHATSAPP_MODE", "self-chat") if the bug was present.
@@ -42,25 +41,25 @@ class TestWhatsAppEnvViaSecretScope:
         tok = ss.set_secret_scope(ss.build_profile_secret_scope(tmp_path))
         try:
             # The fix reads from the scope, not os.environ
-            mode = _wenv("WHATSAPP_MODE", "self-chat")
+            mode = _get_wsecret("WHATSAPP_MODE", default="self-chat")
             assert mode == "bot", f"Expected 'bot', got {mode!r}"
 
-            dm_policy = _wenv("WHATSAPP_DM_POLICY", "pairing")
+            dm_policy = _get_wsecret("WHATSAPP_DM_POLICY", default="pairing")
             assert dm_policy == "allowlist", f"Expected 'allowlist', got {dm_policy!r}"
         finally:
             ss.reset_secret_scope(tok)
 
     def test_wenv_fallback_when_scope_absent(self, monkeypatch):
-        """When no scope is installed and multiplex is off, _wenv returns default."""
-        from plugins.platforms.whatsapp.adapter import _wenv
+        """When no scope is installed and multiplex is off, _get_wsecret returns default."""
+        from gateway.platforms.whatsapp_common import _get_wsecret
 
         monkeypatch.delenv("WHATSAPP_MODE", raising=False)
-        result = _wenv("WHATSAPP_MODE", "self-chat")
+        result = _get_wsecret("WHATSAPP_MODE", default="self-chat")
         assert result == "self-chat"
 
     def test_wenv_does_not_leak_cross_profile(self, tmp_path, monkeypatch):
         """Two different profiles under the same process see their own values."""
-        from plugins.platforms.whatsapp.adapter import _wenv
+        from gateway.platforms.whatsapp_common import _get_wsecret
 
         ss.set_multiplex_active(True)
 
@@ -71,13 +70,13 @@ class TestWhatsAppEnvViaSecretScope:
 
         tok_a = ss.set_secret_scope(ss.build_profile_secret_scope(tmp_path / "profA"))
         try:
-            assert _wenv("WHATSAPP_MODE", "self-chat") == "bot"
+            assert _get_wsecret("WHATSAPP_MODE", default="self-chat") == "bot"
         finally:
             ss.reset_secret_scope(tok_a)
 
         tok_b = ss.set_secret_scope(ss.build_profile_secret_scope(tmp_path / "profB"))
         try:
-            assert _wenv("WHATSAPP_MODE", "self-chat") == "self-chat"
+            assert _get_wsecret("WHATSAPP_MODE", default="self-chat") == "self-chat"
         finally:
             ss.reset_secret_scope(tok_b)
 
@@ -125,30 +124,5 @@ class TestWhatsAppCommonUsesSecretScope:
             mixin.name = "test"
 
             assert mixin._whatsapp_require_mention() is True
-        finally:
-            ss.reset_secret_scope(tok)
-
-
-class TestWhatsAppCloudAdapterUsesSecretScope:
-    """The Cloud API adapter must also read WHATSAPP_* through get_secret."""
-
-    def test_cloud_dm_policy_reads_scope(self, tmp_path, monkeypatch):
-        """WhatsAppCloudAdapter._dm_policy respects profile scope."""
-        from gateway.config import PlatformConfig
-
-        monkeypatch.delenv("WHATSAPP_CLOUD_DM_POLICY", raising=False)
-        monkeypatch.delenv("WHATSAPP_DM_POLICY", raising=False)
-        ss.set_multiplex_active(True)
-
-        (tmp_path / ".env").write_text("WHATSAPP_DM_POLICY=allowlist\n")
-        tok = ss.set_secret_scope(ss.build_profile_secret_scope(tmp_path))
-        try:
-            from plugins.platforms.whatsapp_cloud.adapter import WhatsAppCloudAdapter
-
-            # Cloud adapter won't fully init without creds, but we can at least
-            # verify the dm_policy assignment path doesn't crash under scope.
-            # We test via the mixin's behavior instead.
-            from gateway.platforms.whatsapp_common import _get_wsecret
-            assert _get_wsecret("WHATSAPP_DM_POLICY", default="pairing") == "allowlist"
         finally:
             ss.reset_secret_scope(tok)

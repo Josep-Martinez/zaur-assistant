@@ -12,7 +12,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 from agent.error_classifier import FailoverReason
 from agent.agent_runtime_helpers_placeholders import hidden_interrupt_placeholder_row
@@ -98,6 +98,12 @@ def perform_api_call(
                 next_api_kwargs, allow_stream=False, drop_replay_item_ids=drops_replay_item_ids(agent.base_url),
                 sanitize_harmony_tokens=agent._is_codex_backend(),
             )
+        # Request and execution middleware run after the kwargs builder. Re-apply ZAUR's
+        # deterministic output ceiling at the last boundary before transport so a middleware
+        # cannot raise the local relay's fixed response budget.
+        from hermes_cli.zaur_policy import clamp_locked_output_tokens
+
+        next_api_kwargs = clamp_locked_output_tokens(agent, next_api_kwargs)
         if _use_streaming:
             return agent._interruptible_streaming_api_call(
                 next_api_kwargs, on_first_delta=_stop_spinner
@@ -121,6 +127,9 @@ def perform_api_call(
                     else "primary"
                 ),
                 "retry_count": retry_count,
+                "_zaur_output_token_limit": getattr(
+                    agent, "_zaur_output_token_limit", None
+                ),
             },
             defer_logical_completion=True,
         )

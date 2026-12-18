@@ -303,8 +303,8 @@ def test_send_message_routes_buzz_uuid_without_home_fallback() -> None:
     )
 
 
-def test_photon_e164_target_is_explicit() -> None:
-    chat_id, thread_id, is_explicit = _parse_target_ref("photon", "+15551234567")
+def test_signal_e164_target_is_explicit() -> None:
+    chat_id, thread_id, is_explicit = _parse_target_ref("signal", "+15551234567")
 
     assert chat_id == "+15551234567"
     assert thread_id is None
@@ -330,10 +330,9 @@ def test_e164_target_still_requires_phone_platform() -> None:
     assert _parse_target_ref("matrix", "+15551234567")[2] is False
 
 
-def test_send_message_routes_whatsapp_group_jid_without_home_fallback() -> None:
-    whatsapp_cfg = SimpleNamespace(enabled=True, token=None, extra={"api_url": "http://bridge"})
+def test_send_message_rejects_retired_whatsapp_without_home_fallback() -> None:
     config = SimpleNamespace(
-        platforms={Platform.WHATSAPP: whatsapp_cfg},
+        platforms={},
         get_home_channel=lambda _platform: SimpleNamespace(chat_id="15551234567@s.whatsapp.net"),
     )
 
@@ -353,17 +352,9 @@ def test_send_message_routes_whatsapp_group_jid_without_home_fallback() -> None:
             )
         )
 
-    assert result["success"] is True
-    assert "note" not in result
-    send_mock.assert_awaited_once_with(
-        Platform.WHATSAPP,
-        whatsapp_cfg,
-        "120363408391911677@g.us",
-        "hello group",
-        thread_id=None,
-        media_files=[],
-        force_document=False,
-    )
+    assert "could not resolve" in result["error"].lower()
+    assert "whatsapp" in result["error"].lower()
+    send_mock.assert_not_awaited()
 
 
 def test_resolved_opaque_plugin_target_uses_directory_id() -> None:
@@ -523,11 +514,10 @@ def test_unresolved_builtin_target_passes_through_when_requested() -> None:
 
 
 
-def test_photon_group_guid_passes_through_when_requested() -> None:
-    """The reported regression case: a photon group GUID matches no parser
+def test_plugin_group_guid_passes_through_when_requested() -> None:
+    """A plugin group GUID matches no parser
     pattern (only DM GUIDs have an explicit rule) and no directory entry.
-    Photon registers as a parser-less plugin platform, so the pass-through
-    applies once platforms are prepared."""
+    Parser-less plugin platforms keep unresolved references when explicitly requested."""
     from gateway.outbound.send import (
         prepare_send_message_platforms,
         resolve_send_target,
@@ -536,11 +526,11 @@ def test_photon_group_guid_passes_through_when_requested() -> None:
     prepare_send_message_platforms()
     with patch("gateway.channel_directory.resolve_channel_name", return_value=None):
         chat_id, thread_id, error = resolve_send_target(
-            "photon", "iMessage;+;chat527148912345", pass_unresolved_references=True
+            "signal", "group-opaque-identifier", pass_unresolved_references=True
         )
 
     assert error is None
-    assert chat_id == "iMessage;+;chat527148912345"
+    assert chat_id == "group-opaque-identifier"
     assert thread_id is None
 
 

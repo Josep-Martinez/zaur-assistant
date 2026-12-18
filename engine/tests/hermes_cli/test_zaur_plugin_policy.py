@@ -236,7 +236,7 @@ def test_locked_plugin_runtime_marks_import_without_initialization_on_register_e
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.setattr("hermes_cli.plugins.get_bundled_plugins_dir", lambda: bundled)
     manager = PluginManager(scope_key=str(home), owner_home=home)
-    monkeypatch.setattr(manager, "_scan_entry_points", lambda: [])
+    monkeypatch.setattr(manager, "_scan_entry_points", list)
 
     with caplog.at_level("INFO", logger="hermes_cli.plugins"):
         manager.discover_and_load()
@@ -319,7 +319,7 @@ def test_normal_hermes_keeps_bundled_backend_default_load(tmp_path, monkeypatch)
 
 
 def test_locked_plugin_list_reports_allowlist_status_without_claiming_import(tmp_path, monkeypatch):
-    import hermes_cli.plugins_cmd as plugins_cmd
+    from hermes_cli import plugins_cmd
 
     home = tmp_path / "home"
     bundled = tmp_path / "bundled"
@@ -606,7 +606,7 @@ def test_locked_custom_exception_still_obeys_disabled_list(tmp_path, monkeypatch
 
 
 def test_locked_provider_entrypoint_is_not_imported_with_empty_allowlist(tmp_path, monkeypatch):
-    import importlib.metadata as metadata
+    from importlib import metadata
     import providers
 
     home = tmp_path / "home"

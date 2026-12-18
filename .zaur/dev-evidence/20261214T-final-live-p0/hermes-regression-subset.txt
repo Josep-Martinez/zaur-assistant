@@ -1,0 +1,13 @@
+Snapshot: da510b3f929fd91df3490a542e0d1bb11646c963
+Platform: macOS arm64, engine/.venv; canonical Hermes runner with isolated env
+Command:
+HERMES_PYTHON="$PWD/.venv/bin/python" bash scripts/run_tests.sh \
+  tests/agent/test_memory_provider_caller_profile.py \
+  tests/gateway/relay/test_relay_attachment_filenames.py \
+  tests/gateway/test_authority_busy_plaintext_approval.py \
+  tests/gateway/test_authority_busy_preempt_parity.py \
+  tests/gateway/test_bootstrap_early_exit_teardown.py \
+  tests/gateway/test_claim_reopen_off_loop.py -q
+Exit: 0
+Result: 6 files, 51 passed, 0 failed, 4.3s with 10 workers.
+Classification: adapts regression fixtures away from the deliberately removed WhatsApp adapter while retaining authorization assertions; no runtime behavior or product channel was restored. The previous subset failure was 7 failures in these representative files. This is not the full canonical Hermes suite.

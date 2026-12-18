@@ -1,0 +1,10 @@
+Hermes canonical slice 3/4, diagnostic first run
+Date: 2026-12-14
+Branch: Fase_1C-Inferencia_local_real
+Code under test: f01dbacc (before approval timing adjustment)
+Command: HERMES_PYTHON="$PWD/.venv/bin/python" bash scripts/run_tests.sh tests/agent/ tests/approval/ tests/cron/ tests/gateway/ tests/persistence_sqlite/ tests/security/ tests/tools/ tests/tui_gateway/test_tui_gateway_ws.py tests/hermes_cli/test_zaur_plugin_policy.py tests/hermes_cli/test_relay_shared_metrics_runtime.py tests/hermes_cli/test_shared_metrics_update_stop_reasons.py tests/hermes_cli/test_shared_metrics_desktop.py --slice 3/4 -q
+Result: 1,223 files; 12,948 passed; 2 failed; 255 skipped; 855.6s; 10 workers.
+Failures: two parameters of tests/approval/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::test_repeated_launcher_words_scan_in_linear_time.
+Cause: an absolute 2-second perf_counter threshold included parallel runner scheduling; one measured 2.82 seconds under load. The same test file passed in isolation. This was classified as a timing-test instability, not hidden or skipped.
+Correction: commit 8e88bb17 changed that test to process_time, which measures parser CPU work. Targeted validation at that revision: 226 passed, 0 failed.
+The canonical slice must be rerun at the corrected revision before its result can be called passing.

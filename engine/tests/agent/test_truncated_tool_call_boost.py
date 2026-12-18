@@ -69,3 +69,16 @@ def test_boost_clamped_to_known_model_output_limit(site):
 
 def test_small_explicit_max_tokens_ladder_still_capped_at_floor():
     assert _tool_call_budgets(_agent(4096, None)) == [8192, 16384, 32768, 32768]
+
+
+@pytest.mark.parametrize("site", SITES)
+def test_zaur_locked_output_limit_caps_each_retry_when_initial_cap_is_omitted(site):
+    agent = _agent(None, None, _zaur_output_token_limit=768)
+    assert site(agent) == [768] * 4
+
+
+def test_unlocked_retry_ladder_keeps_generic_behavior():
+    from agent.turn_truncation import boosted_output_cap
+
+    agent = _agent(None, None)
+    assert boosted_output_cap(agent, None, 1) == 8192

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -57,10 +57,10 @@ test('explicitly prepares a fresh locked runtime once, inside the virtual store'
   const { source, packageRoot, executable } = fixture()
   const env = { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1', ELECTRON_OVERRIDE_DIST_PATH: 'foreign',
     ELECTRON_INSTALL_PLATFORM: 'foreign', ELECTRON_INSTALL_ARCH: 'foreign' }
-  expect(prepareElectronRuntime({ source, env })).toBe(executable)
+  expect(prepareElectronRuntime({ source, env })).toBe(realpathSync(executable))
   expect(readFileSync(join(packageRoot, 'installer-calls'), 'utf8')).toBe('install\n')
-  expect(prepareElectronRuntime({ source, install: false })).toBe(executable)
-  expect(prepareElectronRuntime({ source })).toBe(executable)
+  expect(prepareElectronRuntime({ source, install: false })).toBe(realpathSync(executable))
+  expect(prepareElectronRuntime({ source })).toBe(realpathSync(executable))
   expect(readFileSync(join(packageRoot, 'installer-calls'), 'utf8')).toBe('install\n')
   expect(existsSync(join(packageRoot, 'lazy-entry-executed'))).toBe(false)
 })

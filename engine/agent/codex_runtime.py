@@ -1462,7 +1462,8 @@ def run_codex_stream(agent, api_kwargs: dict, client: Any = None, on_first_delta
                     chunk_adapter=lambda chunk: chunk,
                     completed_response_predicate=lambda r: bool(hasattr(r, "output") and not hasattr(r, "__iter__")),
                     metadata={"api_mode": "codex_responses", "call_role": call_role, "retry_count": attempt,
-                              "api_request_id": getattr(agent, "_current_api_request_id", None)},
+                              "api_request_id": getattr(agent, "_current_api_request_id", None),
+                              "_zaur_output_token_limit": getattr(agent, "_zaur_output_token_limit", None)},
                     defer_logical_completion=True,
                 )
                 final = _consume_codex_event_stream(

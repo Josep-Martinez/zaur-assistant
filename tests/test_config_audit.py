@@ -34,15 +34,22 @@ class ConfigAuditTests(unittest.TestCase):
         self.assertTrue(any("fallback_providers" in error for error in errors))
         self.assertTrue(any("unexpected network endpoint" in error for error in errors))
 
+    def test_local_qwen_openai_compatibility_disables_default_thinking(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered_text = original.replace("  reasoning_effort: none\n", "")
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / "config.yaml"
+            altered.write_text(altered_text)
+            errors = audit_config(altered)
+        self.assertTrue(any("reasoning_effort: none" in error for error in errors))
+
     def test_zaur_locked_security_profile_is_required(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         for altered_text in (
-            original.replace("security_profile: locked-v1\n", "security_profile: off\n"),
             original.replace(
-                "zaur:\n  # Activates deterministic capability denials in this ZAUR-patched Hermes runtime.\n"
-                "  security_profile: locked-v1\n\n",
-                "",
+                "security_profile: locked-v1\n", "security_profile: off\n"
             ),
+            original.replace("  security_profile: locked-v1\n", ""),
         ):
             with self.subTest(altered=altered_text[:80]):
                 with tempfile.TemporaryDirectory() as directory:
@@ -95,6 +102,19 @@ class ConfigAuditTests(unittest.TestCase):
             errors = audit_config(altered)
         self.assertTrue(any("memory writes" in error for error in errors))
 
+    def test_locked_profile_requires_sqlite_provider_under_memory_section(self) -> None:
+        original = CONFIG.read_text(encoding="utf-8")
+        altered = original.replace(
+            "  provider: zaur_sqlite\n",
+            "\n# This unrelated key must not satisfy the memory provider policy.\n"
+            "other:\n  provider: zaur_sqlite\n",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.yaml"
+            config.write_text(altered)
+            errors = audit_config(config)
+        self.assertTrue(any("SQLite memory provider" in error for error in errors))
+
     def test_mcp_server_declaration_is_rejected(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
         altered_text = original.replace(
@@ -135,7 +155,9 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_local_cli_toolsets_must_start_empty(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("platform_toolsets:\n  cli: []", "platform_toolsets:\n  cli: [terminal]")
+        altered_text = original.replace(
+            "platform_toolsets:\n  cli: []", "platform_toolsets:\n  cli: [terminal]"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)
@@ -144,7 +166,9 @@ class ConfigAuditTests(unittest.TestCase):
 
     def test_approvals_must_start_manual(self) -> None:
         original = CONFIG.read_text(encoding="utf-8")
-        altered_text = original.replace("approvals:\n  mode: manual", "approvals:\n  mode: off")
+        altered_text = original.replace(
+            "approvals:\n  mode: manual", "approvals:\n  mode: off"
+        )
         with tempfile.TemporaryDirectory() as directory:
             altered = Path(directory) / "config.yaml"
             altered.write_text(altered_text)

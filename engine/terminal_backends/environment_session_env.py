@@ -128,9 +128,88 @@ def _eval_capturing_pipestatus(escaped: str) -> str:
 
 
 def _can_capture_pipestatus(command: str) -> bool:
-    """An unterminated heredoc would read the capture line as its body (into the user's
-    file), and a trailing ``\\`` would join onto it: such commands run unchanged."""
-    return "<<" not in command and not command.endswith("\\")
+    """Only append the capture when it cannot complete an unfinished shell construct.
+
+    An unterminated heredoc would read the capture line as its body (into the user's file),
+    a trailing ``\\`` would join onto it, and an unmatched quote or command substitution
+    would absorb the capture into ``eval``'s parse error and change its exit status.
+    """
+    if "<<" in command or command.endswith("\\"):
+        return False
+    return not _incomplete_shell_construct(command)
+
+
+def _incomplete_shell_construct(command: str) -> bool:
+    """Whether the lexical checks can prove command text is incomplete.
+
+    Bash's ``eval`` reports a parser error as status 1, while parsing the same text as a
+    ``bash -c`` program reports status 2. Such text bypasses pipeline capture and the wrapper
+    restores that parser status after ``eval``; valid commands continue through ``eval``.
+    """
+    # Keep heredoc bodies and terminal continuations out of this lightweight lexer.
+    # Their contents are not parsed as ordinary command words, and Bash treats a
+    # terminal backslash as a continuation at end-of-input.
+    if "<<" in command or command.endswith("\\"):
+        return False
+
+    contexts = [{"quote": "", "depth": 0, "escaped": False, "comment": False, "word_start": True}]
+    index = 0
+    while index < len(command):
+        context = contexts[-1]
+        char = command[index]
+        if context["comment"]:
+            if char == "\n":
+                context["comment"] = False
+                context["word_start"] = True
+            index += 1
+            continue
+        if context["quote"] == "'":
+            if char == "'":
+                context["quote"] = ""
+            index += 1
+            continue
+        if context["escaped"]:
+            context["escaped"] = False
+            context["word_start"] = False
+            index += 1
+            continue
+        if char == "\\" and context["quote"] != "'":
+            context["escaped"] = True
+            index += 1
+            continue
+        if context["quote"] == '"':
+            if char == '"':
+                context["quote"] = ""
+            elif command.startswith("$(", index):
+                contexts.append({"quote": "", "depth": 1, "escaped": False,
+                                 "comment": False, "word_start": True})
+                index += 2
+                continue
+            index += 1
+            continue
+        if char in "'\"":
+            context["quote"] = char
+            context["word_start"] = False
+        elif char == "#" and context["word_start"]:
+            context["comment"] = True
+        elif command.startswith("$(", index):
+            contexts.append({"quote": "", "depth": 1, "escaped": False,
+                             "comment": False, "word_start": True})
+            index += 2
+            continue
+        elif char == "(" and len(contexts) > 1:
+            context["depth"] += 1
+            context["word_start"] = True
+        elif char == ")" and len(contexts) > 1:
+            context["depth"] -= 1
+            if context["depth"] == 0:
+                contexts.pop()
+            else:
+                context["word_start"] = False
+        else:
+            context["word_start"] = char.isspace() or char in ";|&()"
+        index += 1
+    return len(contexts) > 1 or any(context["quote"] for context in contexts)
 
 
 def _cwd_marker_printf(marker: str) -> str:
@@ -311,6 +390,7 @@ def _wrap_command_script(
     ancestor's) and the script reads that open file, never a newer one published meanwhile.
     """
     escaped = command.replace("'", "'\\''")
+    incomplete = _incomplete_shell_construct(command)
     capture = bool(pipe_marker) and _can_capture_pipestatus(command)
     save, restore = _passthrough_save_restore(passthrough_names)
     parts = list(save)
@@ -333,6 +413,7 @@ def _wrap_command_script(
         f"{run} {secret_fd}>&-{f' {secret_src}>&- {secret_restore}<&-' if snapshot_ready and secret_src else ''}"
         if secret_fd else run,
         "__hermes_ec=$?",
+        *( ["__hermes_ec=2"] if incomplete else [] ),
         "umask 077"]
     if snapshot_ready and persist_env:
         dump = _export_dump_excluding_session_vars(

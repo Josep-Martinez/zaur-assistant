@@ -1,10 +1,7 @@
-"""Unit tests for gateway.whatsapp_identity.to_whatsapp_jid.
+"""Pure formatting tests for gateway.whatsapp_identity.to_whatsapp_jid.
 
-``to_whatsapp_jid`` is the outbound inverse of
-``normalize_whatsapp_identifier``: it builds the bridge-safe JID a send
-must use. Baileys' ``jidDecode`` crashes on a bare phone number (#8637),
-so every outbound target must be rewritten to ``<digits>@s.whatsapp.net``
-before it reaches the bridge.
+This helper performs no network or legacy-session lookup: it formats a bare phone as
+``<digits>@s.whatsapp.net`` and preserves already qualified identifiers.
 """
 
 import pytest

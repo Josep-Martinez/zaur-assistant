@@ -39,9 +39,11 @@ def audit_config(path: Path) -> list[str]:
     errors: list[str] = []
     for required in (
         "security_profile: locked-v1",
+        'max_output_tokens: "${ZAUR_MODEL_MAX_OUTPUT_TOKENS}"',
         "provider: custom",
         'default: "${ZAUR_MODEL_NAME}"',
         'base_url: "${ZAUR_LLM_BASE_URL}"',
+        "reasoning_effort: none",
         "fallback_providers: []",
         "allow_lazy_installs: false",
         "enabled: false",
@@ -51,10 +53,10 @@ def audit_config(path: Path) -> list[str]:
         if required not in text:
             errors.append(f"required config entry is missing: {required}")
 
-    if re.search(
-        r"(?ms)^zaur:\n(?:  #[^\n]*\n)*  security_profile: locked-v1\s*$",
-        text,
-    ) is None:
+    if (
+        re.search(r"(?m)^zaur:\n(?:  #[^\n]*\n)*  security_profile: locked-v1$", text)
+        is None
+    ):
         errors.append("ZAUR security profile must be locked-v1")
 
     match = re.search(r"(?ms)^  disabled_toolsets:\n((?:^    - [a-z0-9_]+\n)+)", text)
@@ -98,6 +100,13 @@ def audit_config(path: Path) -> list[str]:
         is None
     ):
         errors.append("memory writes must require approval")
+    memory_section = re.search(r"(?ms)^memory:\n(?P<body>(?:[ \t]+[^\n]*\n)*)", text)
+    if not memory_section or not re.search(
+        r"(?m)^  provider: zaur_sqlite\s*$", memory_section.group("body")
+    ):
+        errors.append(
+            "ZAUR's bundled read-only SQLite memory provider must be selected"
+        )
     if re.search(r"(?ms)^plugins:\n  enabled: \[\]\s*$", text) is None:
         errors.append("plugins must start disabled")
     if re.search(r"(?ms)^platform_toolsets:\n  cli: \[\]\s*$", text) is None:
@@ -107,14 +116,21 @@ def audit_config(path: Path) -> list[str]:
     if re.search(r"(?m)^mcp_servers: \{\}\s*$", text) is None:
         errors.append("ZAUR must not declare MCP servers in its initial profile")
     if re.search(r"(?m)^(?:hooks|hooks_auto_accept)\s*:", text):
-        errors.append("ZAUR must not declare shell hooks, outbound webhooks, or hook auto-approval")
+        errors.append(
+            "ZAUR must not declare shell hooks, outbound webhooks, or hook auto-approval"
+        )
     if re.search(r"(?ms)^webapp:\n  enabled: false\s*$", text) is None:
         errors.append("Hermes Webapp must be explicitly disabled")
-    if re.search(
-        r"(?ms)^telemetry:\n  shared_metrics:\n    enabled: false\n    send: false\s*$",
-        text,
-    ) is None:
-        errors.append("ZAUR shared metrics collection and sending must be explicitly disabled")
+    if (
+        re.search(
+            r"(?ms)^telemetry:\n  shared_metrics:\n    enabled: false\n    send: false\s*$",
+            text,
+        )
+        is None
+    ):
+        errors.append(
+            "ZAUR shared metrics collection and sending must be explicitly disabled"
+        )
 
     if re.search(r"https?://(?!127\.0\.0\.1:11434/)", text):
         errors.append("unexpected network endpoint in Hermes config")

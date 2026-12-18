@@ -105,7 +105,7 @@ def test_telegram_threads_surface_in_messaging_slice_not_recents(tmp_path):
 
     recents_exclude = ("acp", "cron", "kanban", "oneshot", "subagent", "tool",
                        "telegram", "discord", "slack", "mattermost", "matrix",
-                       "signal", "whatsapp", "bluebubbles", "photon",
+                       "signal", "whatsapp", "bluebubbles",
                        "homeassistant", "email", "sms", "webhook", "api_server",
                        "weixin", "wecom", "qqbot", "yuanbao", "dingtalk", "feishu")
     recents = _list_rows(db, 20, exclude_sources=recents_exclude, min_message_count=1,

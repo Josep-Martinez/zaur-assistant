@@ -85,6 +85,41 @@ def test_unintercepted_provider_callback_preserves_client_timeout(
     assert provider_requests[0]["timeout"] == 1800.0
 
 
+def test_locked_zaur_output_limit_is_reapplied_after_relay_rewrite():
+    metadata = {
+        "api_mode": "chat_completions",
+        "_zaur_output_token_limit": 768,
+    }
+    original = {
+        "model": "qwen3.5:4b",
+        "messages": [{"role": "user", "content": "synthetic"}],
+        "max_tokens": 768,
+    }
+    attempt = object.__new__(relay_llm._ManagedAttempt)
+    attempt.request = original
+    attempt.metadata = metadata
+    attempt.body = relay_llm._relay_request_body(original, metadata)
+    attempt.codec_baseline = dict(attempt.body)
+
+    provider_request = attempt.provider_request(
+        SimpleNamespace(content={**attempt.body, "max_tokens": 9_000})
+    )
+
+    assert provider_request["max_tokens"] == 768
+
+
+def test_zaur_output_limit_is_not_forwarded_as_relay_plugin_metadata():
+    metadata = relay_llm._relay_metadata(
+        "custom",
+        {"api_mode": "chat_completions", "_zaur_output_token_limit": 768},
+    )
+
+    assert metadata == {
+        "api_mode": "chat_completions",
+        "hermes.provider": "custom",
+    }
+
+
 def test_sync_execution_uses_canonical_relay_operation_name(relay_turn, monkeypatch):
     relay, _turn = relay_turn
     observed_names = []

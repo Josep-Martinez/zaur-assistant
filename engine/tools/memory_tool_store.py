@@ -35,7 +35,20 @@ def _scan_memory_content(content: str) -> Optional[str]:
 # Why the last refusal/failure in this context happened, for the shared metric only (a closed name from
 # shared_metrics_contract.MEMORY_OP_FAILURE_CLASSES); never part of the result the model sees.
 FAILURE_CLASS: ContextVar[str] = ContextVar("memory_failure_class", default="other")
+_APPROVED_SQLITE_SYNC: ContextVar[Any] = ContextVar(
+    "approved_sqlite_memory_sync", default=None
+)
 _BACKUP_FAILED = " (BACKUP FAILED — file unchanged on disk)"
+
+
+@contextmanager
+def approved_sqlite_memory_sync(callback):
+    """Set a single-use sync hook executed inside the canonical memory file lock."""
+    token = _APPROVED_SQLITE_SYNC.set(callback)
+    try:
+        yield
+    finally:
+        _APPROVED_SQLITE_SYNC.reset(token)
 
 
 def _error(message: str, failure_class: str, **extra) -> dict[str, Any]:
@@ -379,6 +392,20 @@ class MemoryStore:
                 # the drift (with its snapshot) rather than a budget the model cannot meet.
                 if oversized and result.get("success") is False and FAILURE_CLASS.get() == "over_budget":
                     return _drift_error(path, self._drift_backup(target, raw))
+                approved_sync = _APPROVED_SQLITE_SYNC.get()
+                if approved_sync is not None and result.get("success") is True:
+                    # Retry a no-op add under the lock after a previous canonical write.
+                    try:
+                        approved_sync("prepare", target, before, before, {})
+                        approved_sync("finalize", target, before, before, result)
+                    except Exception:
+                        current_raw, current_ok = self._read_raw_checked(path)
+                        if current_ok:
+                            self._set_entries(
+                                target,
+                                list(dict.fromkeys(self._parse_entries(current_raw))),
+                            )
+                        raise
                 return result
             extra_fields = dict(result[2]) if len(result) > 2 else {}
             # An oversized entry is either free text appended without a delimiter or an entry written before the limit was lowered. Pruning is the way
@@ -397,8 +424,39 @@ class MemoryStore:
             from hermes_constants import mkdir_under_hermes_home
 
             mkdir_under_hermes_home(path.parent)
-            self._write_file(path, result[0])
-            return self._success_response(target, result[1], **extra_fields)
+            approved_sync = _APPROVED_SQLITE_SYNC.get()
+            try:
+                if approved_sync is not None:
+                    approved_sync(
+                        "prepare", target, before, list(result[0]), extra_fields
+                    )
+                self._write_file(path, result[0])
+                response = self._success_response(target, result[1], **extra_fields)
+                if approved_sync is not None:
+                    approved_sync(
+                        "finalize", target, before, list(result[0]), response
+                    )
+                return response
+            except Exception:
+                # Reload the canonical state while still holding its lock after any partial failure.
+                current_raw, current_ok = self._read_raw_checked(path)
+                if current_ok:
+                    current = list(dict.fromkeys(self._parse_entries(current_raw)))
+                    self._set_entries(target, current)
+                else:
+                    self._set_entries(target, before)
+                raise
+
+    def with_target_lock(self, target: str, callback):
+        """Run a callback against freshly read canonical entries while holding their lock."""
+        path = self._path_for(target)
+        with self._file_lock(path):
+            raw, read_ok = self._read_raw_checked(path)
+            if not read_ok:
+                raise OSError("canonical memory store could not be read safely")
+            entries = list(dict.fromkeys(self._parse_entries(raw)))
+            self._set_entries(target, entries)
+            return callback(list(entries))
 
     def add(self, target: str, content: str) -> dict[str, Any]:
         """Append a new entry. Returns error if it would exceed the char limit."""

@@ -128,7 +128,7 @@ class TestEditMessageFinalizeSignature:
             ("plugins.platforms.slack.adapter", "SlackAdapter"),
             ("plugins.platforms.matrix.adapter", "MatrixAdapter"),
             ("plugins.platforms.mattermost.adapter", "MattermostAdapter"),
-            ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter"),
+            ("tests.gateway.synthetic_whatsapp_adapter", "SyntheticWhatsAppAdapter"),
         ],
     )
     def test_edit_message_accepts_finalize(self, module_path, class_name):

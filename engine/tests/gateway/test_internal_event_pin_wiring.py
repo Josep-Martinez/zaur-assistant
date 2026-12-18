@@ -463,22 +463,28 @@ async def test_goal_continuation_keeps_channel_pin_through_session_authority(tmp
     import gateway.run as gr
     from gateway.platforms.base import SendResult
     from gateway.session_authority import initialize_session_authority
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from tests.gateway.synthetic_whatsapp_adapter import SyntheticWhatsAppAdapter as WhatsAppAdapter
     from tests.waiting import async_wait_until
 
     chat = "15551234567@s.whatsapp.net"
-    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "15551234567")
+    monkeypatch.setenv("WHATSAPP_CLOUD_ALLOWED_USERS", "15551234567")
     monkeypatch.setattr(gr, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "fake"})
     runner = gr.GatewayRunner(GatewayConfig(sessions_dir=tmp_path / "sessions"))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={
-        "text_batch_delay_seconds": 0, "session_path": str(tmp_path / "wa")}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+        "text_batch_delay_seconds": 0, "session_path": str(tmp_path / "wa"),
+        "dm_policy": "allowlist", "allow_from": ["15551234567"],
+    }))
+    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP_CLOUD: adapter}
     authority = await initialize_session_authority(runner, profile_id="default", instance_id="pins")
     runner._wire_adapter_handlers(adapter)
     calls: list[dict] = []
     _capture(runner, calls)
     monkeypatch.setattr(adapter, "send", AsyncMock(return_value=SendResult(success=True, message_id="s")))
-    source = adapter.build_source(chat_id=chat, user_id=chat, chat_type="dm", message_id=origin_message_id)
+    # Cloud access policy receives the normalized sender number, while the chat id remains a
+    # transport-shaped JID. Keep this synthetic adapter test independent of a live channel.
+    source = adapter.build_source(
+        chat_id=chat, user_id="15551234567", chat_type="dm", message_id=origin_message_id,
+    )
     run_agent = runner._run_agent
 
     async def run_and_continue(**kw):

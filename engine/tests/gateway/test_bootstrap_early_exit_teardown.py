@@ -5,8 +5,23 @@ import threading
 import pytest
 
 
+@pytest.fixture
+def _bootstrap_probe_platform():
+    from gateway.platform_registry import PlatformEntry, platform_registry
+
+    platform_registry.register(PlatformEntry(
+        name='bootstrapprobe', label='Bootstrap Probe', adapter_factory=lambda cfg: None,
+        check_fn=lambda: True, allow_all_env='BOOTSTRAPPROBE_ALLOW_ALL_USERS',
+        own_policy_env=('BOOTSTRAPPROBE_DM_POLICY', 'BOOTSTRAPPROBE_GROUP_POLICY'),
+    ))
+    try:
+        yield
+    finally:
+        platform_registry.unregister('bootstrapprobe')
+
+
 @pytest.mark.asyncio
-async def test_refused_startup_keeps_startup_failed_and_crash_recovery(monkeypatch):
+async def test_refused_startup_keeps_startup_failed_and_crash_recovery(monkeypatch, _bootstrap_probe_platform):
     from gateway import run as gateway_run
     from gateway.config import GatewayConfig, Platform, PlatformConfig
     from gateway.run_bootstrap import start_gateway
@@ -16,10 +31,12 @@ async def test_refused_startup_keeps_startup_failed_and_crash_recovery(monkeypat
     home = get_hermes_home()
     home.chmod(0o700)
     monkeypatch.setattr(gateway_run, '_hermes_home', home)
-    for name in ('GATEWAY_ALLOW_ALL_USERS', 'WHATSAPP_ALLOW_ALL_USERS', 'WHATSAPP_DM_POLICY'):
+    for name in ('GATEWAY_ALLOW_ALL_USERS', 'BOOTSTRAPPROBE_ALLOW_ALL_USERS',
+                 'BOOTSTRAPPROBE_DM_POLICY', 'BOOTSTRAPPROBE_GROUP_POLICY'):
         monkeypatch.delenv(name, raising=False)
-    # The open-DM refusal: start() writes startup_failed and requests a clean exit before recovery.
-    config = GatewayConfig(platforms={Platform.WHATSAPP: PlatformConfig(
+    # A test-only plugin fixture exercises the generic own-policy startup refusal without
+    # enabling a retired channel or constructing a network adapter.
+    config = GatewayConfig(platforms={Platform('bootstrapprobe'): PlatformConfig(
         enabled=True, extra={'dm_policy': 'open'})})
 
     assert await asyncio.wait_for(start_gateway(config), 30) is True

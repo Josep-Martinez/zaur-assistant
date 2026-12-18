@@ -1,5 +1,6 @@
 """Tests for tools/memory_tool.py — MemoryStore, security scanning, and tool dispatcher."""
 
+import builtins
 import json
 import os
 import stat
@@ -1050,3 +1051,19 @@ class TestBackgroundReviewDeleteGate:
             reset_current_write_origin(token)
         assert result["success"] is True
         assert "rewritten by refine" in store._entries_for("memory")
+
+
+def test_memory_write_is_refused_when_approval_module_cannot_load(store, monkeypatch):
+    original_import = builtins.__import__
+
+    def deny_write_approval(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "approval" and "write_approval" in fromlist:
+            raise ImportError("synthetic approval module failure")
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", deny_write_approval)
+    result = json.loads(memory_tool(action="add", target="memory", content="synthetic note", store=store))
+
+    assert result["success"] is False
+    assert "approval controls are unavailable" in result["error"]
+    assert "synthetic note" not in store._entries_for("memory")

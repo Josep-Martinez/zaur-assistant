@@ -17,11 +17,7 @@ from typing import Optional
 from gateway.bot_loop_guard import BotLoopGuard
 from gateway.config import Platform
 from gateway.session import SessionSource
-from gateway.session_identity import receiving_bridge_home
-from gateway.whatsapp_identity import (
-    expand_whatsapp_aliases as _expand_whatsapp_auth_aliases,
-    normalize_whatsapp_identifier as _normalize_whatsapp_identifier,
-)
+from gateway.whatsapp_identity import normalize_whatsapp_identifier as _normalize_whatsapp_identifier
 
 _GROUP_CHAT_TYPES = frozenset({"group", "forum", "channel"})
 _GROUP_FORUM_TYPES = frozenset({"group", "forum"})
@@ -177,11 +173,12 @@ def _principal_matches_allowlist(source, user_id: str, allowed_ids: set) -> bool
     """Whether *user_id* (under any platform-specific alias) is in *allowed_ids*."""
     check_ids = {user_id}
 
-    # WhatsApp (Baileys + Cloud): phone<->LID / JID aliases match the same principal.
-    if source.platform in {Platform.WHATSAPP, Platform.WHATSAPP_CLOUD}:
-        bridge_home = receiving_bridge_home(source)
-        allowed_ids = set().union(*(_expand_whatsapp_auth_aliases(a, bridge_home) for a in allowed_ids)) or allowed_ids
-        check_ids.update(_expand_whatsapp_auth_aliases(user_id, bridge_home))
+    # Official Cloud IDs are phone numbers. Normalize their spelling only; never consult a
+    # historical Baileys LID mapping to broaden an authorization decision.
+    if source.platform == Platform.WHATSAPP_CLOUD:
+        if "@lid" in str(user_id or "").lower():
+            return False
+        allowed_ids = {_normalize_whatsapp_identifier(a) for a in allowed_ids}
         normalized_user_id = _normalize_whatsapp_identifier(user_id)
         if normalized_user_id:
             check_ids.add(normalized_user_id)

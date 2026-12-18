@@ -49,7 +49,6 @@ let
   pnpm = pmPackages.pnpm // {
     inherit nodejs-slim;
   };
-  node_gyp_11_4_0 = callPackage ./node-gyp-11-4-0.nix { nodejs = nodejs; };
   # bin/npm and bin/npx are the pinned npm; the rest of the tree (node,
   # include/node headers, lib/node_modules/node's own bundled npm) is the
   # pinned node. A plain symlinkJoin cannot express that: both paths carry
@@ -339,7 +338,6 @@ let
 in
 {
   inherit pythonSrc nodejs pnpm pnpmDeps;
-  node-gyp = node_gyp_11_4_0;
 
   # Bring the shared root lockfile up to date with the manifests, refresh
   # the pnpmDeps hash for it, and verify all pnpm packages still build.
@@ -370,7 +368,7 @@ in
     fi
     echo "$hash" > nix/pnpm-deps-hash
 
-    nix build .#tui .#web .#webapp .#desktop
+    nix build .#tui .#web .#webapp
     echo "Lockfile and pnpmDeps hash updated and all pnpm packages built."
   '';
 

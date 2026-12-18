@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 ROOT_NAMES = ("data", "config", "credentials")
@@ -88,7 +88,7 @@ def create_archive(args: argparse.Namespace) -> int:
         if not path.is_dir() or path.is_symlink():
             raise RuntimeError(f"{name} source must be an existing real directory")
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     output = backup_dir / f"zaur-{stamp}-{secrets.token_hex(3)}.tar.gz.age"
     for name, path in sources.items():
         archive_tree_size(path, name)

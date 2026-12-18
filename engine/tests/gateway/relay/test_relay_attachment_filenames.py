@@ -17,6 +17,7 @@ import asyncio
 import os
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -290,20 +291,19 @@ def test_audio_and_video_file_notes_use_the_original_name():
 
 @pytest.mark.asyncio
 async def test_native_admission_envelope_round_trips_the_names(tmp_path, monkeypatch):
-    from dataclasses import replace
-
     from gateway.config import GatewayConfig, Platform, PlatformConfig
     from gateway.run import GatewayRunner
     from gateway.session_authority import initialize_session_authority
     from gateway.session_envelope import restore_native, snapshot_native
     from persistence.core.errors import AuthorityRefusal
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from tests.gateway.restart_test_helpers import RestartTestAdapter
 
-    chat = "15551234567@s.whatsapp.net"
-    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "15551234567")
+    chat = "123456"
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", chat)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / "sessions"))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={"session_path": str(tmp_path / "wa")}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = RestartTestAdapter()
+    adapter.config.extra.update({"allow_from": [chat], "group_allow_from": [chat]})
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id="default", instance_id="names")
     files = []
     for stem in ("one", "two"):

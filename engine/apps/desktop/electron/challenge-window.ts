@@ -1,4 +1,7 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, Session } from 'electron'
+import type { ChallengeOutcome } from '../src/lib/host-contracts'
+
+export type { ChallengeOutcome } from '../src/lib/host-contracts'
 
 import { createWindowOpenHandler } from './window-open-policy'
 
@@ -36,8 +39,7 @@ import { createWindowOpenHandler } from './window-open-policy'
 export type ChallengePhase = 'working' | 'interactive' | 'done' | 'failed'
 
 // The contract's ``free_tier.challenge_result`` outcomes minus the renderer-only 'unsupported';
-// the renderer reports these through that type, so a drift fails its typecheck.
-export type ChallengeOutcome = 'done' | 'failed' | 'closed' | 'timeout' | 'refused' | 'error'
+// the renderer reports these through the shared host contract, so a drift fails its typecheck.
 
 export interface ChallengeRequest {
   url: string

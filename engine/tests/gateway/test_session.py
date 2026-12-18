@@ -493,8 +493,7 @@ class TestSessionStoreLookup:
 
 
 class TestWhatsAppSessionKeyConsistency:
-    """Regression: WhatsApp session keys must collapse JID/LID aliases to a
-    single stable identity for both DM chat_ids and group participant_ids."""
+    """Cloud session keys normalize phone spellings without legacy LID aliases."""
 
     @pytest.fixture()
     def store(self, tmp_path):
@@ -506,37 +505,33 @@ class TestWhatsAppSessionKeyConsistency:
         return s
 
 
-    def test_whatsapp_group_participant_aliases_share_session_key(self, tmp_path, monkeypatch):
-        """With group_sessions_per_user, the same human flipping between
-        phone-JID and LID inside a group must not produce two isolated
-        per-user sessions."""
-        tmp_home = tmp_path / "hermes-home"
-        mapping_dir = tmp_home / "whatsapp" / "session"
-        mapping_dir.mkdir(parents=True, exist_ok=True)
-        (mapping_dir / "lid-mapping-999999999999999.json").write_text(
-            json.dumps("15551234567@s.whatsapp.net"),
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("HERMES_HOME", str(tmp_home))
-
-        lid_source = SessionSource(
-            platform=Platform.WHATSAPP,
+    def test_cloud_group_participant_phone_jid_shares_session_key(self):
+        bare_source = SessionSource(
+            platform=Platform.WHATSAPP_CLOUD,
             chat_id="120363000000000000@g.us",
             chat_type="group",
-            user_id="999999999999999@lid",
+            user_id="15551234567",
             user_name="Group Member",
         )
-        phone_source = SessionSource(
-            platform=Platform.WHATSAPP,
+        jid_source = SessionSource(
+            platform=Platform.WHATSAPP_CLOUD,
             chat_id="120363000000000000@g.us",
             chat_type="group",
             user_id="15551234567@s.whatsapp.net",
             user_name="Group Member",
         )
+        lid_source = SessionSource(
+            platform=Platform.WHATSAPP_CLOUD,
+            chat_id="120363000000000000@g.us",
+            chat_type="group",
+            user_id="15551234567@lid",
+            user_name="Group Member",
+        )
 
-        expected = "agent:main:whatsapp:group:120363000000000000@g.us:15551234567"
-        assert build_session_key(lid_source, group_sessions_per_user=True) == expected
-        assert build_session_key(phone_source, group_sessions_per_user=True) == expected
+        expected = "agent:main:whatsapp_cloud:group:120363000000000000@g.us:15551234567"
+        assert build_session_key(bare_source, group_sessions_per_user=True) == expected
+        assert build_session_key(jid_source, group_sessions_per_user=True) == expected
+        assert build_session_key(lid_source, group_sessions_per_user=True) != expected
 
 
     def test_store_shares_group_sessions_when_disabled_in_config(self, store):
@@ -848,18 +843,10 @@ class TestWhatsAppIdentifierPublicHelpers:
         assert normalize_whatsapp_identifier(None) == ""  # type: ignore[arg-type]
 
 
-    def test_canonical_walks_lid_mapping(self, tmp_path, monkeypatch):
-        """LID is resolved to its paired phone identity via lid-mapping files."""
-        mapping_dir = tmp_path / "whatsapp" / "session"
-        mapping_dir.mkdir(parents=True, exist_ok=True)
-        (mapping_dir / "lid-mapping-999999999999999.json").write_text(
-            json.dumps("15551234567@s.whatsapp.net"),
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-
+    def test_canonical_normalizes_phone_but_keeps_lid_distinct(self):
+        """Cloud phone normalization does not read or infer Baileys LID mappings."""
         canonical = canonical_whatsapp_identifier("999999999999999@lid")
-        assert canonical == "15551234567"
+        assert canonical == "999999999999999@lid"
         assert canonical_whatsapp_identifier("15551234567@s.whatsapp.net") == "15551234567"
 
 

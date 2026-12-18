@@ -1,6 +1,6 @@
 # ADR 0001: Usar Hermes Agent como runtime
 
-- **Estado:** Aceptada; runtime v0.23.6 validado parcialmente en Docker ARM64 con modo mock. El build/smoke y los gates locked pasaron; el `PluginManager` descubrió 55 manifests sin imports/inicializaciones generales; el subsistema providers cargó la excepción local `custom`. La resolución CLI produjo 0 schemas. Inferencia directa Ollama local pasó; Hermes→Ollama y confinamiento nativo siguen pendientes.
+- **Estado:** Aceptada; runtime v0.23.6 se probó en el perfil Docker aislado macOS y realizó inferencia real local con `qwen3.5:4b`. En la imagen de desarrollo actual, la herramienta sintética de suma se solicitó y despachó mediante allowlist; SQLite guardó un recuerdo solo tras aprobación nativa del operador y se recuperó léxicamente tras reinicio. Esto no valida confinamiento Linux de producción, memoria semántica, gestión de recuerdo desde UI, esquema live ni la matriz completa de recuperación.
 - **Fecha:** 2026-12-06.
 
 ## Contexto
@@ -17,7 +17,7 @@ La modificación del núcleo está permitida cuando exista una necesidad técnic
 
 ## Consecuencias
 
-- El árbol fuente está incorporado bajo `engine/`; el verificador local pasa contra su línea base con CRLF normalizado. Hermes se ejecutó en Docker y respondió al relay mock; el pin upstream no tiene firma verificada.
+- El árbol fuente está incorporado bajo `engine/`; el snapshot actual pasa el cotejo de contenido/rutas/modos con los deltas declarados y CRLF normalizado. El pin upstream no tiene firma verificable.
 - Una configuración local puede ocultar herramientas al modelo, pero no restringe el proceso del SO. El smoke Docker probó controles del contenedor de desarrollo, no aislamiento frente a contenido hostil en Linux/macOS nativo.
 - Actualización exige revisión de código, configuración, dependencias, advisories, pruebas y rollback.
-- El instalador local usa el árbol incorporado y evita clonar Hermes; se ejecutó en build Docker ARM64 y el runtime inició en smoke. Instalación limpia y ciclo de vida nativo siguen pendientes. Requiere descargar dependencias fijadas.
+- El instalador experimental local usa el árbol incorporado y evita clonar Hermes. `./zaur macos install/start/status/health/chat/restart/stop` pasaron en contenedor de desarrollo con red deshabilitada y broker de inferencia por stdio; no es una instalación nativa persistente ni valida Linux de producción.

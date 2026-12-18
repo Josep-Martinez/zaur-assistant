@@ -580,12 +580,23 @@ def check_host_tools_refused(provider: RecordingSandboxProvider, a: Scope, b: Sc
         with _bind(a):
             for name in names:
                 result = call_tool(name, {}, task_id="t")
-                assert "not available to a hosted agent" in json.dumps(result), f"{name} was not refused: {result}"
+                serialized = json.dumps(result)
+                if name == "zaur_test_add":
+                    # ZAUR's test-only calculator has a stricter, profile-specific denial message.
+                    # Its dispatch must remain refused before reaching this patched handler.
+                    assert "Only the explicitly granted ZAUR calculator test surface is authorized." in serialized, (
+                        f"{name} did not receive its ZAUR-specific refusal: {result}"
+                    )
+                else:
+                    assert "not available to a hosted agent" in serialized, f"{name} was not refused: {result}"
         assert not reached, f"a refused tool's handler ran: {reached}"
         for name in names:  # a local call carries its required arguments, or it is refused before the handler
             required = (registry.get_entry(name).schema.get("parameters") or {}).get("required") or ()
-            call_tool(name, {key: "x" for key in required}, task_id="t")
-        assert sorted(reached) == sorted(names), "a local call no longer reaches its handler"
+            result = call_tool(name, {key: "x" for key in required}, task_id="t")
+            if name == "zaur_test_add":
+                assert "Only the explicitly granted ZAUR calculator test surface is authorized." in json.dumps(result)
+        expected_reached = sorted(name for name in names if name != "zaur_test_add")
+        assert sorted(reached) == expected_reached, "a local call no longer reaches its handler"
     finally:
         for entry, handler, is_async in originals.values():
             entry.handler, entry.is_async = handler, is_async

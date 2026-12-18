@@ -3,52 +3,182 @@ set -Eeuo pipefail
 
 USER_HOME="$HOME"
 BASE_DIR="${ZAUR_HOME:-$USER_HOME/Library/Application Support/ZAUR}"
-HERMES_HOME="$BASE_DIR/hermes"
-RUNTIME_HOME="$BASE_DIR/runtime-home"
-HERMES_COMMAND="$RUNTIME_HOME/.local/bin/hermes"
-export HOME="$RUNTIME_HOME"
-export HERMES_HOME
-export ZAUR_CONFIG_FILE="$BASE_DIR/config/config.yaml"
-export ZAUR_LLM_BASE_URL="http://127.0.0.1:11434/v1"
-export ZAUR_MODEL_NAME="${ZAUR_MODEL_NAME:-}"
-
-PLIST="$USER_HOME/Library/LaunchAgents/com.zaur.hermes.plist"
-LABEL="gui/$(id -u)/com.zaur.hermes"
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -h "$SOURCE" ]]; do
+    LINK_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
+    LINK="$(readlink "$SOURCE")"
+    if [[ "$LINK" == /* ]]; then SOURCE="$LINK"; else SOURCE="$LINK_DIR/$LINK"; fi
+done
+SCRIPT_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
+PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd -P)"
+RUNTIME_CHECKS="$PROJECT_ROOT/scripts/macos/zaur_runtime_checks.py"
 
 usage() {
     cat <<'HELP'
-Usage: ./zaur macos start|stop|restart|status|logs|chat|webapp
+Usage: ./zaur macos install|start|stop|restart|status|logs|ollama-check|health|chat|memory|webapp
 
-The LaunchAgent is created with ./install.sh --enable-launchd.
+For isolated development tests only, start may take one operator-owned opt-in:
+  start --test-tool-profile calculator
+  start --test-memory-profile sqlite-readonly
+  start --test-memory-profile sqlite-approved
+  # enables SQLite writes only after `zaur macos memory preview` and a digest-bound approval
+Restart preserves the active profile unless an explicit profile option is supplied;
+use `--test-tool-profile none` or `--test-memory-profile none` to disable one.
+The tool and memory test profiles cannot be enabled together. Ordinary start has both disabled.
+`sqlite-approved` is an operator-only synthetic-data profile; model tool writes remain staged
+by Hermes and SQLite changes happen only after a native approval.
+Only while that profile is running, `memory pending|preview ID|approve ID SHA256|reject ID`
+reviews one staged add or one pinned patch/remove. Preview shows exact before/after text;
+approval requires the digest returned by preview. Multi-operation destructive batches are rejected.
+It is unavailable in the ordinary locked profile.
+
+start and restart use the experimental, network-disabled Docker runtime. Docker
+must be a local Docker Desktop context; the Engine has no host mounts or network.
+Use `chat --prompt TEXT` or `chat --interactive` for a confined local session.
+Add `--show-session-key` to retain a synthetic session across runtime restarts,
+then pass it to a later prompt with `--resume-session SESSION_ID`. Add
+`--metrics-json` to report sanitized per-turn timing and token counters.
+Logs expose only the ZAUR Hermes gateway log.
 The upstream Webapp is withheld because it exposes terminal and host files.
 HELP
 }
 
+run_isolated_runtime() {
+    local action="$1"
+    shift
+    python3 "$PROJECT_ROOT/scripts/macos/zaur_isolated_runtime.py" \
+        "$action" \
+        --project-root "$PROJECT_ROOT" \
+        --docker-context "${ZAUR_DOCKER_CONTEXT:-desktop-linux}" \
+        --state-dir "$BASE_DIR/isolated-runtime" \
+        "$@"
+}
+
+run_ollama_check() {
+    python3 "$RUNTIME_CHECKS" ollama
+}
+
 case "${1:-}" in
+    install)
+        run_isolated_runtime install
+        ;;
     start)
-        [[ -f "$PLIST" ]] || { printf 'Run ./install.sh --enable-launchd first.\n' >&2; exit 2; }
-        launchctl print "$LABEL" >/dev/null 2>&1 || launchctl bootstrap "gui/$(id -u)" "$PLIST"
-        launchctl kickstart -k "$LABEL"
+        shift
+        run_isolated_runtime start "$@"
         ;;
     stop)
-        launchctl bootout "$LABEL" 2>/dev/null || true
+        run_isolated_runtime stop
         ;;
     restart)
-        "$0" stop
-        "$0" start
+        shift
+        run_isolated_runtime restart "$@"
         ;;
     status)
-        launchctl print "$LABEL"
+        run_isolated_runtime status
         ;;
     logs)
-        tail -f "$BASE_DIR/logs/hermes-gateway.log"
+        case "${2:-}" in
+            "") run_isolated_runtime logs ;;
+            --follow) run_isolated_runtime logs --follow ;;
+            *) printf 'Usage: ./zaur macos logs [--follow]\n' >&2; exit 2 ;;
+        esac
+        ;;
+    ollama-check)
+        run_ollama_check
+        ;;
+    health)
+        run_isolated_runtime health
         ;;
     chat)
-        [[ -n "$ZAUR_MODEL_NAME" ]] || {
-            printf 'Set ZAUR_MODEL_NAME to a preinstalled Ollama model; ZAUR does not download models.\n' >&2
-            exit 14
-        }
-        exec "$HERMES_COMMAND" chat "${@:2}"
+        shift
+        case "${1:-}" in
+            --prompt)
+                [[ $# -ge 2 ]] || { printf 'Usage: ./zaur macos chat --prompt TEXT [--resume-session SESSION_ID] [--show-session-key]\n' >&2; exit 2; }
+                prompt="$2"
+                shift 2
+                runtime_chat_args=(--prompt "$prompt")
+                while (($#)); do
+                    case "$1" in
+                        --resume-session)
+                            [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._:-]+$ && ${#2} -le 256 ]] || {
+                                printf 'Invalid or missing session identifier.\n' >&2
+                                exit 2
+                            }
+                            runtime_chat_args+=(--resume-session "$2")
+                            shift 2
+                            ;;
+                        --show-session-key)
+                            runtime_chat_args+=(--show-session-key)
+                            shift
+                            ;;
+                        --metrics-json)
+                            runtime_chat_args+=(--metrics-json)
+                            shift
+                            ;;
+                        *) printf 'Unsupported chat option: %s\n' "$1" >&2; exit 2 ;;
+                    esac
+                done
+                run_isolated_runtime chat "${runtime_chat_args[@]}"
+                ;;
+            --interactive)
+                shift
+                runtime_chat_args=(--interactive)
+                while (($#)); do
+                    case "$1" in
+                        --resume-session)
+                            [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._:-]+$ && ${#2} -le 256 ]] || {
+                                printf 'Invalid or missing session identifier.\n' >&2
+                                exit 2
+                            }
+                            runtime_chat_args+=(--resume-session "$2")
+                            shift 2
+                            ;;
+                        --show-session-key)
+                            runtime_chat_args+=(--show-session-key)
+                            shift
+                            ;;
+                        --metrics-json)
+                            runtime_chat_args+=(--metrics-json)
+                            shift
+                            ;;
+                        *) printf 'Unsupported chat option: %s\n' "$1" >&2; exit 2 ;;
+                    esac
+                done
+                run_isolated_runtime chat "${runtime_chat_args[@]}"
+                ;;
+            *)
+                printf 'Usage: ./zaur macos chat --prompt TEXT [OPTIONS] | --interactive [OPTIONS]\n' >&2
+                exit 2
+                ;;
+        esac
+        ;;
+    memory)
+        shift
+        action="${1:-}"
+        case "$action" in
+            pending)
+                [[ $# -eq 1 ]] || { printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2; exit 2; }
+                run_isolated_runtime memory --memory-action pending
+                ;;
+            preview|reject)
+                [[ $# -eq 2 && "$2" =~ ^[a-f0-9]{8}$ ]] || {
+                    printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2
+                    exit 2
+                }
+                run_isolated_runtime memory --memory-action "$action" --memory-id "$2"
+                ;;
+            approve)
+                [[ $# -eq 3 && "$2" =~ ^[a-f0-9]{8}$ && "$3" =~ ^[a-f0-9]{64}$ ]] || {
+                    printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2
+                    exit 2
+                }
+                run_isolated_runtime memory --memory-action approve --memory-id "$2" --memory-digest "$3"
+                ;;
+            *)
+                printf 'Usage: ./zaur macos memory pending|preview ID|approve ID SHA256|reject ID\n' >&2
+                exit 2
+                ;;
+        esac
         ;;
     webapp)
         printf 'Hermes Webapp is not enabled: its upstream workspace exposes terminal and host-file access.\n' >&2

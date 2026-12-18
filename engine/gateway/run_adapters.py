@@ -256,7 +256,6 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
             "config": platform_config, "attempts": attempts, "next_retry": now + delay,
             **({"queued_at": now} if queued else {}),
             "credential_claim": self._adapter_credential_claim(platform, adapter),
-            "listener_claim": self._adapter_listener_claim(platform, adapter),
             # The replaced instance: its dedup caches seed each candidate, its held inbound moves on publish.
             "predecessor": adapter,
         }
@@ -1041,7 +1040,7 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
 
     async def _start_secondary_profile_adapters(self) -> int:
         """Bring up adapters for every non-active profile (multiplex only); returns connected count.
-        Each profile connects under its own HERMES_HOME + secret scope; credential/listener collisions
+        Each profile connects under its own HERMES_HOME + secret scope; duplicate credential collisions
         are refused here — the only point seeing every profile's credentials together."""
         from gateway.run import MultiplexConfigError, _multiplex_profile_homes
         from gateway.run_profile_reconcile import profile_serve_signature, record_served_profiles_off_loop
@@ -1089,16 +1088,15 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         return connected
 
     def _primary_resource_claims(self, active: str) -> dict[tuple, str]:
-        """Resource claim -> owning profile for every live or queued primary adapter (credential:
-        one account polled once; listener: one bind+port). A queued retryable primary owns both."""
+        """Credential claim -> owning profile for every live or queued primary adapter."""
         claimed: dict[tuple, str] = {}
         for _plat, _ad in self.adapters.items():
             fp = None if getattr(_ad, "credential_exclusive", True) is False else self._adapter_credential_fingerprint(_ad)
-            for claim in ((_plat, fp) if fp is not None else None, self._adapter_listener_claim(_plat, _ad)):
-                if claim is not None:
-                    claimed[claim] = active
+            claim = (_plat, fp) if fp is not None else None
+            if claim is not None:
+                claimed[claim] = active
         for retry_info in getattr(self, "_failed_platforms", {}).values():
-            for claim_name in ("credential_claim", "listener_claim"):
+            for claim_name in ("credential_claim",):
                 retry_claim = retry_info.get(claim_name)
                 if isinstance(retry_claim, tuple):
                     claimed[retry_claim] = active
@@ -1233,9 +1231,8 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         self, claim, claimed: dict[tuple, str], profile_name: str, platform: Platform, kind: str,
         *, owner_origin: Optional[str] = None, incoming_origin: Optional[str] = None,
     ) -> bool:
-        """Log + park a secondary adapter whose credential/listener another profile owns (True when
-        refused). NOT disconnected: it never connected, and for a same-credential Photon adapter
-        disconnect() would shut down the primary profile's live sidecar."""
+        """Log + park a secondary adapter whose credential another profile owns (True when refused).
+        NOT disconnected: it never connected, and disconnecting could affect the primary adapter."""
         owner = claimed.get(claim) if claim is not None else None
         if owner is None:
             return False
@@ -1843,19 +1840,6 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         return None if fingerprint is None else (platform, fingerprint)
 
     @staticmethod
-    def _adapter_listener_claim(platform: Platform, adapter: Any) -> Optional[tuple]:
-        """Exclusive listener claim (Photon sidecar bind+port): distinct credentials still cannot
-        share a port, so the later adapter is rejected before connect() disturbs the first."""
-        bind = getattr(adapter, "_sidecar_bind", None)
-        if getattr(platform, "value", None) != "photon" or not isinstance(bind, str) or not bind.strip():
-            return None
-        try:
-            port = int(getattr(adapter, "_sidecar_port", None))
-        except (TypeError, ValueError, OverflowError):
-            return None
-        return ("listener", "photon", bind.strip().lower(), port)
-
-    @staticmethod
     def _adapter_credential_fingerprint(adapter: Any) -> Optional[str]:
         """Salted, log-safe hash of an adapter's credential; None when none is discoverable
         (conflict detection is then skipped)."""
@@ -1863,7 +1847,6 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         candidates = [
             (adapter, attr) for attr in (
                 "token", "bot_token", "_token", "api_token", "_bot_token",
-                "_project_secret",  # Photon/Spectrum: project credentials, not a bot token
                 "_app_id",  # Feishu/Lark app_id — stable, log-safe, already the _app_lock_identity
                 "_client_id", "_bot_id",  # Teams / WeCom app-style id pairs
             )

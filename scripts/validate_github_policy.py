@@ -18,13 +18,16 @@ EXPECTED_ACTIONS = {
         "f87e5991a6d7451dcb8d9637bfbc97413f497069",
         "v4.4.1",
     ),
-    "docker/setup-qemu-action": ("1f40c72289eff860ee54a304f1438e3cff362e0a", "v4.3.0"),
+    "docker/setup-qemu-action": ("99012661954931238ded8c8b007157a8430204e1", "v4.4.0"),
 }
 USES_RE = re.compile(r"^\s*uses:\s*(\S+?)(?:\s+#\s*(\S+))?\s*$")
 JOB_RE = re.compile(
-    r"^  ([a-z0-9_-]+):\s*\n(.*?)(?=^  [a-z0-9_-]+:\s*$|\Z)", re.M | re.S
+    r"^  ([a-z0-9_-]+):\s*\n(.*?)(?=^  [a-z0-9_-]+:\s*$|\Z)",
+    re.MULTILINE | re.DOTALL,
 )
-WRITE_PERMISSION_RE = re.compile(r"(?m)^\s+[a-z][a-z0-9_-]*:\s*write\s*$", re.I)
+WRITE_PERMISSION_RE = re.compile(
+    r"(?m)^\s+[a-z][a-z0-9_-]*:\s*write\s*$", re.IGNORECASE
+)
 FORBIDDEN_WORKFLOW_PATTERNS = (
     "pull_request_target:",
     "workflow_run:",

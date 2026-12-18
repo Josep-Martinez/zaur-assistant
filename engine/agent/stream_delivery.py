@@ -149,6 +149,8 @@ class StreamDeliveryMixin:
     def _deliver_to_stream_callbacks(self, text: str) -> bool:
         """Send ``text`` to the display + TTS delta callbacks; True if at least one accepted it.
         Nothing leaves while a ``hold_stream`` plugin holds this turn's reply (``_hold_stream``)."""
+        if getattr(self, "_zaur_memory_mutation_stream_hold", False):
+            return False
         if getattr(self, "_hold_stream", False):
             return False
         results = [self._call_quietly(cb, text) for cb in (self.stream_delta_callback, self._stream_callback)]

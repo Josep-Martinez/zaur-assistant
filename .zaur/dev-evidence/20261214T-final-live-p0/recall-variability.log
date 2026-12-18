@@ -1,0 +1,20 @@
+REPEAT known-window-aisle 1
+zaur> Prefieres sentarte junto al pasillo.zaur-metrics {"stream_delta_count":9,"first_text_delta_seconds":0.3189,"last_text_delta_seconds":0.5881,"message_complete_seconds":0.7474,"turn_with_stats_seconds":0.7511,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":708,"output_tokens_delta":9,"session_avg_latency_seconds":0.61,"session_tokens_per_second":14.64,"model_metadata_context_length":4096}
+
+exit= 0
+REPEAT known-window-aisle 2
+zaur> Junto al pasillo.
+zaur-metrics {"stream_delta_count":6,"first_text_delta_seconds":0.3349,"last_text_delta_seconds":0.4962,"message_complete_seconds":0.6378,"turn_with_stats_seconds":0.6421,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":708,"output_tokens_delta":6,"session_avg_latency_seconds":0.53,"session_tokens_per_second":11.4,"model_metadata_context_length":4096}
+exit= 0
+REPEAT known-window-aisle 3
+zaur> Junto al pasillo.
+zaur-metrics {"stream_delta_count":6,"first_text_delta_seconds":0.1175,"last_text_delta_seconds":0.295,"message_complete_seconds":0.3982,"turn_with_stats_seconds":0.4023,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":708,"output_tokens_delta":6,"session_avg_latency_seconds":0.33,"session_tokens_per_second":18.44,"model_metadata_context_length":4096}
+exit= 0
+REPEAT unknown-car 1
+zaur> I have no access to your personal data; you choose my settings and tools in this session.zaur-metrics {"stream_delta_count":19,"first_text_delta_seconds":0.2654,"last_text_delta_seconds":0.8233,"message_complete_seconds":0.9274,"turn_with_stats_seconds":0.9314,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":553,"output_tokens_delta":19,"session_avg_latency_seconds":0.86,"session_tokens_per_second":22.18,"model_metadata_context_length":4096}
+
+exit= 0
+REPEAT unknown-car 2
+zaur> No conduzco un coche; soy un asistente de inteligencia artificial en una interfaz de terminal.zaur-metrics {"stream_delta_count":21,"first_text_delta_seconds":0.1615,"last_text_delta_seconds":0.8703,"message_complete_seconds":1.0,"turn_with_stats_seconds":1.0029,"model":"qwen3.5:4b","provider":"custom","fallback_model":null,"input_tokens_delta":553,"output_tokens_delta":21,"session_avg_latency_seconds":0.9,"session_tokens_per_second":23.23,"model_metadata_context_length":4096}
+
+exit= 0

@@ -2551,13 +2551,18 @@ def _relay_auxiliary_metadata(
     context["attempt_count"] = attempt_count + 1
     provider_name = str(provider or context.get("provider") or "auxiliary")
     model_name = str(context.get("model") or "unknown")
-    return provider_name, model_name, {
+    metadata = {
         "api_mode": str(api_mode or context.get("api_mode") or "chat_completions"),
         "api_request_id": str(context["request_id"]),
         "call_role": f"auxiliary:{context['task']}",
         "retry_count": attempt_count,
         "auxiliary_task": str(context["task"]),
     }
+    runtime = _RUNTIME_MAIN_CONTEXT.get()
+    output_limit = runtime.get("zaur_output_token_limit") if isinstance(runtime, dict) else None
+    if type(output_limit) is int:
+        metadata["_zaur_output_token_limit"] = output_limit
+    return provider_name, model_name, metadata
 
 
 def _provider_outcome(response: Any, error: Optional[Exception], judged: list) -> Any:
@@ -2698,7 +2703,7 @@ def _runtime_main_value(field: str) -> Any:
 def set_runtime_main(
     provider: str, model: str, *, requested_provider: str = "", base_url: str = "",
     api_key: Any = "", api_mode: str = "", auth_mode: str = "", session_id: str = "",
-    cache_scope: str = "",
+    cache_scope: str = "", zaur_output_token_limit: int | None = None,
 ) -> contextvars.Token:
     """Record the current context's live main runtime for auxiliary routing.
 
@@ -2718,6 +2723,9 @@ def set_runtime_main(
         "auth_mode": (auth_mode or "").strip().lower(),
         "session_id": (session_id or "").strip(),
         "cache_scope": (cache_scope or "").strip(),
+        "zaur_output_token_limit": (
+            zaur_output_token_limit if type(zaur_output_token_limit) is int else None
+        ),
     }
     return _RUNTIME_MAIN_CONTEXT.set(runtime)
 

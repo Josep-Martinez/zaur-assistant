@@ -13,7 +13,7 @@ from gateway.session_envelope import restore_native
 from persistence_assembly import close_stores_under
 from tests.waiting import async_wait_until
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'fixture-chat'
 
 
 @pytest.mark.asyncio
@@ -21,16 +21,16 @@ CHAT = '15551234567@s.whatsapp.net'
 async def test_cancelled_native_capture_releases_unadmitted_bytes(tmp_path, monkeypatch, pause_after_publish):
     import gateway.session_envelope as envelope
     import gateway.session_ingress_media as media
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='cancel-media')
     source_file = tmp_path / 'clip.mp4'
     source_file.write_bytes(b'video-bytes' * 1000)
     event = MessageEvent(text='look', message_type=MessageType.VIDEO, message_id='cancel-v1',
-                         source=adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm'),
+                         source=adapter.build_source(chat_id=CHAT, user_id='fixture-user', chat_type='dm'),
                          media_urls=[str(source_file)], media_types=['video/mp4'])
     entered, release, finished = threading.Event(), threading.Event(), threading.Event()
     original = media.capture_native_media
@@ -71,17 +71,17 @@ async def test_cancelled_native_capture_releases_unadmitted_bytes(tmp_path, monk
 @pytest.mark.asyncio
 async def test_native_capture_error_releases_published_bytes(tmp_path, monkeypatch):
     import gateway.session_ingress_media as media
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='error-media')
     source_file = tmp_path / 'clip.mp4'
     source_file.write_bytes(b'video-bytes' * 1000)
     target = media._media_root() / hashlib.sha256(source_file.read_bytes()).hexdigest() / source_file.name
     event = MessageEvent(text='look', message_type=MessageType.VIDEO, message_id='error-v1',
-                         source=adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm'),
+                         source=adapter.build_source(chat_id=CHAT, user_id='fixture-user', chat_type='dm'),
                          media_urls=[str(source_file)], media_types=['video/mp4'])
 
     def failed_fsync(_directory):
@@ -101,8 +101,8 @@ async def test_native_capture_error_releases_published_bytes(tmp_path, monkeypat
 async def test_native_media_capture_runs_off_loop_and_commits_owned_bytes(tmp_path, monkeypatch):
     import gateway.session_envelope as envelope
     import gateway.session_ingress_media as media
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     loop_thread, captured = threading.current_thread(), []
     real_capture = media.capture_native_media
@@ -113,14 +113,14 @@ async def test_native_media_capture_runs_off_loop_and_commits_owned_bytes(tmp_pa
 
     monkeypatch.setattr(envelope, 'capture_native_media', capture)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='media')
     try:
         attachment = tmp_path / 'clip.mp4'
         attachment.write_bytes(b'video-bytes' * 1000)
         event = MessageEvent(text='look', message_type=MessageType.VIDEO, message_id='v1',
-                             source=adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm'),
+                             source=adapter.build_source(chat_id=CHAT, user_id='fixture-user', chat_type='dm'),
                              media_urls=[str(attachment)], media_types=['video/mp4'])
         receipt = await authority.admit_native(event)
         assert captured == [(False, True)], captured  # worker thread, lease carried by the context
@@ -138,8 +138,8 @@ async def test_native_admission_does_not_rehash_captured_media_on_the_loop(tmp_p
     """After the off-loop capture, admission derives the route's source without re-verifying the
     captured bytes on the owner loop (B1-07 remainder); execution still verifies them."""
     import hashlib
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     loop_thread, on_loop = threading.current_thread(), []
     real_digest = hashlib.file_digest
@@ -149,14 +149,14 @@ async def test_native_admission_does_not_rehash_captured_media_on_the_loop(tmp_p
         return real_digest(*a, **k)
     monkeypatch.setattr(hashlib, 'file_digest', digest)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='media')
     try:
         attachment = tmp_path / 'clip.mp4'
         attachment.write_bytes(b'video-bytes' * 1000)
         event = MessageEvent(text='look', message_type=MessageType.VIDEO, message_id='v2',
-                             source=adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm'),
+                             source=adapter.build_source(chat_id=CHAT, user_id='fixture-user', chat_type='dm'),
                              media_urls=[str(attachment)], media_types=['video/mp4'])
         receipt = await authority.admit_native(event)
         assert receipt.admission_id

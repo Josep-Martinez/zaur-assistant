@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.session_authority import SessionAuthority, initialize_session_authority
@@ -18,7 +18,7 @@ from tests.gateway.test_shared_busy_receive_loop import Adapter
 from tests.waiting import async_wait_until
 from tests.fixtures.storage_holder import raw_holder
 
-X, Y = '15551234567@s.whatsapp.net', '15557654321@s.whatsapp.net'
+X, Y = 'order-chat-x', 'order-chat-y'
 
 
 def _order(authority):
@@ -95,14 +95,14 @@ async def test_media_then_quick_text_keep_arrival_order(tmp_path, monkeypatch, b
 
 
 async def _held_owner(tmp_path, monkeypatch):
-    """Real authority over SQLite, WhatsApp sources, the capture held on an Event; no drain."""
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567,15557654321')
+    """Real authority over SQLite, Telegram test sources and held capture; no drain."""
+    from tests.gateway.test_shared_busy_receive_loop import Adapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', 'fixture-user')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     entered, release = _hold_capture(monkeypatch)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = Adapter()
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='held')
     clip = tmp_path / 'clip.mp4'
     clip.write_bytes(b'video-bytes' * 1000)
@@ -110,11 +110,12 @@ async def _held_owner(tmp_path, monkeypatch):
     def admit(chat, mid, media=False, ingress=False):
         """``ingress``: through the messaging ingress (``admit_message``), else ``admit_native``."""
         from gateway.session_ingress import admit_message
-        source = adapter.build_source(chat_id=chat, user_id=chat, chat_type='dm')
+        source = adapter.build_source(chat_id=chat, user_id='fixture-user', chat_type='dm')
         event = _video(source, mid, clip) if media else MessageEvent(text='text ' + mid, source=source,
                                                                        message_id=mid)
         return asyncio.create_task(admit_message(authority, event) if ingress else authority.admit_native(event))
-    route = lambda chat: runner._session_key_for_source(adapter.build_source(chat_id=chat, user_id=chat, chat_type='dm'))
+    route = lambda chat: runner._session_key_for_source(adapter.build_source(
+        chat_id=chat, user_id='fixture-user', chat_type='dm'))
     return authority, entered, release, admit, route
 
 

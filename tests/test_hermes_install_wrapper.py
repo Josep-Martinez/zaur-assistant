@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class HermesInstallWrapperTests(unittest.TestCase):
-    def test_partial_install_cleanup_keeps_retryable_dir_when_parent_is_not_writable(self) -> None:
+    def test_partial_install_cleanup_keeps_retryable_dir_when_parent_is_not_writable(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory(prefix="zaur-install-wrapper-") as temporary:
             temp_root = Path(temporary)
             project = temp_root / "project"
@@ -29,8 +31,13 @@ class HermesInstallWrapperTests(unittest.TestCase):
             install_parent.mkdir()
             install_dir.mkdir()
 
-            shutil.copy2(ROOT / "scripts/install-hermes.sh", scripts / "install-hermes.sh")
-            shutil.copy2(ROOT / "scripts/stage_hermes_payload.py", scripts / "stage_hermes_payload.py")
+            shutil.copy2(
+                ROOT / "scripts/install-hermes.sh", scripts / "install-hermes.sh"
+            )
+            shutil.copy2(
+                ROOT / "scripts/stage_hermes_payload.py",
+                scripts / "stage_hermes_payload.py",
+            )
             shutil.copy2(ROOT / "versions.env", project / "versions.env")
 
             for relative, content in {

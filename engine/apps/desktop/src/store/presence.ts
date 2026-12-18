@@ -16,7 +16,7 @@
 
 import type { ClientActivityParams } from '@hermes/shared'
 
-import type { PresenceSnapshot } from '../../electron/presence'
+import type { PresenceSnapshot } from '../lib/host-contracts'
 
 import { $browserNotificationPermission } from './browser-notification-permission'
 import { $gateway } from './gateway'

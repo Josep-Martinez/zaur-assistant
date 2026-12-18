@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import re
+import stat
 import time
 import uuid
 from contextlib import suppress
@@ -40,9 +41,16 @@ _SUBSYSTEMS = (MEMORY, SKILLS)
 # state — to disable a subsystem use its own enable flag (e.g. ``memory.memory_enabled``).
 CONFIG_KEY = "write_approval"
 _TRUTHY_STRINGS = frozenset({"on", "true", "yes", "1", "approve", "enabled"})
+_PENDING_ID_RE = re.compile(r"^[a-f0-9]{8}$")
+# Pending approval records can contain skill content, so allow a bounded amount
+# above the skill manager's per-file limit while preventing unbounded JSON reads.
+MAX_PENDING_RECORD_BYTES = 2 * 1024 * 1024
+# Bound directory enumeration and the number of records parsed in one listing.
+MAX_PENDING_ENTRIES = 64
 
 
 # --- Config resolution ---
+
 
 def write_approval_enabled(subsystem: str) -> bool:
     """Read ``<subsystem>.write_approval``; any unset/invalid value means gate off."""
@@ -50,7 +58,10 @@ def write_approval_enabled(subsystem: str) -> bool:
         return False
     try:
         from hermes_cli.config import load_config, cfg_get
-        return _normalize_enabled(cfg_get(load_config(), subsystem, CONFIG_KEY, default=False))
+
+        return _normalize_enabled(
+            cfg_get(load_config(), subsystem, CONFIG_KEY, default=False)
+        )
     except Exception:
         return False
 
@@ -65,6 +76,7 @@ def _normalize_enabled(value: Any) -> bool:
 
 # --- Pending store (file-backed) ---
 
+
 def _pending_path(subsystem: str, pending_id: str) -> Path:
     return get_hermes_home() / "pending" / subsystem / f"{pending_id}.json"
 
@@ -74,61 +86,182 @@ def _pending_files(subsystem: str) -> list:
     return list(d.glob("*.json")) if d.exists() else []
 
 
-def stage_write(subsystem: str, payload: dict[str, Any], *, summary: str, origin: str) -> dict[str, Any]:
+def _open_pending_directory(subsystem: str) -> Optional[int]:
+    """Open a pending subsystem directory without following directory symlinks.
+
+    ``HERMES_HOME`` is the configured storage trust root. The pending and subsystem
+    components beneath it are opened relative to pinned directory descriptors so a
+    replacement symlink cannot redirect a pending read between path checks.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", None)
+    directory = getattr(os, "O_DIRECTORY", None)
+    if subsystem not in _SUBSYSTEMS or nofollow is None or directory is None:
+        return None
+
+    flags = os.O_RDONLY | directory | getattr(os, "O_CLOEXEC", 0)
+    root_fd: Optional[int] = None
+    pending_fd: Optional[int] = None
+    try:
+        root_fd = os.open(get_hermes_home(), flags)
+        if not stat.S_ISDIR(os.fstat(root_fd).st_mode):
+            return None
+        pending_fd = os.open("pending", flags | nofollow, dir_fd=root_fd)
+        if not stat.S_ISDIR(os.fstat(pending_fd).st_mode):
+            return None
+        subsystem_fd = os.open(subsystem, flags | nofollow, dir_fd=pending_fd)
+        if not stat.S_ISDIR(os.fstat(subsystem_fd).st_mode):
+            os.close(subsystem_fd)
+            return None
+        return subsystem_fd
+    except (OSError, TypeError, NotImplementedError):
+        # A missing store and an unsafe path both mean no pending approval is read.
+        return None
+    finally:
+        if pending_fd is not None:
+            os.close(pending_fd)
+        if root_fd is not None:
+            os.close(root_fd)
+
+
+def _read_pending_record_at(
+    directory_fd: int, filename: str
+) -> Optional[dict[str, Any]]:
+    """Read one regular pending file through a no-follow descriptor."""
+    if not filename or filename in {".", ".."} or "/" in filename or "\\" in filename:
+        return None
+    nofollow = getattr(os, "O_NOFOLLOW", None)
+    if nofollow is None:
+        return None
+    flags = os.O_RDONLY | nofollow | getattr(os, "O_CLOEXEC", 0)
+    # O_NONBLOCK prevents a swapped FIFO from hanging the caller before fstat can
+    # reject it. It has no effect on regular-file reads.
+    flags |= getattr(os, "O_NONBLOCK", 0)
+    descriptor: Optional[int] = None
+    try:
+        descriptor = os.open(filename, flags, dir_fd=directory_fd)
+        file_stat = os.fstat(descriptor)
+        if not stat.S_ISREG(file_stat.st_mode):
+            return None
+        if file_stat.st_size > MAX_PENDING_RECORD_BYTES:
+            return None
+        raw = bytearray()
+        while len(raw) <= MAX_PENDING_RECORD_BYTES and (
+            chunk := os.read(
+                descriptor,
+                min(64 * 1024, MAX_PENDING_RECORD_BYTES + 1 - len(raw)),
+            )
+        ):
+            raw.extend(chunk)
+        if len(raw) > MAX_PENDING_RECORD_BYTES:
+            return None
+        record = json.loads(bytes(raw).decode("utf-8-sig"))
+        return record if isinstance(record, dict) else None
+    except (
+        OSError,
+        TypeError,
+        NotImplementedError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        RecursionError,
+        ValueError,
+    ):
+        return None
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def stage_write(
+    subsystem: str, payload: dict[str, Any], *, summary: str, origin: str
+) -> dict[str, Any]:
     """Persist a pending write and return its record (``id`` + metadata). ``payload`` is the exact
     kwargs to replay the write on approval; ``origin`` is ``foreground`` or ``background_review``.
     Best-effort: on disk failure it logs and still returns a record — the write is lost, which is
     the safe failure for an approval gate (nothing silently committed)."""
     pid = uuid.uuid4().hex[:8]
     record = {
-        "id": pid, "subsystem": subsystem, "action": payload.get("action", ""),
-        "summary": (summary or "").strip(), "origin": origin or "foreground",
-        "created_at": time.time(), "payload": payload,
+        "id": pid,
+        "subsystem": subsystem,
+        "action": payload.get("action", ""),
+        "summary": (summary or "").strip(),
+        "origin": origin or "foreground",
+        "created_at": time.time(),
+        "payload": payload,
     }
     try:
-        atomic_json_write(_pending_path(subsystem, pid), record)
+        atomic_json_write(_pending_path(subsystem, pid), record, mode=0o600)
     except Exception as e:  # pragma: no cover - disk failure path
-        logger.error("Failed to stage pending %s write: %s", subsystem, e, exc_info=True)
+        logger.error(
+            "Failed to stage pending %s write: %s", subsystem, e, exc_info=True
+        )
     return record
 
 
 def list_pending(subsystem: str) -> list[dict[str, Any]]:
     """Return all pending records for ``subsystem``, oldest first."""
     records: list[dict[str, Any]] = []
-    for p in _pending_files(subsystem):
+    directory_fd = _open_pending_directory(subsystem)
+    if directory_fd is None:
+        return records
+    try:
         try:
-            record = json.loads(p.read_text(encoding="utf-8-sig"))
-            if not isinstance(record, dict):
-                raise ValueError(f"expected a JSON object, got {type(record).__name__}")
+            # Stop after one extra entry so oversized stores fail closed without
+            # materializing an unbounded directory listing or partial approvals.
+            with os.scandir(directory_fd) as entries:
+                filenames = []
+                for entry in entries:
+                    filenames.append(entry.name)
+                    if len(filenames) > MAX_PENDING_ENTRIES:
+                        return records
+        except (OSError, TypeError, NotImplementedError):
+            return records
+        for filename in filenames:
+            if not filename.endswith(".json"):
+                continue
+            record = _read_pending_record_at(directory_fd, filename)
+            if record is None:
+                logger.warning("Skipping unreadable pending record: %s", filename)
+                continue
             records.append(record)
-        except Exception:
-            logger.warning("Skipping unreadable pending record: %s", p)
+    finally:
+        os.close(directory_fd)
     records.sort(key=lambda r: r.get("created_at", 0))
     return records
 
 
 def get_pending(subsystem: str, pending_id: str) -> Optional[dict[str, Any]]:
     """Return a single pending record by id, or None."""
-    path = _pending_path(subsystem, pending_id)
-    if not path.exists():
+    if not isinstance(pending_id, str) or not _PENDING_ID_RE.fullmatch(pending_id):
+        return None
+    directory_fd = _open_pending_directory(subsystem)
+    if directory_fd is None:
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-        return data if isinstance(data, dict) else None
-    except Exception:
-        return None
+        return _read_pending_record_at(directory_fd, f"{pending_id}.json")
+    finally:
+        os.close(directory_fd)
 
 
 def discard_pending(subsystem: str, pending_id: str) -> bool:
     """Delete a pending record. Returns True if it existed."""
+    if not isinstance(pending_id, str) or not _PENDING_ID_RE.fullmatch(pending_id):
+        return False
+    directory_fd = _open_pending_directory(subsystem)
+    if directory_fd is None:
+        return False
     try:
-        path = _pending_path(subsystem, pending_id)
-        if path.exists():
-            path.unlink()
-            return True
-    except Exception as e:  # pragma: no cover
+        # unlinkat against the already-open directory cannot be redirected by a
+        # replacement symlink at the configured path and does not follow a
+        # symlink at the record name.
+        os.unlink(f"{pending_id}.json", dir_fd=directory_fd)
+        return True
+    except FileNotFoundError:
+        return False
+    except (OSError, TypeError, NotImplementedError) as e:
         logger.error("Failed to discard pending %s/%s: %s", subsystem, pending_id, e)
-    return False
+        return False
+    finally:
+        os.close(directory_fd)
 
 
 def pending_count(subsystem: str) -> int:
@@ -143,16 +276,19 @@ def pending_count(subsystem: str) -> int:
 
 # --- Write origin ---
 
+
 def current_origin() -> str:
     """``foreground`` or ``background_review`` — reuses the skill-provenance ContextVar
     the background review fork sets; foreground turns leave it at the default."""
     with suppress(Exception):
         from tools.skill_provenance import get_current_write_origin
+
         return get_current_write_origin()
     return "foreground"
 
 
 # --- Gate decision ---
+
 
 @dataclass(slots=True, kw_only=True)
 class GateDecision:
@@ -172,21 +308,29 @@ def _slash_review_surface() -> bool:
     contexts — cron (``HERMES_CRON_SESSION``), kanban (``HERMES_KANBAN_TASK``) and the unattended
     programmatic platforms (api_server, webhook delivery) — have nobody at a prompt, so the staged
     hint must not name a command nobody can deliver (#98330); it names the pending dir instead."""
+
     def _env(name: str) -> str:
         try:
             from gateway.session_context import get_session_env
+
             return get_session_env(name, "") or ""
         except Exception:  # standalone/tests: process env is the fallback
             return os.environ.get(name, "") or ""
+
     if _env("HERMES_KANBAN_TASK").strip():
         return False
     try:
         from utils import is_truthy_value
+
         if is_truthy_value(_env("HERMES_CRON_SESSION")):
             return False
     except Exception:
         pass
-    platform = (_env("HERMES_SESSION_PLATFORM") or os.environ.get("HERMES_PLATFORM", "")).strip().lower()
+    platform = (
+        (_env("HERMES_SESSION_PLATFORM") or os.environ.get("HERMES_PLATFORM", ""))
+        .strip()
+        .lower()
+    )
     return platform not in {"webhook", "msgraph_webhook", "api_server"}
 
 
@@ -195,13 +339,22 @@ def _staged(subsystem: str) -> GateDecision:
     if _slash_review_surface():
         where = f"review with {command}"
     else:
-        where = (f"pending records live in {_pending_path(subsystem, '').parent} "
-                 f"(review from an interactive CLI session with {command})")
-    return GateDecision(stage=True, message=(f"Staged for approval ({subsystem}.write_approval is on). "
-                                             f"Not yet saved — {where}."))
+        where = (
+            f"pending records live in {_pending_path(subsystem, '').parent} "
+            f"(review from an interactive CLI session with {command})"
+        )
+    return GateDecision(
+        stage=True,
+        message=(
+            f"Staged for approval ({subsystem}.write_approval is on). "
+            f"Not yet saved — {where}."
+        ),
+    )
 
 
-def evaluate_gate(subsystem: str, *, inline_summary: str = "", inline_detail: str = "") -> GateDecision:
+def evaluate_gate(
+    subsystem: str, *, inline_summary: str = "", inline_detail: str = ""
+) -> GateDecision:
     """Decide what to do with a pending write: gate off → allow; gate on + skills (any origin) or
     background → stage; gate on + memory + foreground → inline prompt when an interactive channel
     exists, else stage. The gate only ever delays a write, never silently refuses it; ``blocked``
@@ -216,7 +369,9 @@ def evaluate_gate(subsystem: str, *, inline_summary: str = "", inline_detail: st
         return _staged(MEMORY)
     if granted:
         return GateDecision(allow=True)
-    return GateDecision(blocked=True, message="Memory write denied by user. The change was not saved.")
+    return GateDecision(
+        blocked=True, message="Memory write denied by user. The change was not saved."
+    )
 
 
 def _prompt_inline_memory_approval(summary: str, detail: str) -> Optional[bool]:
@@ -230,6 +385,7 @@ def _prompt_inline_memory_approval(summary: str, detail: str) -> Optional[bool]:
     but nobody answers it: stage at once instead of waiting the approval timeout. See #15216.
     """
     from approval.context import _no_user_can_answer
+
     if _no_user_can_answer():
         return None
     try:
@@ -242,8 +398,16 @@ def _prompt_inline_memory_approval(summary: str, detail: str) -> Optional[bool]:
     header = summary.strip() or "Save to memory?"
     try:
         from approval.prompt import callback_accepts
-        extra = {"title": "Save to memory?"} if callback_accepts(callback, "title") else {}
-        choice = callback(detail.strip() or header, f"Save to memory: {header}", allow_permanent=False, **extra)
+
+        extra = (
+            {"title": "Save to memory?"} if callback_accepts(callback, "title") else {}
+        )
+        choice = callback(
+            detail.strip() or header,
+            f"Save to memory: {header}",
+            allow_permanent=False,
+            **extra,
+        )
     except Exception as e:
         logger.error("Inline memory approval prompt failed: %s", e)
         return None
@@ -253,23 +417,39 @@ def _prompt_inline_memory_approval(summary: str, detail: str) -> Optional[bool]:
 
 # --- Skill-specific helpers (gist + diff for the review affordances) ---
 
-_GIST_TEMPLATES = {"write_file": "write {file_path} in '{name}'", "remove_file": "remove {file_path} from '{name}'",
-                   "delete": "delete skill '{name}'"}
+_GIST_TEMPLATES = {
+    "write_file": "write {file_path} in '{name}'",
+    "remove_file": "remove {file_path} from '{name}'",
+    "delete": "delete skill '{name}'",
+}
 
 
-def skill_gist(action: str, name: str, *, content: str = "", file_path: str = "",
-               old_string: str = "", new_string: str = "") -> str:
+def skill_gist(
+    action: str,
+    name: str,
+    *,
+    content: str = "",
+    file_path: str = "",
+    old_string: str = "",
+    new_string: str = "",
+) -> str:
     """One-line heuristic gist (no model call) for a pending skill write: create/edit use
     the frontmatter ``description:``; patch/write_file describe the size of the change."""
     if action in {"create", "edit"} and content:
         desc = _frontmatter_description(content)
-        size = f"{len(content) // 1024 + 1} KB" if len(content) >= 1024 else f"{len(content)} chars"
+        size = (
+            f"{len(content) // 1024 + 1} KB"
+            if len(content) >= 1024
+            else f"{len(content)} chars"
+        )
         return f"{'create' if action == 'create' else 'rewrite'} '{name}'{f' — {desc}' if desc else ''} ({size})"
     if action == "patch":
         removed = old_string.count("\n") + 1 if old_string else 0
         added = new_string.count("\n") + 1 if new_string else 0
         return f"patch '{name}' {file_path or 'SKILL.md'} (+{added}/-{removed} lines)"
-    return _GIST_TEMPLATES.get(action, "{action} '{name}'").format(action=action, name=name, file_path=file_path)
+    return _GIST_TEMPLATES.get(action, "{action} '{name}'").format(
+        action=action, name=name, file_path=file_path
+    )
 
 
 def _frontmatter_description(content: str) -> str:
@@ -289,7 +469,9 @@ def _find_skill_path(name: str) -> Optional[Path]:
     return found["path"] if found else None
 
 
-def _staged_base(name: str, target_label: str, staged: Optional[dict[str, dict[str, str]]]) -> str:
+def _staged_base(
+    name: str, target_label: str, staged: Optional[dict[str, dict[str, str]]]
+) -> str:
     """What an op diffs against: the content earlier ops of the same batch left in this file,
     else the on-disk copy (empty for a file that does not exist yet)."""
     files = (staged or {}).get(name)
@@ -321,11 +503,15 @@ def skill_pending_diff(
     if action == "create":
         return payload.get("content") or ""
     if action not in {"edit", "patch", "write_file"}:
-        return {"remove_file": f"remove file: {payload.get('file_path')} from skill '{name}'",
-                "delete": f"delete skill '{name}'"}.get(action, f"({action} on '{name}')")
+        return {
+            "remove_file": f"remove file: {payload.get('file_path')} from skill '{name}'",
+            "delete": f"delete skill '{name}'",
+        }.get(action, f"({action} on '{name}')")
 
     # patch/write_file target a file inside the skill; edit always targets SKILL.md.
-    target_label = "SKILL.md" if action == "edit" else (payload.get("file_path") or "SKILL.md")
+    target_label = (
+        "SKILL.md" if action == "edit" else (payload.get("file_path") or "SKILL.md")
+    )
     current = _staged_base(name, target_label, staged)
 
     if action == "patch":
@@ -336,19 +522,26 @@ def skill_pending_diff(
             # Fold through the same matcher approve will run, so the preview can't
             # fabricate a result the approve path would reject (repeated anchor without
             # replace_all, whitespace-only anchor, escape drift, old_string == new_string).
-            folded, patch_err = _fold_patch(current, old_s, new_s, payload.get("replace_all"))
+            folded, patch_err = _fold_patch(
+                current, old_s, new_s, payload.get("replace_all")
+            )
             if patch_err:
                 return f"(patch would fail: {patch_err})"
             new = folded
     else:
         new = payload.get("content" if action == "edit" else "file_content") or ""
-    diff = difflib.unified_diff(current.splitlines(keepends=True), new.splitlines(keepends=True),
-                                fromfile=f"a/{target_label}", tofile=f"b/{target_label}")
+    diff = difflib.unified_diff(
+        current.splitlines(keepends=True),
+        new.splitlines(keepends=True),
+        fromfile=f"a/{target_label}",
+        tofile=f"b/{target_label}",
+    )
     return "".join(diff) or "(no textual change)"
 
 
-def _fold_patch(base: str, old_string: str, new_string: str, replace_all: Any = False
-                ) -> tuple[str, Optional[str]]:
+def _fold_patch(
+    base: str, old_string: str, new_string: str, replace_all: Any = False
+) -> tuple[str, Optional[str]]:
     """Fold one patch op through ``fuzzy_find_and_replace`` — the SAME matcher the approve
     path runs (``_patch_skill`` / ``apply_skill_pending``) — so a previewed diff is exactly
     what an approval would commit, and a patch approval would reject (repeated anchor with
@@ -361,15 +554,18 @@ def _fold_patch(base: str, old_string: str, new_string: str, replace_all: Any = 
     without the tool chain (fuzzy_match is core-adjacent but guarded for safety anyway).
     """
     from tools.fuzzy_match import fuzzy_find_and_replace
+
     folded, match_count, _strategy, error = fuzzy_find_and_replace(
-        base, old_string, str(new_string), bool(replace_all))
+        base, old_string, str(new_string), bool(replace_all)
+    )
     if error or match_count == 0:
         return base, error or "Could not find a match for old_string in the file"
     return folded, None
 
 
-def _fold_staged(staged: dict[str, dict[str, str]], action: str, name: str,
-                 op: dict[str, Any]) -> None:
+def _fold_staged(
+    staged: dict[str, dict[str, str]], action: str, name: str, op: dict[str, Any]
+) -> None:
     """Record what one op leaves in the staged view the next op diffs against."""
     if not name:
         return
@@ -384,8 +580,12 @@ def _fold_staged(staged: dict[str, dict[str, str]], action: str, name: str,
         files[label] = op.get("file_content") or ""
     elif action == "patch":
         base = _staged_base(name, label, staged)
-        folded, patch_err = _fold_patch(base, op.get("old_string") or "",
-                                        op.get("new_string") or "", op.get("replace_all"))
+        folded, patch_err = _fold_patch(
+            base,
+            op.get("old_string") or "",
+            op.get("new_string") or "",
+            op.get("replace_all"),
+        )
         if patch_err is None:
             files[label] = folded
         # On error the staged label keeps its prior content: approve would abort the batch
@@ -406,10 +606,14 @@ def _batch_pending_diff(payload: dict[str, Any]) -> str:
     parts = []
     for i, op in enumerate(ops):
         op_action, op_name = op.get("action", ""), op.get("name") or ""
-        gist = skill_gist(op_action, op_name, content=op.get("content") or "",
-                          file_path=op.get("file_path") or "",
-                          old_string=op.get("old_string") or "",
-                          new_string=op.get("new_string") or "")
+        gist = skill_gist(
+            op_action,
+            op_name,
+            content=op.get("content") or "",
+            file_path=op.get("file_path") or "",
+            old_string=op.get("old_string") or "",
+            new_string=op.get("new_string") or "",
+        )
         diff = skill_pending_diff({"payload": {**op, "name": op_name}}, staged)
         parts.append(f"## op {i + 1}/{total}: {gist}\n\n{diff}")
         _fold_staged(staged, op_action, op_name, op)

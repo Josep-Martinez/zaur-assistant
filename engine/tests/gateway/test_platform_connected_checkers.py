@@ -4,10 +4,6 @@ checker so ``GatewayConfig.get_connected_platforms()`` doesn't silently drop
 platforms with bespoke auth requirements.
 """
 
-from unittest.mock import MagicMock
-
-import pytest
-
 from gateway.config import Platform, _PLATFORM_CONNECTED_CHECKERS, _BUILTIN_PLATFORM_VALUES
 
 
@@ -50,11 +46,16 @@ def test_all_builtins_have_checker_or_generic_token_path():
 
     # Every built-in should be in one of the sets
     all_builtins = set(_BUILTIN_PLATFORM_VALUES)
+    # ZAUR deliberately removes both WhatsApp adapters from runtime. Keep the
+    # upstream enum values for provenance, but do not require connection checks
+    # for platforms that are absent from this product's shipped gateway.
+    retired_by_zaur = {"whatsapp", "whatsapp_cloud"}
     missing = (
         all_builtins
         - generic_token_values
         - checker_values
         - plugin_checker_values
+        - retired_by_zaur
         - {"local"}
     )
 
@@ -63,5 +64,7 @@ def test_all_builtins_have_checker_or_generic_token_path():
         f"{sorted(missing)}.  "
         f"Add them to _PLATFORM_CONNECTED_CHECKERS or generic_token_platforms."
     )
+    assert retired_by_zaur <= all_builtins
+    assert retired_by_zaur.isdisjoint(plugin_checker_values)
 
 

@@ -6,7 +6,7 @@ from gateway.config import Platform, PlatformConfig, load_gateway_config
 
 def _make_adapter(require_mention=None, mention_patterns=None, free_response_chats=None,
                   dm_policy=None, allow_from=None, group_policy=None, group_allow_from=None):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from gateway.platforms.whatsapp_common import WhatsAppBehaviorMixin
 
     extra = {}
     if require_mention is not None:
@@ -24,14 +24,16 @@ def _make_adapter(require_mention=None, mention_patterns=None, free_response_cha
     if group_allow_from is not None:
         extra["group_allow_from"] = group_allow_from
 
-    adapter = object.__new__(WhatsAppAdapter)
-    adapter.platform = Platform.WHATSAPP
+    adapter = object.__new__(WhatsAppBehaviorMixin)
+    adapter.platform = Platform.WHATSAPP_CLOUD
+    adapter.name = "whatsapp_cloud_test"
     adapter.config = PlatformConfig(enabled=True, extra=extra)
+    adapter.name = "whatsapp_cloud_test"
     adapter._message_handler = AsyncMock()
     adapter._dm_policy = str(extra.get("dm_policy", "pairing")).strip().lower()
-    adapter._allow_from = WhatsAppAdapter._coerce_allow_list(extra.get("allow_from"))
+    adapter._allow_from = WhatsAppBehaviorMixin._coerce_allow_list(extra.get("allow_from"))
     adapter._group_policy = str(extra.get("group_policy", "pairing")).strip().lower()
-    adapter._group_allow_from = WhatsAppAdapter._coerce_allow_list(extra.get("group_allow_from"))
+    adapter._group_allow_from = WhatsAppBehaviorMixin._coerce_allow_list(extra.get("group_allow_from"))
     adapter._mention_patterns = adapter._compile_mention_patterns()
     adapter._free_response_chats = adapter._whatsapp_free_response_chats()
     return adapter
@@ -120,10 +122,10 @@ def test_free_response_chats_bypass_mention_gating():
 
 def test_blank_free_response_chats_falls_through_to_env(monkeypatch):
     """A present-but-blank ``free_response_chats: ''`` in config.yaml means unset: the env CSV applies."""
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from gateway.platforms.whatsapp_common import WhatsAppBehaviorMixin
 
     monkeypatch.setenv("WHATSAPP_FREE_RESPONSE_CHATS", "123@g.us")
-    adapter = object.__new__(WhatsAppAdapter)
+    adapter = object.__new__(WhatsAppBehaviorMixin)
     adapter.config = PlatformConfig(enabled=True, extra={"free_response_chats": ""})
     assert adapter._whatsapp_free_response_chats() == {"123@g.us"}
     # An explicit empty list is a real "no chats" value once no explicit env is set.
@@ -168,37 +170,6 @@ def test_dm_policy_disabled_still_allows_groups():
 
 
 # --- Config bridging tests ---
-
-def test_config_bridges_whatsapp_dm_and_group_policy(monkeypatch, tmp_path):
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    (hermes_home / "config.yaml").write_text(
-        "whatsapp:\n"
-        "  dm_policy: disabled\n"
-        "  group_policy: allowlist\n"
-        "  group_allow_from:\n"
-        "    - \"120363001234567890@g.us\"\n",
-        encoding="utf-8",
-    )
-
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-    monkeypatch.delenv("WHATSAPP_DM_POLICY", raising=False)
-    monkeypatch.delenv("WHATSAPP_GROUP_POLICY", raising=False)
-    monkeypatch.delenv("WHATSAPP_GROUP_ALLOWED_USERS", raising=False)
-
-    config = load_gateway_config()
-
-    assert config is not None
-    assert config.platforms[Platform.WHATSAPP].extra["dm_policy"] == "disabled"
-    assert config.platforms[Platform.WHATSAPP].extra["group_policy"] == "allowlist"
-    assert config.platforms[Platform.WHATSAPP].extra["group_allow_from"] == ["120363001234567890@g.us"]
-    assert __import__("os").environ["WHATSAPP_DM_POLICY"] == "disabled"
-    assert __import__("os").environ["WHATSAPP_GROUP_POLICY"] == "allowlist"
-    assert __import__("os").environ["WHATSAPP_GROUP_ALLOWED_USERS"] == "120363001234567890@g.us"
-
-
-# --- Broadcast / status / newsletter pseudo-chats are always dropped ---
-
 
 def test_status_broadcast_chats_are_always_dropped():
     """Felipe's gateway.log showed the agent replying to status@broadcast
@@ -247,13 +218,12 @@ def test_broadcast_filter_runs_before_allowlist():
 
 
 def test_device_qualified_bot_ids_match_bare_mention_and_quote_ids():
-    """Baileys reports the bot's own ids as ``<user>:<device>@lid`` while inbound
-    mentionedJid / quoted participant ids are bare — both must normalize equal."""
+    """A qualified phone JID and its bare form identify the same bot for generic mention gating."""
     adapter = _make_adapter(require_mention=True, group_policy="open")
-    device_qualified = ["447999674698:14@s.whatsapp.net", "116342762025117:14@lid"]
+    device_qualified = ["447999674698:14@s.whatsapp.net"]
 
     assert adapter._should_process_message(
-        _group_message("hi there", botIds=device_qualified, mentionedIds=["116342762025117@lid"])
+        _group_message("hi there", botIds=device_qualified, mentionedIds=["447999674698@s.whatsapp.net"])
     ) is True
     assert adapter._should_process_message(
         _group_message("and this?", botIds=device_qualified, quotedParticipant="447999674698@s.whatsapp.net")
