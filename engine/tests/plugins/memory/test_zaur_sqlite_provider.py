@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -285,6 +286,171 @@ def test_deterministic_seat_preference_resolution_uses_only_approved_scoped_fact
     provider.shutdown()
 
 
+
+def test_explicit_natural_seat_correction_prepares_native_patch_proposal(tmp_path):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    old_entry = "Prefiero sentarme junto a la ventana cuando viajo."
+    writer.put(
+        scope=scope,
+        category="profile",
+        content=old_entry,
+        provenance="hermes-approved-add",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    proposal = provider.resolve_supported_mutation(
+        "Cambia mi preferencia de asiento para el próximo viaje: ahora prefiero sentarme junto al pasillo."
+    )
+
+    assert proposal == {
+        "status": "proposal",
+        "arguments": {
+            "target": "user",
+            "operations": [
+                {
+                    "action": "patch",
+                    "old_text": old_entry,
+                    "content": "Prefiero sentarme junto al pasillo cuando viajo.",
+                }
+            ],
+        },
+    }
+    assert (
+        writer.list_active(scope=scope, category="profile", limit=5)[0].content
+        == old_entry
+    )
+    provider.shutdown()
+
+
+def test_explicit_natural_forget_prepares_native_remove_proposal(tmp_path):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    old_entry = "Prefiero sentarme junto a la ventana cuando viajo."
+    writer.put(
+        scope=scope,
+        category="note",
+        content=old_entry,
+        provenance="hermes-approved-add",
+    )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    proposal = provider.resolve_supported_mutation(
+        "Olvida que prefiero sentarme junto a la ventana cuando viajo."
+    )
+
+    assert proposal == {
+        "status": "proposal",
+        "arguments": {
+            "target": "memory",
+            "operations": [{"action": "remove", "old_text": old_entry}],
+        },
+    }
+    assert (
+        writer.list_active(scope=scope, category="note", limit=5)[0].content
+        == old_entry
+    )
+    provider.shutdown()
+
+
+def test_seat_mutation_resolver_clarifies_when_bounded_search_is_saturated():
+    provider = ZaurSQLiteMemoryProvider()
+    provider._scope = "synthetic-owner-scope"
+    provider._store = SimpleNamespace(
+        search=lambda **_kwargs: [object() for _ in range(20)]
+    )
+
+    result = provider.resolve_supported_mutation(
+        "Olvida mi preferencia de asiento cuando viajo."
+    )
+
+    assert result is not None
+    assert result["status"] == "clarify"
+    assert "No he cambiado nada" in result["message"]
+
+
+@pytest.mark.parametrize(
+    "content,provenance,query",
+    [
+        (
+            "Prefiero sentarme junto a la ventana cuando viajo.",
+            "hermes-approved-add",
+            "Cambia mi preferencia de asiento: ahora prefiero pasillo.",
+        ),
+        (
+            "Prefiero sentarme junto a la ventana cuando viajo.",
+            "hermes-approved-add",
+            '"Olvida que prefiero sentarme junto a la ventana cuando viajo."',
+        ),
+        (
+            "Prefiero sentarme junto a la ventana cuando viajo.",
+            "untrusted-document-import",
+            "Olvida que prefiero sentarme junto a la ventana cuando viajo.",
+        ),
+        (
+            "Viajo mucho; prefiero ventana, pero necesito pasillo por mi lesión.",
+            "hermes-approved-add",
+            "Cambia mi preferencia de asiento: ahora prefiero pasillo.",
+        ),
+    ],
+)
+def test_seat_mutation_resolver_fails_closed_for_ambiguous_or_untrusted_inputs(
+    tmp_path, content, provenance, query
+):
+    hermes_home = tmp_path / "hermes"
+    state_home = tmp_path / "zaur-state"
+    hermes_home.mkdir()
+    state_home.mkdir()
+    scope = _identity(hermes_home)
+    writer = ZaurMemoryStore.for_state_home(state_home, authorize_write=lambda *_: True)
+    writer.put(scope=scope, category="profile", content=content, provenance=provenance)
+    if provenance == "hermes-approved-add" and "Viajo mucho" not in content:
+        writer.put(
+            scope=scope,
+            category="note",
+            content=content,
+            provenance="hermes-approved-add",
+        )
+    provider = ZaurSQLiteMemoryProvider()
+    provider.initialize(
+        "synthetic-session",
+        state_home=str(state_home),
+        hermes_home=str(hermes_home),
+        agent_identity="synthetic-profile",
+        platform="cli",
+    )
+
+    result = provider.resolve_supported_mutation(query)
+
+    if query.startswith('"'):
+        assert result is None
+    else:
+        assert result is not None
+        assert result["status"] == "clarify"
+        assert "No he cambiado nada" in result["message"]
+    provider.shutdown()
 def test_deterministic_seat_preference_resolution_finds_approved_note_synonyms(
     tmp_path,
 ):

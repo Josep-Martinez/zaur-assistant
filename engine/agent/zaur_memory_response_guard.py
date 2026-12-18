@@ -97,6 +97,18 @@ def unconfirmed_memory_mutation_reply(user_message: Any, messages: Any) -> str |
         return "No he realizado el cambio: no se confirmó ninguna operación de memoria."
 
     results = _current_turn_tool_results(messages, user_message)
+    clarification = next(
+        (
+            result.get("message")
+            for result in reversed(results)
+            if result.get("clarification_required") is True
+            and isinstance(result.get("message"), str)
+        ),
+        None,
+    )
+    if clarification:
+        return clarification
+
     staged = [
         result
         for result in results

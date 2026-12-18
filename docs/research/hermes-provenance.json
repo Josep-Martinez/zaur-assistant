@@ -11,18 +11,18 @@
   },
   "signature_verified_by_github": false,
   "latest_git_object_verification": {
-    "verified_on": "2026-12-17",
+    "verified_on": "2026-12-18",
     "tag_object": "da946250c0b2007b2a0b04efe51815849fa63ed3",
     "tag_peeled_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "commit_tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
     "upstream_git_blob_entries": 28401,
     "upstream_files_verified": 27426,
     "excluded_upstream_files": 975,
-    "verified_local_deltas": 328,
+    "verified_local_deltas": 338,
     "authorized_local_additions": 26,
-    "local_modifications": 302,
+    "local_modifications": 312,
     "verified_files": 27452,
-    "verified_bytes": 246365939,
+    "verified_bytes": 246361079,
     "checkout_eol_normalizations": 44,
     "unexpected_missing_paths": 0,
     "unexpected_extra_paths": 0,
@@ -33,20 +33,20 @@
     "previously_ignored_files_now_tracked": 4,
     "tag_signature_verified": false,
     "signature_check_error": "error: no signature found",
-    "artifacts": ".zaur/dev-evidence/20261217T-hermes-provenance-3bf5b647/RESULTS.md",
-    "post_verification_delta": "No engine changes after exact verification; subsequent changes update only the root provenance record and verifier retry tests. Also widened only the legacy analytics fixture timeout so it tests fallback behavior independently of the dedicated latency-boundary cases.",
-    "head_before_commit": "3bf5b647e204e2be27f069177542f6f9a5c82e79",
-    "snapshot_method": "Clean detached worktree at exact commit 3bf5b647e204e2be27f069177542f6f9a5c82e79; scripts/verify_hermes_vendor.py verified engine/ and pinned GitHub tree.",
+    "artifacts": ".zaur/dev-evidence/20261218T-natural-memory-mutation/RESULTS.md",
+    "post_verification_delta": "No engine source changes after this exact clean-snapshot verification; only root evidence/provenance metadata may be updated.",
+    "head_before_commit": "dfc6451375e306dd2c7d324df58b4fea3a9fa826",
+    "snapshot_method": "Clean git archive of engine/ at dfc6451375e306dd2c7d324df58b4fea3a9fa826 with the seven current modified engine files overlaid; verified against the pinned GitHub commit/tree using scripts/verify_hermes_vendor.py. Root provenance manifest at verification time includes the matching hashes for that exact engine snapshot.",
     "tracked_engine_files": 27452,
     "checkout_eol_normalized_files": 44,
     "verified_upstream_files": 27426,
     "unexpected_differences": 0,
     "result": "PASS",
     "signature_verified": false,
-    "verification_result": ".zaur/dev-evidence/20261217T-hermes-provenance-3bf5b647/RESULTS.md",
+    "verification_result": ".zaur/dev-evidence/20261218T-natural-memory-mutation/RESULTS.md",
     "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
     "tree": "2ff79868c0292a25e97655bb836fc5d36c1839a8",
-    "note": "The upstream commit signature is not verified; this result establishes content correspondence and the declared local delta set only."
+    "note": "The upstream commit signature is not verified; this result establishes content correspondence with the pinned Git objects and the declared local delta set only."
   },
   "intentional_exclusions": [
     ".coderabbit.yaml",
@@ -226,6 +226,13 @@
       "reason": "Remove Photon-specific behavior or documentation after deliberately pruning the optional Photon integration; validate this delta in the current clean-snapshot provenance run."
     },
     {
+      "path": "agent/inline_tool_executors.py",
+      "upstream_git_blob_sha1": "2a2ad8a6ebadcc5b73dbdd351cf51d16269531c4",
+      "local_sha256": "4d0cc542a93e60ab7471432f0008cfa1a1ca47ad2157a70235b35289d4aab48f",
+      "mode": "100644",
+      "reason": "Route only explicit, supported owner seat preference corrections/removals through the native Hermes memory approval tool; otherwise preserve the standard dispatch path."
+    },
+    {
       "path": "agent/memory_context.py",
       "upstream_git_blob_sha1": "a04466778d4319a295fa494fa4c00a18ffcf4ec7",
       "local_sha256": "b86cee978bf4de46769841c8e4ac7f1f5634c3daead174e38d9e34fefa261535",
@@ -235,9 +242,9 @@
     {
       "path": "agent/memory_manager.py",
       "upstream_git_blob_sha1": "34888573400f3c6f9f3ba2a00df30015b62fb69d",
-      "local_sha256": "2e76699d6c5607069d57dca8500a9ed465068f5353259e96c2faf6d0bb244b84",
+      "local_sha256": "e95aac9001b867d33b4737a5426dad56e55b00e9312e14916295a254d3cb47b2",
       "mode": "100644",
-      "reason": "Provide a read-only owner-scoped resolver for supported natural-language memory questions against ZAUR SQLite."
+      "reason": "Provide a read-only owner-scoped resolver for supported natural-language memory questions and narrowly supported mutation proposals against ZAUR SQLite; mutation proposals still pass through Hermes native approval."
     },
     {
       "path": "agent/outbound_webhooks.py",
@@ -298,9 +305,9 @@
     {
       "path": "agent/zaur_memory_response_guard.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "f8eca2fdafd564b1fcaf93def2ecb3ed879547e5410a840c9547973b37b842ad",
+      "local_sha256": "d3fa8ff01df0e6310fd4cf513ac9b6aadc8f56651cfc47d1f39628e05549b6d2",
       "mode": "100644",
-      "reason": "Prevent unsupported natural-language claims of memory creation, change, or deletion when no successful native memory result exists."
+      "reason": "Prevent unsupported natural-language claims of memory creation, change, or deletion when no successful native memory result exists; return deterministic clarifications without claiming a write."
     },
     {
       "path": "agent/zaur_memory_store.py",
@@ -1040,9 +1047,9 @@
     {
       "path": "plugins/memory/zaur_sqlite/__init__.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "7828e30ea3482b4494fc5e85a09315007e6ebdc0dd84b2f6394e1f38eb89360e",
+      "local_sha256": "155ecd77f77571c8ecea8ec8b665bb405626a6c4dfe652978d92c24b29e8fc32",
       "mode": "100644",
-      "reason": "Keep preference edits out of the deterministic read-only recall answer path; recognize Spanish correction verbs (corrige/corregir/rectifica) as mutations and prefetch the approved scoped preimage for those requests. Regression is synthetic; native approval remains the write gate."
+      "reason": "Use approved same-scope SQLite facts to prepare a narrow Spanish/English seat preference patch or removal proposal; fail closed on ambiguity, untrusted provenance, unsupported content, or saturated retrieval. Native Hermes approval remains mandatory."
     },
     {
       "path": "plugins/memory/zaur_sqlite/approval_bridge.py",
@@ -1278,16 +1285,16 @@
     {
       "path": "tests/agent/test_zaur_memory_resolver.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "e14295032ccaf839796af50c704316521c1ac9ce2248f3dd7753b0de2eb1c112",
+      "local_sha256": "8559fb718a4342e9609eb5f8fe4e69da7b7216433210efab1efb3bd8598c56f3",
       "mode": "100644",
-      "reason": "Test supported natural-language recall, accent normalization, conflicts, scope isolation, abstention, and routing memory changes past the deterministic read resolver."
+      "reason": "Test bounded natural-language memory recall and mutation routing, owner-scope gating, fail-closed clarification, and dispatch through the native memory tool path."
     },
     {
       "path": "tests/agent/test_zaur_memory_response_guard.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "cb33c7ee5a2a2a4597d21b59e54776c52260ff6092159835d67df415b7389336",
+      "local_sha256": "4ff900b21c22c996a2f6ac1bf06578be58d3f59fce6b894995bec4966a6ea78f",
       "mode": "100644",
-      "reason": "Test truthful approval-backed memory mutation responses, including natural Spanish add requests and non-memory list changes."
+      "reason": "Test truthful approval-backed memory mutation responses and direct return of deterministic clarification messages."
     },
     {
       "path": "tests/agent/test_zaur_memory_store.py",
@@ -2209,9 +2216,9 @@
     {
       "path": "tests/plugins/memory/test_zaur_sqlite_provider.py",
       "upstream_git_blob_sha1": null,
-      "local_sha256": "6a19a62e8c218621a4dd89aeee9a37cf94aaeb861e95d221eef8b5ea7c3c4c34",
+      "local_sha256": "efd1e518f27aa321348a90004f34afcf4a72268ffa79df6f46a48d1540b3b6d8",
       "mode": "100644",
-      "reason": "Cover both cambiar and corregir Spanish mutation forms, asserting the read-only resolver abstains and prefetch returns only approved same-scope preimages."
+      "reason": "Cover natural Spanish seat preference patch/remove proposals and fail-closed behavior for ambiguity, untrusted provenance, complex facts, and saturated retrieval."
     },
     {
       "path": "tests/plugins/platforms/test_bracket_list_allowlists.py",

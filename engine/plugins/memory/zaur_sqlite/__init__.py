@@ -157,6 +157,59 @@ def _is_seat_preference_mutation(query: str) -> bool:
     return bool(words & mutation_terms and words & seat_terms and (words & travel_terms or words & preference_terms))
 
 
+
+def _seat_mutation_action(query: str) -> str | None:
+    """Classify only an owner-authored, leading imperative for a seat preference."""
+    normalized = _normalize_question(query).strip().lstrip("¿¡ ")
+    match = re.match(
+        r"^(?:por favor\s+)?(?:olvida|olvide|elimina|elimine|borra|borre|quita|quite|"
+        r"forget|delete|remove)\b",
+        normalized,
+    )
+    if match:
+        return "remove"
+    match = re.match(
+        r"^(?:por favor\s+)?(?:cambia|cambie|actualiza|actualice|corrige|corrija|"
+        r"rectifica|rectifique|modifica|modifique|update|change)\b",
+        normalized,
+    )
+    return "patch" if match else None
+
+
+def _requested_seat_value(query: str) -> str | None:
+    """Extract a single explicit destination preference from a correction phrase."""
+    normalized = _normalize_question(query)
+    marker = re.search(
+        r"\b(?:ahora\s+(?:me\s+)?(?:prefiero|gusta|quiero)|"
+        r"(?:prefiero|quiero)\s+ahora)\b([^.!?\n]{0,120})",
+        normalized,
+    )
+    if not marker:
+        return None
+    suffix = marker.group(1)
+    window = bool(re.search(r"\b(?:ventana|ventanilla|window)\b", suffix))
+    aisle = bool(re.search(r"\b(?:pasillo|aisle)\b", suffix))
+    if window == aisle:
+        return None
+    return "window" if window else "aisle"
+
+
+def _simple_seat_preference_language(content: str) -> str | None:
+    """Return the language only for a compact, single-purpose preference entry."""
+    normalized = _normalize_question(content).strip().rstrip(".!? ")
+    if re.fullmatch(
+        r"(?:yo\s+)?prefiero\s+(?:sentarme\s+)?(?:junto\s+(?:a\s+la|al)\s+)?"
+        r"(?:ventana|ventanilla|pasillo)(?:\s+cuando\s+viajo)?",
+        normalized,
+    ):
+        return "es"
+    if re.fullmatch(
+        r"(?:i\s+)?prefer\s+(?:to\s+sit\s+)?(?:(?:a|an)\s+)?"
+        r"(?:window|aisle)(?:\s+seat)?(?:\s+when\s+traveling)?",
+        normalized,
+    ):
+        return "en"
+    return None
 def _memory_question_topic(query: str) -> str | None:
     """Return a lexical topic for an explicit memory question, else ``None``."""
     normalized = _normalize_question(query).strip().lstrip("¿¡ ")
@@ -417,6 +470,123 @@ class ZaurSQLiteMemoryProvider(MemoryProvider):
             return "La preferencia guardada no puede mostrarse con seguridad."
         return f"Según mi perfil, la preferencia de asiento guardada es: {content}"
 
+    def resolve_supported_mutation(self, query: str) -> dict[str, Any] | None:
+        """Prepare one narrowly supported seat-memory edit for the native approval gate.
+
+        This method is read-only. It returns tool arguments only when an explicit leading
+        owner imperative selects exactly one approved SQLite fact; the caller must still
+        send those arguments through Hermes' built-in memory tool and approval flow.
+        """
+        if not isinstance(query, str) or len(query) > 2_000:
+            return None
+        action = _seat_mutation_action(query)
+        if action is None or not _is_seat_preference_mutation(query):
+            return None
+        if self._store is None or self._scope is None:
+            return {
+                "status": "clarify",
+                "message": (
+                    "No he cambiado nada: no puedo consultar la memoria local ahora. "
+                    "Vuelve a intentarlo cuando la memoria esté disponible."
+                ),
+            }
+        try:
+            records = self._store.search(
+                scope=self._scope,
+                query="preferencia asiento viaje ventana pasillo aisle window preference seat",
+                limit=20,
+                allowed_provenance=tuple(_APPROVED_PROVENANCE),
+            )
+            if len(records) >= 20:
+                return {
+                    "status": "clarify",
+                    "message": (
+                        "No he cambiado nada: hay demasiados recuerdos coincidentes para verificar que la preferencia sea única."
+                    ),
+                }
+            candidates = self._seat_preference_candidates(records)
+        except Exception:
+            logger.warning(
+                "ZAUR SQLite deterministic mutation lookup failed; refusing to guess"
+            )
+            return {
+                "status": "clarify",
+                "message": (
+                    "No he cambiado nada: no he podido comprobar un recuerdo vigente en la memoria local."
+                ),
+            }
+        if len(candidates) != 1:
+            reason = (
+                "no encuentro un recuerdo aprobado de esa preferencia"
+                if not candidates
+                else "hay más de un recuerdo aprobado que podría corresponder"
+            )
+            return {
+                "status": "clarify",
+                "message": (
+                    f"No he cambiado nada: {reason}. ¿Qué recuerdo concreto quieres modificar u olvidar?"
+                ),
+            }
+
+        record = candidates[0]
+        target = "user" if record.category == "profile" else "memory"
+        if action == "remove":
+            return {
+                "status": "proposal",
+                "arguments": {
+                    "target": target,
+                    "operations": [{"action": "remove", "old_text": record.content}],
+                },
+            }
+
+        desired = _requested_seat_value(query)
+        language = _simple_seat_preference_language(record.content)
+        if desired is None or language is None:
+            return {
+                "status": "clarify",
+                "message": (
+                    "No he cambiado nada: especifica una única preferencia nueva de ventana o pasillo, "
+                    "y confirmaré qué recuerdo actualizar."
+                ),
+            }
+        old_words = set(re.findall(r"[\w]+", _normalize_question(record.content)))
+        old_window = bool(old_words.intersection({"ventana", "ventanilla", "window"}))
+        old_aisle = bool(old_words.intersection({"pasillo", "aisle"}))
+        if old_window == old_aisle:
+            return {
+                "status": "clarify",
+                "message": (
+                    "No he cambiado nada: el recuerdo guardado no permite identificar una sola plaza."
+                ),
+            }
+        if (desired == "window" and old_window) or (desired == "aisle" and old_aisle):
+            return {
+                "status": "clarify",
+                "message": (
+                    "No he cambiado nada: la preferencia nueva coincide con la que ya figura guardada."
+                ),
+            }
+        if language == "es":
+            content = (
+                "Prefiero sentarme junto a la ventana cuando viajo."
+                if desired == "window"
+                else "Prefiero sentarme junto al pasillo cuando viajo."
+            )
+        else:
+            content = (
+                "I prefer a window seat when traveling."
+                if desired == "window"
+                else "I prefer an aisle seat when traveling."
+            )
+        return {
+            "status": "proposal",
+            "arguments": {
+                "target": target,
+                "operations": [
+                    {"action": "patch", "old_text": record.content, "content": content}
+                ],
+            },
+        }
     @staticmethod
     def _seat_preference_candidates(records: list[Any]) -> list[Any]:
         """Keep only approved owner profile/note facts with seat and preference signals."""

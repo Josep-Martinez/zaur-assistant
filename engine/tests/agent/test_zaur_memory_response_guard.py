@@ -135,3 +135,21 @@ def test_stream_delivery_buffers_mutation_text_until_guarded_final():
     agent._zaur_memory_mutation_stream_hold = False
     assert agent._deliver_to_stream_callbacks("No se ha aplicado.") is True
     assert delivered == ["No se ha aplicado."]
+
+def test_native_memory_clarification_is_returned_without_claiming_a_change():
+    user = "Olvida mi preferencia sobre el asiento."
+    message = "No he cambiado nada: hay más de un recuerdo. ¿Cuál quieres olvidar?"
+    reply = unconfirmed_memory_mutation_reply(
+        user,
+        [
+            {"role": "user", "content": user},
+            _tool_result(
+                {
+                    "success": False,
+                    "clarification_required": True,
+                    "message": message,
+                }
+            ),
+        ],
+    )
+    assert reply == message
