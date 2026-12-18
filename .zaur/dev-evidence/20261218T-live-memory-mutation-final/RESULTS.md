@@ -44,6 +44,6 @@ The ordinary `compose.ollama.yaml` path failed its gateway health check. Adding 
 - Temporary isolated runtime start/health: pass.
 - Natural memory add/patch/remove with native review: pass as described above.
 - Tool call and live cancellation with post-cancel recovery: pass as described above.
-- Temporary runtime container and its volume were removed. The prior volume `zaur-macos-isolated_hermes_data` was not mounted or modified.
+- Temporary runtime container and its volume were removed. The prior volume `zaur-macos-isolated_hermes_data` was not mounted or modified. The failed ordinary Compose attempt was stopped and its network/container removed; existing `zaur_zaur_data` and `zaur_zaur_config` volumes are labeled from 2026-12-08, predate this execution, and were left untouched. Ollama app quit via AppleScript returned a cancellation error; killing only the exact `ollama serve` process caused the login helper to relaunch it. `launchctl bootout gui/501/com.ollama.ollama` then succeeded for this GUI session only. No persistent login configuration was edited. Restore the service with `open -a Ollama`. Docker Desktop remains open because its daemon is shared and another active container was present before ZAUR work.
 
 The general JSON Schema API, full failure matrix, multiple-scope live isolation, and representative recall evaluation were not tested in this run.
